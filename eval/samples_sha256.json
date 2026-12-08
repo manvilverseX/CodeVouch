@@ -1,0 +1,22 @@
+{
+  "algorithm": "sha256-lf",
+  "upstream_repo": "https://github.com/brookejlacey/cobol-banking-masterclass",
+  "upstream_commit": "bb4b386454bfca0335889f2047b0c6c7bbde6abb",
+  "files": {
+    "samples/cobol-banking-masterclass/ACCTMSTR.cbl": "ffb7a8a6337a8619c7fc61a0668514dd2b62b53787ce34305ecf3ff644256a8f",
+    "samples/cobol-banking-masterclass/ACCTREC.cpy": "33926eae9217a53746c31aaa4ed068a573b3a3c2712a4d4baf614f810c8c6f5d",
+    "samples/cobol-banking-masterclass/AUDITLOG.cbl": "7bb959adc250d350f06bae8e5ee716b9e24d3428f4aaa8a9b9d8c8b1e3f7c6b3",
+    "samples/cobol-banking-masterclass/AUDITREC.cpy": "1938732b503b6f116515268ef1cc6e6c69adf624d98175e9ae2acfe0b4947903",
+    "samples/cobol-banking-masterclass/BATCHCTL.cbl": "39a19101a067a42d03f1e3284c02feded222b09dd31ad808368cce75618081e7",
+    "samples/cobol-banking-masterclass/DATEUTIL.cpy": "5974d52da758fed9de233fe23ff367242ec38cdbafecf7f9ea07f4573d18527c",
+    "samples/cobol-banking-masterclass/ERRCODES.cpy": "0e7147cf5ecfe7b9c1e9a805ef5ab89bf7e886bbb5fc98d299cf0a60cba6ffa7",
+    "samples/cobol-banking-masterclass/INTCALC.cbl": "cdffe096c9e9f51a59e561b7ba72ed9b0193facb7f4554b7fdb5ee1ac544124f",
+    "samples/cobol-banking-masterclass/LICENSE-cobol-banking-masterclass.txt": "ed3123ab0fe56e46892ce725f60298b219473dbd9a435282b9e68e796437dc0f",
+    "samples/cobol-banking-masterclass/Makefile": "f5bc97f915ff7ff5f14207e48e558c911654dd9fcb57a2f15abf3c0239361ea5",
+    "samples/cobol-banking-masterclass/RPTGEN.cbl": "0fe1f7bb7954127a137b217abaf994febd5742747b1a8c898df993723f5f1473",
+    "samples/cobol-banking-masterclass/TXNPROC.cbl": "1f67da400152f8def89dcd5860754a29206c676fde1d6f020d9330d5ee78e5f5",
+    "samples/cobol-banking-masterclass/TXNREC.cpy": "647b961d87c9af46e1cf2d9e2eb9a8069157b5677a7aac5a590f0838d2a49472",
+    "samples/cobol-banking-masterclass/VALDEMO.cbl": "719a77241281da36fa1d3dc3b90c232e2f2ef2131e2c1b8ac31cf60f722229c4",
+    "samples/cobol-banking-masterclass/VALENGN.cbl": "d652b3f4cc79d1c6c2f09ac39c064b159e6f76e7ddf696490b0cd1b56f6c7710"
+  }
+}
