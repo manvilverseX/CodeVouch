@@ -61,7 +61,8 @@ services:
   sandbox-cobol:
     profiles: ["full"]
     build:
-      context: ./backend/sandboxes/gnucobol
+      context: .
+      dockerfile: backend/sandboxes/gnucobol/Dockerfile
     ports:
       - "9001:9001"
     networks:
@@ -75,7 +76,8 @@ services:
   sandbox-java:
     profiles: ["full"]
     build:
-      context: ./backend/sandboxes/java_jacoco
+      context: .
+      dockerfile: backend/sandboxes/java_jacoco/Dockerfile
     ports:
       - "9002:9002"
     networks:
