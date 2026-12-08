@@ -1,0 +1,35 @@
+# Secrets & env files
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+npm-debug.log*
+
+# Java / Maven / COBOL build artifacts
+target/
+*.class
+*.jar
+*.o
+bin/
+
+# OS / IDE / Logs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log
+pgdata/
