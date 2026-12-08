@@ -1,0 +1,9 @@
+fastapi
+uvicorn[standard]
+pydantic>=2.7
+google-genai
+httpx
+sqlalchemy
+psycopg[binary]
+alembic
+pytest
