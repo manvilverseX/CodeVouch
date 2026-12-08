@@ -1,0 +1,97 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-codevouch}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-codevouch}
+      POSTGRES_DB: ${POSTGRES_DB:-codevouch_app}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - app-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codevouch -d codevouch_app"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./samples:/app/samples:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    networks:
+      - app-net
+      - sandbox-net
+    environment:
+      APP_ENV: ${APP_ENV:-dev}
+      APP_DATABASE_URL: ${APP_DATABASE_URL:-postgresql://codevouch:codevouch@db:5432/codevouch_app}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_PROVIDER: ${GEMINI_PROVIDER:-gemini_api}
+      GEMINI_MODEL_STAGE1: ${GEMINI_MODEL_STAGE1:-gemini-2.5-flash}
+      GEMINI_MODEL_STAGE3: ${GEMINI_MODEL_STAGE3:-gemini-2.5-flash}
+      GEMINI_MODEL_REPAIR: ${GEMINI_MODEL_REPAIR:-gemini-2.5-flash}
+      GEMINI_TEMPERATURE: ${GEMINI_TEMPERATURE:-0}
+      GEMINI_SEED: ${GEMINI_SEED:-42}
+      VERTEX_PROJECT_ID: ${VERTEX_PROJECT_ID:-}
+      VERTEX_LOCATION: ${VERTEX_LOCATION:-asia-south1}
+      CODEVOUCH_FAULT: ${CODEVOUCH_FAULT:-}
+
+  frontend:
+    profiles: ["full"]
+    build:
+      context: ./frontend
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    depends_on:
+      - backend
+    networks:
+      - app-net
+    environment:
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+      API_INTERNAL_URL: ${API_INTERNAL_URL:-http://backend:8000}
+
+  sandbox-cobol:
+    profiles: ["full"]
+    build:
+      context: ./backend/sandboxes/gnucobol
+    ports:
+      - "9001:9001"
+    networks:
+      - sandbox-net
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+  sandbox-java:
+    profiles: ["full"]
+    build:
+      context: ./backend/sandboxes/java_jacoco
+    ports:
+      - "9002:9002"
+    networks:
+      - sandbox-net
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  app-net:
+    driver: bridge
+  sandbox-net:
+    driver: bridge
+    internal: true
+
+volumes:
+  pgdata:
