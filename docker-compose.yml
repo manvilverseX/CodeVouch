@@ -72,6 +72,8 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 128
 
   sandbox-java:
     profiles: ["full"]
@@ -87,6 +89,8 @@ services:
       - /tmp
     security_opt:
       - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 128
 
 networks:
   app-net:
