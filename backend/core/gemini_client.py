@@ -1,0 +1,305 @@
+"""Shared Gemini client with deterministic config, caching, FinOps ledger, and C12 fault injection."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import time
+from dataclasses import dataclass
+from decimal import Decimal, ROUND_HALF_UP
+from pathlib import Path
+from typing import Any, Callable
+
+from backend.core.contracts import FaultMode, TokenLedgerEntry
+
+DEFAULT_MODEL = "gemini-2.5-flash"
+
+# List-price-equivalent USD per 1,000,000 tokens (input, output) as Decimal strings.
+MODEL_RATES_PER_1M: dict[str, tuple[Decimal, Decimal]] = {
+    "gemini-2.5-flash": (Decimal("0.30"), Decimal("2.50")),
+    "gemini-2.5-pro": (Decimal("1.25"), Decimal("10.00")),
+    "gemini-2.0-flash": (Decimal("0.10"), Decimal("0.40")),
+}
+
+_FEATURE_ENV_MAP: dict[str, str] = {
+    "stage1": "GEMINI_MODEL_STAGE1",
+    "stage3": "GEMINI_MODEL_STAGE3",
+    "repair": "GEMINI_MODEL_REPAIR",
+}
+
+
+class GeminiClientError(Exception):
+    """Structured error raised by GeminiClient for C9 ErrorEnvelope mapping."""
+
+    def __init__(self, code: str, message: str, retryable: bool = False, attempt: int = 1) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.retryable = retryable
+        self.attempt = attempt
+
+
+class _SimulatedHTTPFault(Exception):
+    """Internal exception used to simulate transient 429/503 responses."""
+
+    def __init__(self, status_code: int, message: str) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+@dataclass(frozen=True)
+class GeminiCallResult:
+    """Result returned by GeminiClient.generate()."""
+
+    text: str
+    model: str
+    cached: bool
+    ledger_entry: TokenLedgerEntry
+    attempts: int
+
+
+def compute_prompt_hash(feature: str, model: str, temperature: float, seed: int, prompt: str) -> str:
+    """Compute deterministic SHA-256 cache key for a prompt invocation."""
+    payload = json.dumps(
+        {
+            "feature": feature,
+            "model": model,
+            "temperature": str(temperature),
+            "seed": seed,
+            "prompt": prompt,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> str:
+    """Compute list-price-equivalent USD cost using Decimal (never float)."""
+    in_rate, out_rate = MODEL_RATES_PER_1M.get(model, MODEL_RATES_PER_1M[DEFAULT_MODEL])
+    million = Decimal("1000000")
+    cost = (Decimal(prompt_tokens) * in_rate / million) + (Decimal(completion_tokens) * out_rate / million)
+    return str(cost.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP))
+
+
+class GeminiClient:
+    """Shared Gemini wrapper enforcing C12 fault injection and C13 consistency."""
+
+    def __init__(
+        self,
+        cache_path: str | Path | None = None,
+        max_retries: int = 3,
+        backoff_base_s: float = 0.05,
+        sleep_fn: Callable[[float], None] = time.sleep,
+        sdk_caller: Callable[[str, str, float, int], tuple[str, int, int]] | None = None,
+    ) -> None:
+        self._client: Any = None
+        self._cache: dict[str, dict[str, Any]] = {}
+        self._cache_path = Path(cache_path) if cache_path else None
+        self._max_retries = max_retries
+        self._backoff_base_s = backoff_base_s
+        self._sleep_fn = sleep_fn
+        self._sdk_caller = sdk_caller
+        self.ledger: list[TokenLedgerEntry] = []
+
+        if self._cache_path and self._cache_path.exists():
+            self._cache = json.loads(self._cache_path.read_text(encoding="utf-8"))
+
+    def resolve_model(self, feature: str) -> str:
+        """Resolve per-feature model ID from environment variables."""
+        env_key = _FEATURE_ENV_MAP.get(feature.lower())
+        if env_key:
+            val = os.getenv(env_key, "").strip()
+            if val:
+                return val
+        return DEFAULT_MODEL
+
+    def _get_temperature(self) -> float:
+        raw = os.getenv("GEMINI_TEMPERATURE", "0").strip()
+        return float(raw) if raw else 0.0
+
+    def _get_seed(self) -> int:
+        raw = os.getenv("GEMINI_SEED", "42").strip()
+        return int(raw) if raw else 42
+
+    def _get_client(self) -> Any:
+        """Lazily initialize the google-genai client for gemini_api or vertex_ai."""
+        if self._client is not None:
+            return self._client
+
+        from google import genai
+
+        provider = os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower()
+        if provider == "vertex_ai":
+            project = os.getenv("VERTEX_PROJECT_ID", "").strip()
+            location = os.getenv("VERTEX_LOCATION", "asia-south1").strip() or "asia-south1"
+            self._client = genai.Client(vertexai=True, project=project, location=location)
+        else:
+            api_key = os.getenv("GEMINI_API_KEY", "").strip()
+            self._client = genai.Client(api_key=api_key)
+        return self._client
+
+    def _call_sdk(self, model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int]:
+        """Execute a single SDK call and return (text, prompt_tokens, completion_tokens)."""
+        if self._sdk_caller is not None:
+            return self._sdk_caller(model, prompt, temperature, seed)
+
+        from google.genai import types
+
+        client = self._get_client()
+        response = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                temperature=temperature,
+                seed=seed,
+            ),
+        )
+        text = getattr(response, "text", "") or ""
+        usage = getattr(response, "usage_metadata", None)
+        prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
+        completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+        return text, prompt_tokens, completion_tokens
+
+    def _resolve_active_fault(self, fault: str | FaultMode | None) -> str | None:
+        """Honor fault injection only in APP_ENV=dev|demo (C12)."""
+        app_env = os.getenv("APP_ENV", "dev").strip().lower()
+        if app_env not in {"dev", "demo"}:
+            return None
+        if isinstance(fault, FaultMode):
+            return fault.value
+        if fault is not None and fault.strip():
+            return fault.strip()
+        env_fault = os.getenv("CODEVOUCH_FAULT", "").strip()
+        return env_fault or None
+
+    def _persist_cache(self) -> None:
+        if self._cache_path:
+            self._cache_path.parent.mkdir(parents=True, exist_ok=True)
+            self._cache_path.write_text(
+                json.dumps(self._cache, sort_keys=True, indent=2),
+                encoding="utf-8",
+            )
+
+    def generate(
+        self,
+        *,
+        run_id: str,
+        feature: str,
+        prompt: str,
+        fault: str | FaultMode | None = None,
+        bypass_cache: bool = False,
+    ) -> GeminiCallResult:
+        """Call Gemini with caching, FinOps ledger recording, and C12 fault handling."""
+        model = self.resolve_model(feature)
+        temperature = self._get_temperature()
+        seed = self._get_seed()
+        active_fault = self._resolve_active_fault(fault)
+        cache_key = compute_prompt_hash(feature, model, temperature, seed, prompt)
+
+        if not bypass_cache and active_fault is None and cache_key in self._cache:
+            cached_item = self._cache[cache_key]
+            entry = TokenLedgerEntry(
+                run_id=run_id,
+                stage=feature,
+                model=model,
+                prompt_tokens=0,
+                completion_tokens=0,
+                total_tokens=0,
+                estimated_cost_usd="0.000000",
+                latency_ms=0,
+            )
+            self.ledger.append(entry)
+            return GeminiCallResult(
+                text=cached_item["text"],
+                model=model,
+                cached=True,
+                ledger_entry=entry,
+                attempts=0,
+            )
+
+        remaining_429 = 3 if active_fault == FaultMode.RATE_LIMIT_429X3.value else 0
+        remaining_503 = 1 if active_fault == FaultMode.UNAVAILABLE_503X1.value else 0
+
+        start_ns = time.perf_counter_ns()
+        attempts = 0
+
+        for attempt_idx in range(self._max_retries + 1):
+            attempts = attempt_idx + 1
+            try:
+                if active_fault == FaultMode.TIMEOUT.value:
+                    raise GeminiClientError(
+                        code="GEMINI_TIMEOUT",
+                        message="Simulated Gemini request timeout (C12).",
+                        retryable=True,
+                        attempt=attempts,
+                    )
+                if remaining_429 > 0:
+                    remaining_429 -= 1
+                    raise _SimulatedHTTPFault(429, "Simulated 429 rate limit (C12).")
+                if remaining_503 > 0:
+                    remaining_503 -= 1
+                    raise _SimulatedHTTPFault(503, "Simulated 503 service unavailable (C12).")
+
+                if active_fault == FaultMode.BAD_JSON.value:
+                    text, prompt_tokens, completion_tokens = "{malformed_json_from_fault", 10, 5
+                else:
+                    text, prompt_tokens, completion_tokens = self._call_sdk(model, prompt, temperature, seed)
+
+                latency_ms = max(0, int((time.perf_counter_ns() - start_ns) / 1_000_000))
+                cost_usd = estimate_cost_usd(model, prompt_tokens, completion_tokens)
+                entry = TokenLedgerEntry(
+                    run_id=run_id,
+                    stage=feature,
+                    model=model,
+                    prompt_tokens=prompt_tokens,
+                    completion_tokens=completion_tokens,
+                    total_tokens=prompt_tokens + completion_tokens,
+                    estimated_cost_usd=cost_usd,
+                    latency_ms=latency_ms,
+                )
+                self.ledger.append(entry)
+
+                if active_fault is None:
+                    self._cache[cache_key] = {"text": text, "model": model}
+                    self._persist_cache()
+
+                return GeminiCallResult(
+                    text=text,
+                    model=model,
+                    cached=False,
+                    ledger_entry=entry,
+                    attempts=attempts,
+                )
+            except _SimulatedHTTPFault as exc:
+                if attempt_idx >= self._max_retries:
+                    raise GeminiClientError(
+                        code=f"GEMINI_HTTP_{exc.status_code}",
+                        message=str(exc),
+                        retryable=True,
+                        attempt=attempts,
+                    ) from exc
+                self._sleep_fn(self._backoff_base_s * (2**attempt_idx))
+            except GeminiClientError:
+                raise
+            except Exception as exc:
+                status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+                is_transient = status in (429, 503)
+                if is_transient and attempt_idx < self._max_retries:
+                    self._sleep_fn(self._backoff_base_s * (2**attempt_idx))
+                    continue
+                raise GeminiClientError(
+                    code=f"GEMINI_HTTP_{status}" if status else "GEMINI_SDK_ERROR",
+                    message=str(exc),
+                    retryable=bool(is_transient),
+                    attempt=attempts,
+                ) from exc
+
+        raise GeminiClientError(
+            code="GEMINI_RETRY_EXHAUSTED",
+            message="Exhausted retry budget.",
+            retryable=True,
+            attempt=attempts,
+        )
