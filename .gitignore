@@ -26,10 +26,11 @@ target/
 *.o
 bin/
 
-# OS / IDE / Logs
+# OS / IDE / Logs / Local DBs
 .DS_Store
 Thumbs.db
 .vscode/
 .idea/
 *.log
+*.db
 pgdata/

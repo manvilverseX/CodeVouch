@@ -1,0 +1,30 @@
+{
+  "schema_version": "1.0",
+  "currency": "USD",
+  "unit": "per_1m_tokens",
+  "checked": "2026-12-08",
+  "note": "Rates match backend/core/gemini_client.py and were cross-checked on 2026-12-08 against third-party pricing summaries (official page not read directly). Re-verify at ai.google.dev before Phase 4 scored runs.",
+  "source": "https://ai.google.dev/gemini-api/docs/pricing",
+  "feature_defaults": {
+    "GEMINI_MODEL_STAGE1": "gemini-2.5-flash",
+    "GEMINI_MODEL_STAGE3": "gemini-2.5-flash",
+    "GEMINI_MODEL_REPAIR": "gemini-2.5-flash"
+  },
+  "models": {
+    "gemini-2.5-flash": {
+      "input_per_1m_usd": "0.30",
+      "output_per_1m_usd": "2.50",
+      "tier_note": "Standard paid tier list-price-equivalent (<=200k context)"
+    },
+    "gemini-2.5-pro": {
+      "input_per_1m_usd": "1.25",
+      "output_per_1m_usd": "10.00",
+      "tier_note": "Standard paid tier list-price-equivalent (<=200k context)"
+    },
+    "gemini-2.0-flash": {
+      "input_per_1m_usd": "0.10",
+      "output_per_1m_usd": "0.40",
+      "tier_note": "Standard paid tier list-price-equivalent"
+    }
+  }
+}
