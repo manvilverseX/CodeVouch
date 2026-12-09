@@ -34,9 +34,11 @@ app = FastAPI(
 
 
 def _tmp_base_dir() -> Path:
-    """Return /tmp on POSIX systems, falling back to system temp dir elsewhere."""
-    posix_tmp = Path("/tmp")
-    return posix_tmp if posix_tmp.is_dir() else Path(tempfile.gettempdir())
+    """Return executable /work when available, then /tmp, or system temp dir."""
+    for candidate in (Path("/work"), Path("/tmp")):
+        if candidate.is_dir():
+            return candidate
+    return Path(tempfile.gettempdir())
 
 
 def _safe_relative_path(raw_path: str) -> PurePosixPath:
