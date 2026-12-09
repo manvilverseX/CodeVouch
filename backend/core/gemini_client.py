@@ -14,13 +14,40 @@ from typing import Any, Callable
 from backend.core.contracts import FaultMode, TokenLedgerEntry
 
 DEFAULT_MODEL = "gemini-2.5-flash"
+REPO_ROOT = Path(__file__).resolve().parents[2]
+PRICING_PATH = REPO_ROOT / "eval" / "pricing.json"
 
-# List-price-equivalent USD per 1,000,000 tokens (input, output) as Decimal strings.
-MODEL_RATES_PER_1M: dict[str, tuple[Decimal, Decimal]] = {
+# Fallback list-price-equivalent USD per 1,000,000 tokens (input, output) as Decimal.
+_FALLBACK_RATES_PER_1M: dict[str, tuple[Decimal, Decimal]] = {
     "gemini-2.5-flash": (Decimal("0.30"), Decimal("2.50")),
     "gemini-2.5-pro": (Decimal("1.25"), Decimal("10.00")),
     "gemini-2.0-flash": (Decimal("0.10"), Decimal("0.40")),
 }
+
+
+def load_pricing_rates(pricing_path: Path | None = None) -> dict[str, tuple[Decimal, Decimal]]:
+    """Load model token rates from eval/pricing.json as Decimal pairs with safe fallback."""
+    path = pricing_path or PRICING_PATH
+    rates = dict(_FALLBACK_RATES_PER_1M)
+    if not path.is_file():
+        return rates
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        models = raw.get("models", {})
+        if isinstance(models, dict):
+            for model_id, info in models.items():
+                if not isinstance(info, dict):
+                    continue
+                in_raw = info.get("input_per_1m_usd")
+                out_raw = info.get("output_per_1m_usd")
+                if in_raw is not None and out_raw is not None:
+                    rates[str(model_id)] = (Decimal(str(in_raw)), Decimal(str(out_raw)))
+    except Exception:
+        return dict(_FALLBACK_RATES_PER_1M)
+    return rates
+
+
+MODEL_RATES_PER_1M: dict[str, tuple[Decimal, Decimal]] = load_pricing_rates()
 
 _FEATURE_ENV_MAP: dict[str, str] = {
     "stage1": "GEMINI_MODEL_STAGE1",
@@ -76,9 +103,16 @@ def compute_prompt_hash(feature: str, model: str, temperature: float, seed: int,
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
-def estimate_cost_usd(model: str, prompt_tokens: int, completion_tokens: int) -> str:
+def estimate_cost_usd(
+    model: str,
+    prompt_tokens: int,
+    completion_tokens: int,
+    *,
+    rates: dict[str, tuple[Decimal, Decimal]] | None = None,
+) -> str:
     """Compute list-price-equivalent USD cost using Decimal (never float)."""
-    in_rate, out_rate = MODEL_RATES_PER_1M.get(model, MODEL_RATES_PER_1M[DEFAULT_MODEL])
+    rate_table = rates if rates is not None else load_pricing_rates()
+    in_rate, out_rate = rate_table.get(model, rate_table[DEFAULT_MODEL])
     million = Decimal("1000000")
     cost = (Decimal(prompt_tokens) * in_rate / million) + (Decimal(completion_tokens) * out_rate / million)
     return str(cost.quantize(Decimal("0.000001"), rounding=ROUND_HALF_UP))
@@ -164,14 +198,19 @@ class GeminiClient:
         return text, prompt_tokens, completion_tokens
 
     def _resolve_active_fault(self, fault: str | FaultMode | None) -> str | None:
-        """Honor fault injection only in APP_ENV=dev|demo (C12)."""
-        app_env = os.getenv("APP_ENV", "dev").strip().lower()
+        """Honor fault injection strictly when APP_ENV is dev or demo (fail closed if unset)."""
+        app_env = os.getenv("APP_ENV", "").strip().lower()
         if app_env not in {"dev", "demo"}:
             return None
         if isinstance(fault, FaultMode):
             return fault.value
         if fault is not None and fault.strip():
             return fault.strip()
+        from backend.audit.faults import get_active_fault
+
+        ctx_fault = get_active_fault()
+        if ctx_fault is not None:
+            return ctx_fault.value
         env_fault = os.getenv("CODEVOUCH_FAULT", "").strip()
         return env_fault or None
 

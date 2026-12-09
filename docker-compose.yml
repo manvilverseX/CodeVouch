@@ -70,6 +70,7 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+      - /work:rw,nosuid,nodev,exec,size=64m,mode=1777
     security_opt:
       - no-new-privileges:true
     mem_limit: 512m
