@@ -38,7 +38,7 @@ from backend.core.contracts import (
 )
 from backend.core.gemini_client import GeminiClient, GeminiClientError
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
-from backend.stages.stage1_rules import Stage1Error, extract_rules
+from backend.stages.stage1_rules import Stage1Error, extract_rules_detailed
 from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -285,13 +285,16 @@ def create_app(
         run_fixtures_store[run_id] = fixtures
         run_id_str = str(run_id)
 
+        enable_repair = bool(payload and payload.enable_repair)
         try:
-            rules, stage1_ledger = extract_rules(
+            stage1_outcome = extract_rules_detailed(
                 module=run.module,
                 run_id=run_id_str,
                 gemini_client=active_gemini,
                 samples_dir=SAMPLES_DIR,
             )
+            rules = stage1_outcome.rules
+            stage1_ledger = stage1_outcome.ledger_entry
             changes, stage3_ledger = translate_and_verify(
                 module=run.module,
                 run_id=run_id_str,
@@ -300,6 +303,7 @@ def create_app(
                 gemini_client=active_gemini,
                 sandbox_client=active_sandbox,
                 samples_dir=SAMPLES_DIR,
+                enable_repair=enable_repair,
             )
         except GeminiClientError as exc:
             raise APIError(
@@ -328,7 +332,11 @@ def create_app(
         ev1 = append_event(
             run_id_str,
             "stage1_completed",
-            {"module": run.module, "rule_count": len(rules)},
+            {
+                "module": run.module,
+                "rule_count": len(rules),
+                "injection_flags": [f.model_dump(mode="json") for f in stage1_outcome.injection_flags],
+            },
         )
         ev2 = append_event(
             run_id_str,
