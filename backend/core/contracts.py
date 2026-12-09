@@ -3,12 +3,12 @@
 from __future__ import annotations
 
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AliasChoices, BaseModel, ConfigDict, Field, field_validator, model_validator
 
 # ---------------------------------------------------------------------------
 # C1: Sandbox Runner Timeouts (seconds)
@@ -235,6 +235,17 @@ class AuditEvent(ContractModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+class AuditTrailResponse(ContractModel):
+    """Response schema for GET /api/runs/{run_id}/audit."""
+
+    run_id: str
+    verified: bool
+    event_count: int
+    head_hash: str
+    tamper_detail: str | None = None
+    events: list[AuditEvent]
+
+
 # ---------------------------------------------------------------------------
 # C9: Shared Enums & Error Envelope
 # ---------------------------------------------------------------------------
@@ -308,8 +319,19 @@ class ExtractedRule(ContractModel):
     module: str
     statement: str
     category: RuleCategory
-    source_lines: list[SourceLineRange] = Field(..., min_length=1)
+    lines: list[SourceLineRange] = Field(
+        ...,
+        min_length=1,
+        validation_alias=AliasChoices("lines", "source_lines"),
+    )
     risk_flags: list[str] = Field(default_factory=list)
+    comment_claims: list[str] = Field(default_factory=list)
+    verified_symbols: list[str] = Field(default_factory=list)
+    static_verified: bool = False
+
+    @property
+    def source_lines(self) -> list[SourceLineRange]:
+        return self.lines
 
 
 class ChangeUnit(ContractModel):
@@ -318,16 +340,35 @@ class ChangeUnit(ContractModel):
     module: str
     rule_ids: list[str] = Field(default_factory=list)
     legacy_lines: list[SourceLineRange] = Field(default_factory=list)
+    java_package: str = ""
+    java_class: str = ""
     java_code: str
     state: ChangeReviewState = ChangeReviewState.PROPOSED
     parity_results: list[ParityResult] = Field(default_factory=list)
+    evidence_valid: bool = False
     review_reason: str | None = None
+    updated_at: str = Field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
 
 
-class ReviewChangeRequest(ContractModel):
+class ChangeListResponse(ContractModel):
+    run_id: str
+    changes: list[ChangeUnit] = Field(default_factory=list)
+
+
+class ChangeReviewRequest(ContractModel):
     action: ReviewAction
     edited_code: str | None = None
     reason: str | None = None
+
+
+ReviewChangeRequest = ChangeReviewRequest
+
+
+class ChangeReviewResponse(ContractModel):
+    change: ChangeUnit
+    reverify_triggered: bool
+    audit_head_hash: str | None = None
+    audit_event_count: int = Field(default=0, ge=0)
 
 
 class TokenLedgerEntry(ContractModel):
@@ -360,3 +401,15 @@ class RunResponse(ContractModel):
     parity_results: list[ParityResult] = Field(default_factory=list)
     token_ledger: list[TokenLedgerEntry] = Field(default_factory=list)
     repair_attempts: int = Field(default=0, ge=0)
+    audit_head_hash: str | None = None
+    audit_event_count: int = Field(default=0, ge=0)
+
+
+class RunExecuteRequest(ContractModel):
+    fixtures: list[CanonicalFixture] = Field(default_factory=list)
+
+
+class RunExecuteResponse(ContractModel):
+    run: RunResponse
+    rules: list[ExtractedRule] = Field(default_factory=list)
+    changes: list[ChangeUnit] = Field(default_factory=list)

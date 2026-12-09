@@ -8,20 +8,38 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
+from sqlalchemy import inspect
 
+from backend.audit.db import AuditBase, get_engine, resolve_database_url
+from backend.audit.ledger import append_event
+from backend.audit.router import register_audit_routes
 from backend.core.contracts import (
     AppEnv,
+    CanonicalFixture,
+    ChangeListResponse,
+    ChangeReviewRequest,
+    ChangeReviewResponse,
+    ChangeReviewState,
     CreateRunRequest,
     ErrorDetail,
     ErrorEnvelope,
+    FixtureOrigin,
+    FixtureSplit,
     HealthResponse,
+    ReviewAction,
+    RunExecuteRequest,
+    RunExecuteResponse,
     RunResponse,
     RunStatus,
 )
+from backend.core.gemini_client import GeminiClient, GeminiClientError
+from backend.core.sandbox_client import SandboxClient, SandboxClientError
+from backend.stages.stage1_rules import Stage1Error, extract_rules
+from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = REPO_ROOT / "samples" / "cobol-banking-masterclass"
@@ -78,13 +96,63 @@ def _get_cors_origins() -> list[str]:
     return origins or ["http://localhost:3000"]
 
 
-def create_app() -> FastAPI:
+def _ensure_sqlite_audit_table() -> None:
+    """Create audit_events automatically on local SQLite when Alembic has not yet run."""
+    url = resolve_database_url()
+    if url.startswith("sqlite"):
+        engine = get_engine(url)
+        if not inspect(engine).has_table("audit_events"):
+            AuditBase.metadata.create_all(bind=engine)
+
+
+def _default_fixtures_for_module(module: str) -> list[CanonicalFixture]:
+    module_upper = module.strip().upper()
+    if module_upper == "VALENGN":
+        return [
+            CanonicalFixture(
+                case_id="VALENGN-0001",
+                module="VALENGN",
+                split=FixtureSplit.REPAIR,
+                as_of_date="20260329",
+                origin=FixtureOrigin.MANUAL,
+                inputs={
+                    "function_code": "VDAT",
+                    "input_data": "20240229".ljust(80),
+                },
+            )
+        ]
+    return [
+        CanonicalFixture(
+            case_id=f"{module_upper}-0001",
+            module=module_upper,
+            split=FixtureSplit.REPAIR,
+            as_of_date="20260329",
+            origin=FixtureOrigin.MANUAL,
+            inputs={
+                "accounts": [
+                    {
+                        "ACCT-NUMBER": "BNKA000100000011",
+                        "ACCT-CURRENT-BAL": "12345.67",
+                    }
+                ]
+            },
+        )
+    ]
+
+
+def create_app(
+    *,
+    gemini_client: GeminiClient | None = None,
+    sandbox_client: SandboxClient | None = None,
+) -> FastAPI:
     """Construct and configure the FastAPI application."""
     application = FastAPI(
         title="CodeVouch API",
         version="0.1.0",
         description="Evidence-driven legacy COBOL modernization and verification API.",
     )
+
+    register_audit_routes(application)
 
     application.add_middleware(
         CORSMiddleware,
@@ -94,7 +162,11 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
+    active_gemini = gemini_client or GeminiClient()
+    active_sandbox = sandbox_client or SandboxClient()
+
     runs_store: dict[UUID, RunResponse] = {}
+    run_fixtures_store: dict[UUID, list[CanonicalFixture]] = {}
 
     @application.exception_handler(APIError)
     async def handle_api_error(_request: Request, exc: APIError) -> JSONResponse:
@@ -190,6 +262,229 @@ def create_app() -> FastAPI:
                 message=f"Run '{run_id}' not found.",
             )
         return run
+
+    @application.post(
+        "/api/runs/{run_id}/execute",
+        response_model=RunExecuteResponse,
+        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}, 502: {"model": ErrorEnvelope}},
+        tags=["runs"],
+    )
+    async def execute_run(
+        run_id: UUID,
+        payload: RunExecuteRequest | None = Body(default=None),
+    ) -> RunExecuteResponse:
+        run = runs_store.get(run_id)
+        if run is None:
+            raise APIError(
+                status_code=404,
+                code="RUN_NOT_FOUND",
+                message=f"Run '{run_id}' not found.",
+            )
+
+        fixtures = payload.fixtures if (payload and payload.fixtures) else _default_fixtures_for_module(run.module)
+        run_fixtures_store[run_id] = fixtures
+        run_id_str = str(run_id)
+
+        try:
+            rules, stage1_ledger = extract_rules(
+                module=run.module,
+                run_id=run_id_str,
+                gemini_client=active_gemini,
+                samples_dir=SAMPLES_DIR,
+            )
+            changes, stage3_ledger = translate_and_verify(
+                module=run.module,
+                run_id=run_id_str,
+                rules=rules,
+                fixtures=fixtures,
+                gemini_client=active_gemini,
+                sandbox_client=active_sandbox,
+                samples_dir=SAMPLES_DIR,
+            )
+        except GeminiClientError as exc:
+            raise APIError(
+                status_code=502,
+                code=exc.code,
+                message=exc.message,
+                retryable=exc.retryable,
+                attempt=exc.attempt,
+            ) from exc
+        except SandboxClientError as exc:
+            raise APIError(
+                status_code=502,
+                code=exc.code,
+                message=exc.message,
+                retryable=exc.retryable,
+            ) from exc
+        except (Stage1Error, Stage3Error) as exc:
+            raise APIError(
+                status_code=422,
+                code=exc.code,
+                message=exc.message,
+                retryable=exc.retryable,
+            ) from exc
+
+        _ensure_sqlite_audit_table()
+        ev1 = append_event(
+            run_id_str,
+            "stage1_completed",
+            {"module": run.module, "rule_count": len(rules)},
+        )
+        ev2 = append_event(
+            run_id_str,
+            "stage3_completed",
+            {
+                "module": run.module,
+                "change_count": len(changes),
+                "evidence_valid": all(c.evidence_valid for c in changes),
+            },
+        )
+        _ = ev1
+        all_parity = [p for ch in changes for p in ch.parity_results]
+
+        updated_run = run.model_copy(
+            update={
+                "status": RunStatus.COMPLETED,
+                "updated_at": datetime.now(timezone.utc),
+                "rules": rules,
+                "changes": changes,
+                "parity_results": all_parity,
+                "token_ledger": [stage1_ledger, stage3_ledger],
+                "audit_head_hash": ev2.event_hash,
+                "audit_event_count": (ev2.seq + 1) if ev2.seq is not None else run.audit_event_count + 2,
+            }
+        )
+        runs_store[run_id] = updated_run
+        return RunExecuteResponse(run=updated_run, rules=rules, changes=changes)
+
+    @application.get(
+        "/api/runs/{run_id}/changes",
+        response_model=ChangeListResponse,
+        responses={404: {"model": ErrorEnvelope}},
+        tags=["changes"],
+    )
+    async def list_run_changes(run_id: UUID) -> ChangeListResponse:
+        run = runs_store.get(run_id)
+        if run is None:
+            raise APIError(
+                status_code=404,
+                code="RUN_NOT_FOUND",
+                message=f"Run '{run_id}' not found.",
+            )
+        return ChangeListResponse(run_id=str(run_id), changes=run.changes)
+
+    @application.post(
+        "/api/runs/{run_id}/changes/{change_id}/review",
+        response_model=ChangeReviewResponse,
+        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}, 502: {"model": ErrorEnvelope}},
+        tags=["changes"],
+    )
+    async def review_change(
+        run_id: UUID,
+        change_id: str,
+        payload: ChangeReviewRequest,
+    ) -> ChangeReviewResponse:
+        run = runs_store.get(run_id)
+        if run is None:
+            raise APIError(
+                status_code=404,
+                code="RUN_NOT_FOUND",
+                message=f"Run '{run_id}' not found.",
+            )
+
+        idx = next((i for i, c in enumerate(run.changes) if c.change_id == change_id), None)
+        if idx is None:
+            raise APIError(
+                status_code=404,
+                code="CHANGE_NOT_FOUND",
+                message=f"Change '{change_id}' not found on run '{run_id}'.",
+            )
+
+        change = run.changes[idx]
+        reverify_triggered = False
+
+        if payload.action == ReviewAction.ACCEPT:
+            if not change.evidence_valid and not (payload.reason and payload.reason.strip()):
+                raise APIError(
+                    status_code=422,
+                    code="REASON_REQUIRED_FOR_UNVERIFIED_ACCEPT",
+                    message="Accepting unverified output requires a non-empty typed reason.",
+                )
+            updated_change = change.model_copy(
+                update={
+                    "state": ChangeReviewState.ACCEPTED,
+                    "review_reason": payload.reason.strip() if payload.reason else None,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+        elif payload.action == ReviewAction.EDIT:
+            if not (payload.edited_code and payload.edited_code.strip()):
+                raise APIError(
+                    status_code=422,
+                    code="EDITED_CODE_REQUIRED",
+                    message="edited_code must be non-empty when action is 'edit'.",
+                )
+            reverify_triggered = True
+            fixtures = run_fixtures_store.get(run_id) or _default_fixtures_for_module(run.module)
+            try:
+                updated_change, _passed = reverify_change(
+                    change=change,
+                    edited_code=payload.edited_code,
+                    fixtures=fixtures,
+                    sandbox_client=active_sandbox,
+                )
+            except SandboxClientError as exc:
+                raise APIError(
+                    status_code=502,
+                    code=exc.code,
+                    message=exc.message,
+                    retryable=exc.retryable,
+                ) from exc
+            if payload.reason and payload.reason.strip():
+                updated_change = updated_change.model_copy(update={"review_reason": payload.reason.strip()})
+        else:
+            updated_change = change.model_copy(
+                update={
+                    "state": ChangeReviewState.REJECTED,
+                    "review_reason": payload.reason.strip() if payload.reason else None,
+                    "updated_at": datetime.now(timezone.utc).isoformat(),
+                }
+            )
+
+        new_changes = list(run.changes)
+        new_changes[idx] = updated_change
+        all_parity = [p for ch in new_changes for p in ch.parity_results]
+
+        _ensure_sqlite_audit_table()
+        ev = append_event(
+            str(run_id),
+            f"change_{payload.action.value}",
+            {
+                "change_id": change_id,
+                "state": updated_change.state.value,
+                "evidence_valid": updated_change.evidence_valid,
+                "reverify_triggered": reverify_triggered,
+                "reason": updated_change.review_reason or "",
+            },
+        )
+        new_head = ev.event_hash
+        new_count = (ev.seq + 1) if ev.seq is not None else run.audit_event_count + 1
+
+        runs_store[run_id] = run.model_copy(
+            update={
+                "changes": new_changes,
+                "parity_results": all_parity,
+                "updated_at": datetime.now(timezone.utc),
+                "audit_head_hash": new_head,
+                "audit_event_count": new_count,
+            }
+        )
+        return ChangeReviewResponse(
+            change=updated_change,
+            reverify_triggered=reverify_triggered,
+            audit_head_hash=new_head,
+            audit_event_count=new_count,
+        )
 
     @application.get("/dev-ui", include_in_schema=False)
     async def get_dev_ui() -> HTMLResponse:
