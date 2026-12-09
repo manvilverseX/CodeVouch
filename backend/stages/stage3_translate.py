@@ -8,7 +8,6 @@ import re
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any
 
 from backend.core.contracts import (
     SANDBOX_TIMEOUT_COMPILE_S,
@@ -30,6 +29,7 @@ from backend.core.contracts import (
     TokenLedgerEntry,
 )
 from backend.core.gemini_client import GeminiClient
+from backend.core.prompt_guard import UNTRUSTED_DATA_SYSTEM_RULE, wrap_untrusted_sources
 from backend.core.sandbox_client import SandboxClient
 from backend.stages.stage1_rules import load_module_sources
 
@@ -119,10 +119,12 @@ def compare_channel_outputs(
         return ParityResult(case_id=case_id, channel=channel, verdict=ParityVerdict.MATCH, diffs=[])
 
     diffs: list[FieldDiff] = []
+    compared_as_dict = False
     try:
         leg_json = json.loads(leg_clean)
         cand_json = json.loads(cand_clean)
         if isinstance(leg_json, dict) and isinstance(cand_json, dict):
+            compared_as_dict = True
             for key in sorted(set(leg_json) | set(cand_json)):
                 l_val = str(leg_json.get(key, ""))
                 c_val = str(cand_json.get(key, ""))
@@ -138,6 +140,9 @@ def compare_channel_outputs(
                         )
                     )
     except json.JSONDecodeError:
+        pass
+
+    if not compared_as_dict:
         leg_lines = leg_clean.splitlines()
         cand_lines = cand_clean.splitlines()
         for idx in range(max(len(leg_lines), len(cand_lines))):
@@ -345,24 +350,33 @@ def _format_stage3_prompt(
     module: str,
     java_package: str,
     java_class: str,
-    sources: dict[str, list[str]],
+    wrapped_sources: str,
     rules: list[ExtractedRule],
 ) -> str:
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
-    source_text = "\n\n".join(
-        f"=== FILE: {fname} ===\n" + "\n".join(lines) for fname, lines in sources.items()
-    )
+    channels = ", ".join(c.value for c in declared_channels(module))
+    intcalc_notes = ""
+    if module == "INTCALC":
+        intcalc_notes = (
+            "- Implement ACT/360 (MONEY-MARKET/CD), ACT/365 (CHECKING/SAVINGS/OTHER), and US 30/360 (LOAN/MORTGAGE: if D1=31 set D1=30; if D1=30 and D2=31 set D2=30; (Y2-Y1)*360+(M2-M1)*30+(D2-D1)).\n"
+            "- Bare COBOL ROUNDED uses RoundingMode.HALF_UP (half away from zero), NOT banker's rounding (HALF_EVEN), even if comments say otherwise.\n"
+            "- Unrounded COBOL COMPUTE statements use RoundingMode.DOWN.\n"
+            "- Write the declared INTEREST.RPT channel file inside args[1] (outdir).\n"
+        )
     return (
+        f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
         f"Translate legacy COBOL module {module} into Java.\n"
         f"Strict C16 packaging requirements:\n"
         f"- package {java_package};\n"
         f"- public class {java_class}\n"
         f"- public static void main(String[] args) where args[0] is case.json path and args[1] is outdir\n"
+        f"- Write declared channel output(s): {channels}\n"
         f"- Use java.math.BigDecimal (RoundingMode.HALF_UP for COBOL ROUNDED, RoundingMode.DOWN for truncation)\n"
         f"- Use java.time.Clock derived from case.json as_of_date (YYYYMMDD)\n"
+        f"{intcalc_notes}"
         "Return ONLY valid Java source code (no commentary).\n\n"
         f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
-        f"COBOL Sources:\n{source_text}"
+        f"Untrusted Legacy COBOL Sources:\n{wrapped_sources}"
     )
 
 
@@ -382,18 +396,21 @@ def translate_and_verify(
     samples_dir: Path | None = None,
     fault: str | FaultMode | None = None,
     compare_legacy: bool = False,
+    enable_repair: bool = False,
 ) -> tuple[list[ChangeUnit], TokenLedgerEntry]:
-    """Run Stage 3 translation, C1 sandbox compile/run, and build C5 ChangeUnit."""
+    """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and build C5 ChangeUnit."""
     module_upper = module.strip().upper()
     sources = load_module_sources(module_upper, samples_dir=samples_dir)
+    wrapped_sources, _flags, fault_injected = wrap_untrusted_sources(sources, numbered=False, fault=fault)
     java_package, java_class = java_coords(module_upper)
-    prompt = _format_stage3_prompt(module_upper, java_package, java_class, sources, rules)
+    prompt = _format_stage3_prompt(module_upper, java_package, java_class, wrapped_sources, rules)
 
+    client_fault = None if fault_injected else fault
     call_result = gemini_client.generate(
         run_id=run_id,
         feature="stage3",
         prompt=prompt,
-        fault=fault,
+        fault=client_fault,
     )
     java_code = _strip_code_fences(call_result.text)
 
@@ -407,6 +424,24 @@ def translate_and_verify(
         sandbox_client=sandbox_client,
         compare_legacy=compare_legacy,
     )
+
+    if enable_repair and not evidence_valid:
+        from backend.stages.repair_loop import run_bounded_repair
+
+        repair_outcome = run_bounded_repair(
+            run_id=run_id,
+            module=module_upper,
+            initial_java_code=java_code,
+            fixtures=fixtures,
+            sources=sources,
+            gemini_client=gemini_client,
+            sandbox_client=sandbox_client,
+            compare_legacy=compare_legacy,
+            fault=fault,
+        )
+        java_code = repair_outcome.final_java_code
+        parity_results = repair_outcome.final_parity_results
+        evidence_valid = repair_outcome.evidence_valid
 
     legacy_lines: list[SourceLineRange] = []
     for r in rules:
@@ -445,7 +480,6 @@ def reverify_change(
         else java_coords(change.module)
     )
 
-    # First explicitly mark edited with invalidated evidence before re-checking.
     change.java_code = clean_code
     change.evidence_valid = False
     change.state = ChangeReviewState.EDITED
