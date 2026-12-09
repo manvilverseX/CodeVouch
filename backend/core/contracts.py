@@ -407,6 +407,7 @@ class RunResponse(ContractModel):
 
 class RunExecuteRequest(ContractModel):
     fixtures: list[CanonicalFixture] = Field(default_factory=list)
+    enable_repair: bool = False
 
 
 class RunExecuteResponse(ContractModel):
