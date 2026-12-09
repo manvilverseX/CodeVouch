@@ -5,7 +5,8 @@ from __future__ import annotations
 from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 
-from backend.audit._contracts import AuditEvent, ContractModel, ErrorDetail, ErrorEnvelope
+from backend.audit._contracts import ErrorDetail, ErrorEnvelope
+from backend.core.contracts import AuditTrailResponse
 from backend.audit.faults import (
     FaultInjectionError,
     FaultInjectionMiddleware,
@@ -17,17 +18,6 @@ from backend.audit.ledger import (
     append_event,
     verify_run_audit_rows,
 )
-
-
-class AuditTrailResponse(ContractModel):
-    """Response schema for GET /api/runs/{run_id}/audit."""
-
-    run_id: str
-    verified: bool
-    event_count: int
-    head_hash: str
-    tamper_detail: str | None = None
-    events: list[AuditEvent]
 
 
 router = APIRouter(prefix="/api", tags=["audit"])

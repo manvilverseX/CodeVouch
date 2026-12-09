@@ -1,0 +1,76 @@
+"""Tests for Stage 1 rule extraction and 1-based physical line/symbol verification."""
+
+from __future__ import annotations
+
+import json
+
+from backend.core.contracts import RULE_ID_REGEX, RuleCategory
+from backend.core.gemini_client import GeminiClient
+from backend.stages.stage1_rules import extract_rules, load_module_sources
+
+
+def test_load_valengn_and_copybook_readonly() -> None:
+    sources = load_module_sources("VALENGN")
+    assert "VALENGN.cbl" in sources
+    assert "ERRCODES.cpy" in sources
+    assert len(sources["VALENGN.cbl"]) == 447
+
+
+def test_stage1_extract_and_static_verify_valengn() -> None:
+    payload = {
+        "rules": [
+            {
+                "statement": "Dispatches validation functions by LS-FUNCTION-CODE (VACT, VDAT, VAMT, LUHN, FULL).",
+                "category": "validation",
+                "lines": [{"file": "VALENGN.cbl", "start": 159, "end": 175}],
+                "risk_flags": [],
+                "comment_claims": [],
+            },
+            {
+                "statement": "Comment-only claim should fail static verification.",
+                "category": "validation",
+                "lines": [{"file": "VALENGN.cbl", "start": 180, "end": 185}],
+                "risk_flags": [],
+                "comment_claims": ["Comment header only"],
+            },
+            {
+                "statement": "Out-of-bounds citation should fail static verification.",
+                "category": "status",
+                "lines": [{"file": "VALENGN.cbl", "start": 900, "end": 910}],
+                "risk_flags": [],
+                "comment_claims": [],
+            },
+        ]
+    }
+    prompts_seen: list[str] = []
+
+    def fake_sdk(model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        return json.dumps(payload), 1500, 300
+
+    gemini = GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None)
+    rules, ledger = extract_rules(module="VALENGN", run_id="run-s1", gemini_client=gemini)
+
+    assert len(prompts_seen) == 1
+    assert "EXECUTABLE COBOL STATEMENTS" in prompts_seen[0]
+    assert "Do NOT mint rule IDs" in prompts_seen[0]
+    assert ledger.stage == "stage1"
+    assert len(rules) == 3
+
+    r1, r2, r3 = rules
+    assert r1.rule_id == "R-VALENGN-001"
+    assert r1.category == RuleCategory.VALIDATION
+    assert r1.static_verified is True
+    assert "EVALUATE" in r1.verified_symbols
+    assert "LS-FUNCTION-CODE" in r1.verified_symbols
+
+    assert r2.rule_id == "R-VALENGN-002"
+    assert r2.static_verified is False
+    assert any("comment_or_blank_only" in f for f in r2.risk_flags)
+
+    assert r3.rule_id == "R-VALENGN-003"
+    assert r3.static_verified is False
+    assert any("line_out_of_bounds" in f for f in r3.risk_flags)
+    import re
+
+    assert all(re.match(RULE_ID_REGEX, r.rule_id) for r in rules)

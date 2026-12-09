@@ -111,7 +111,7 @@ def test_fault_injection_429x3_503x1_and_env_guard(monkeypatch: pytest.MonkeyPat
     )
     assert res_bad.text.startswith("{malformed")
 
-    # Faults ignored when APP_ENV is neither dev nor demo
+    # Faults ignored when APP_ENV is neither dev nor demo, or when APP_ENV is unset (fail closed)
     monkeypatch.setenv("APP_ENV", "prod")
     res_prod = client.generate(
         run_id="run-f5",
@@ -120,3 +120,20 @@ def test_fault_injection_429x3_503x1_and_env_guard(monkeypatch: pytest.MonkeyPat
         fault=FaultMode.TIMEOUT,
     )
     assert res_prod.text == "recovered"
+
+    monkeypatch.delenv("APP_ENV", raising=False)
+    res_unset = client.generate(
+        run_id="run-f6",
+        feature="stage1",
+        prompt="p6",
+        fault=FaultMode.TIMEOUT,
+    )
+    assert res_unset.text == "recovered"
+
+
+def test_pricing_loaded_from_eval_pricing_json() -> None:
+    from backend.core.gemini_client import estimate_cost_usd, load_pricing_rates
+
+    rates = load_pricing_rates()
+    assert rates["gemini-2.5-flash"] == (Decimal("0.30"), Decimal("2.50"))
+    assert estimate_cost_usd("gemini-2.5-flash", 1_000_000, 1_000_000) == "2.800000"
