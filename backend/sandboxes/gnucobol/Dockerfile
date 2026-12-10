@@ -27,6 +27,7 @@ RUN pip install --no-cache-dir \
 WORKDIR /app
 
 COPY --chown=sandbox:sandbox backend/core/contracts.py /app/backend/core/contracts.py
+COPY --chown=sandbox:sandbox backend/sandboxes/clock_pinning.py /app/backend/sandboxes/clock_pinning.py
 COPY --chown=sandbox:sandbox backend/sandboxes/gnucobol/runner.py /app/backend/sandboxes/gnucobol/runner.py
 
 RUN chown -R sandbox:sandbox /app /opt/venv
