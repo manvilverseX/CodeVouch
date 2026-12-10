@@ -1,0 +1,22 @@
+{
+  "module": "INTCALC",
+  "seed": "codevouch-phase3-v1",
+  "algorithm": "sha256-hash-partition-v1",
+  "heldout_ratio": "0.30",
+  "total_cases": 10,
+  "repair_case_ids": [
+    "INTCALC-0001",
+    "INTCALC-0002",
+    "INTCALC-0003",
+    "INTCALC-0006",
+    "INTCALC-0007",
+    "INTCALC-0008",
+    "INTCALC-0009"
+  ],
+  "heldout_case_ids": [
+    "INTCALC-0004",
+    "INTCALC-0005",
+    "INTCALC-0010"
+  ],
+  "integrity_sha256": "d864fffe547a20de5b6063393cd77c265b20a5cb444a294c7b80a4cbae9ed3e2"
+}

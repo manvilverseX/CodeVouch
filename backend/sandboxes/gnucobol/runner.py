@@ -22,6 +22,7 @@ from backend.core.contracts import (
     SandboxRunResponse,
     SandboxStatus,
 )
+from backend.sandboxes.clock_pinning import format_cob_current_date, validate_as_of_date
 
 COBOL_EXTENSIONS = {".cbl", ".cob"}
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
@@ -155,9 +156,15 @@ def _build_runtime_env(req_env: dict[str, str], trace_file: Path | None) -> dict
     env = os.environ.copy()
     env.update(req_env)
 
-    as_of_date = req_env.get("AS_OF_DATE", "").strip()
-    if len(as_of_date) == 8 and as_of_date.isdigit() and "COB_CURRENT_DATE" not in req_env:
-        env["COB_CURRENT_DATE"] = f"{as_of_date[0:4]}/{as_of_date[4:6]}/{as_of_date[6:8]} 00:00:00"
+    raw_as_of = req_env.get("AS_OF_DATE")
+    if raw_as_of is not None and raw_as_of.strip():
+        try:
+            valid_as_of = validate_as_of_date(raw_as_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        env["AS_OF_DATE"] = valid_as_of
+        if "COB_CURRENT_DATE" not in req_env:
+            env["COB_CURRENT_DATE"] = format_cob_current_date(valid_as_of)
 
     if trace_file is not None:
         env.setdefault("COB_SET_TRACE", "1")
