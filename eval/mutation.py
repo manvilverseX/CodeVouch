@@ -93,23 +93,26 @@ def apply_patch(source: str, patch: str) -> str:
     return result
 
 
-def run_cobol_case(client: SandboxClient, intcalc: str, case: CanonicalFixture) -> tuple[SandboxStatus, str, str]:
-    """Return (status, INTEREST.RPT text, stderr) for one case."""
+def intcalc_request(intcalc: str, case: CanonicalFixture) -> SandboxRunRequest:
+    """C1 request that loads the case's accounts through the stand-in driver and runs INTCALC."""
     files = {"INTCALCDRV.cbl": _b64(_lf(DRIVER_PATH)), "src/INTCALC.cbl": _b64(intcalc)}
     for name in ("ACCTREC.cpy", "DATEUTIL.cpy"):
         files[f"src/{name}"] = _b64(_lf(SAMPLES_DIR / name))
     files["intcalc_accounts.txt"] = _b64(account_lines(case))
-    resp = client.run_cobol(
-        SandboxRunRequest(
-            job_id=f"mut-{case.case_id}",
-            kind=SandboxKind.RUN,
-            workdir_files=files,
-            entrypoint="INTCALCDRV.cbl",
-            env={"AS_OF_DATE": case.as_of_date},
-            timeout_s=SANDBOX_TIMEOUT_RUN_S,
-            collect=["stdout", "stderr", REPORT],
-        )
+    return SandboxRunRequest(
+        job_id=f"intcalc-{case.case_id}",
+        kind=SandboxKind.RUN,
+        workdir_files=files,
+        entrypoint="INTCALCDRV.cbl",
+        env={"AS_OF_DATE": case.as_of_date},
+        timeout_s=SANDBOX_TIMEOUT_RUN_S,
+        collect=["stdout", "stderr", REPORT],
     )
+
+
+def run_cobol_case(client: SandboxClient, intcalc: str, case: CanonicalFixture) -> tuple[SandboxStatus, str, str]:
+    """Return (status, INTEREST.RPT text, stderr) for one case."""
+    resp = client.run_cobol(intcalc_request(intcalc, case))
     return resp.status, _unb64(resp.outputs.get(REPORT, "")), _unb64(resp.outputs.get("stderr", ""))
 
 

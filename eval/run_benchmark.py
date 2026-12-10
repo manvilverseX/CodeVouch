@@ -53,28 +53,61 @@ def summarize(runs_dir: Path) -> dict[str, Any]:
                 "cost_usd": [],
                 "wall_time_ms": [],
                 "retry_count": [],
+                "rollback_count": [],
+                "heldout_matched_counts": [],
+                "heldout_total": 0,
             }
         bucket = runs_summary[key]
         bucket["runs"] += 1
-        if rec.get("status") == "passed":
+        status = rec.get("status")
+        if status == "passed":
             bucket["passed"] += 1
         else:
+            error = rec.get("error", "")
+            first_line = error.split("\n")[0] if error else ""
+            detail = first_line.replace("|", "/")[:120]
             failures.append({
                 "run_id": rec["run_id"],
                 "arm": rec["arm"],
                 "module": rec["module"],
-                "status": rec["status"],
+                "status": status,
+                "detail": detail,
             })
+
+        # Check for repair_escalated on passed runs
+        if status == "passed" and rec.get("repair_status") == "escalated":
+            error = rec.get("error", "")
+            first_line = error.split("\n")[0] if error else ""
+            detail = first_line.replace("|", "/")[:120]
+            failures.append({
+                "run_id": rec["run_id"],
+                "arm": rec["arm"],
+                "module": rec["module"],
+                "status": "repair_escalated",
+                "detail": detail,
+            })
+
         # Collect numeric fields as Decimal
         bucket["prompt_tokens"].append(Decimal(str(rec.get("prompt_tokens", 0))))
         bucket["completion_tokens"].append(Decimal(str(rec.get("completion_tokens", 0))))
         bucket["cost_usd"].append(Decimal(str(rec.get("cost_usd", "0"))))
         bucket["wall_time_ms"].append(Decimal(str(rec.get("wall_time_ms", 0))))
         bucket["retry_count"].append(Decimal(str(rec.get("retry_count", 0))))
+        bucket["rollback_count"].append(Decimal(str(rec.get("rollback_count", 0))))
+
+        # Held-out tracking
+        heldout = rec.get("heldout")
+        if heldout:
+            total = len(heldout)
+            if total > bucket["heldout_total"]:
+                bucket["heldout_total"] = total
+            matched = sum(1 for h in heldout if h.get("verdict") == "match")
+            bucket["heldout_matched_counts"].append(matched)
 
     # Convert collected lists to median/min/max strings
     runs_output: dict[str, Any] = {}
     for key, bucket in runs_summary.items():
+        matched = [Decimal(n) for n in bucket["heldout_matched_counts"]]
         runs_output[key] = {
             "runs": bucket["runs"],
             "passed": bucket["passed"],
@@ -83,12 +116,16 @@ def summarize(runs_dir: Path) -> dict[str, Any]:
             "cost_usd": _decimal_stats(bucket["cost_usd"], ".6f"),
             "wall_time_ms": _decimal_stats(bucket["wall_time_ms"]),
             "retry_count": _decimal_stats(bucket["retry_count"]),
+            "rollback_count": _decimal_stats(bucket["rollback_count"]),
+            "heldout_total": bucket["heldout_total"],
+            "heldout_matched": _decimal_stats(matched) if matched else None,
         }
 
     return {
         "mutation": mutation_records,
         "runs": runs_output,
         "failures": failures,
+        "scored_runs": sum(1 for rec in baseline_records if rec.get("heldout")),
     }
 
 
@@ -98,26 +135,33 @@ def render(summary: dict[str, Any]) -> str:
 
     # Runs table
     lines.append("## Baseline Runs\n")
-    lines.append("| Arm Module | Runs | Passed | Prompt Tokens (med/min/max) | Completion Tokens (med/min/max) | Cost USD (med/min/max) | Wall Time ms (med/min/max) | Retry Count (med/min/max) |")
-    lines.append("|---|---:|---:|---|---|---|---|---|")
+    lines.append("| Arm Module | Runs | Passed | Held-Out Matched (med/min/max of total) | Prompt Tokens (med/min/max) | Completion Tokens (med/min/max) | Cost USD (med/min/max) | Wall Time ms (med/min/max) | Retry Count (med/min/max) | Rollbacks (med/min/max) |")
+    lines.append("|---|---:|---:|---|---|---|---|---|---|---|")
     for key in sorted(summary["runs"].keys()):
         row = summary["runs"][key]
+        heldout_matched = row["heldout_matched"]
+        if heldout_matched is not None:
+            heldout_str = f"{heldout_matched['median']}/{heldout_matched['min']}/{heldout_matched['max']} of {row['heldout_total']}"
+        else:
+            heldout_str = "-"
         lines.append(
-            f"| {key} | {row['runs']} | {row['passed']} | "
+            f"| {key} | {row['runs']} | {row['passed']} | {heldout_str} | "
             f"{row['prompt_tokens']['median']}/{row['prompt_tokens']['min']}/{row['prompt_tokens']['max']} | "
             f"{row['completion_tokens']['median']}/{row['completion_tokens']['min']}/{row['completion_tokens']['max']} | "
             f"{row['cost_usd']['median']}/{row['cost_usd']['min']}/{row['cost_usd']['max']} | "
             f"{row['wall_time_ms']['median']}/{row['wall_time_ms']['min']}/{row['wall_time_ms']['max']} | "
-            f"{row['retry_count']['median']}/{row['retry_count']['min']}/{row['retry_count']['max']} |"
+            f"{row['retry_count']['median']}/{row['retry_count']['min']}/{row['retry_count']['max']} | "
+            f"{row['rollback_count']['median']}/{row['rollback_count']['min']}/{row['rollback_count']['max']} |"
         )
 
     # Failures table
     lines.append("\n## Failures\n")
     if summary["failures"]:
-        lines.append("| Run ID | Arm | Module | Status |")
-        lines.append("|---|---|---|---|")
+        lines.append("| Run ID | Arm | Module | Status | Detail |")
+        lines.append("|---|---|---|---|---|")
         for f in summary["failures"]:
-            lines.append(f"| {f['run_id']} | {f['arm']} | {f['module']} | {f['status']} |")
+            detail = f.get("detail", "")
+            lines.append(f"| {f['run_id']} | {f['arm']} | {f['module']} | {f['status']} | {detail} |")
     else:
         lines.append("*No failures*")
 
@@ -140,13 +184,20 @@ def render(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _replay_mode(runs_dir: Path) -> int:
+def _replay_mode(runs_dir: Path, out_path: Path | None = None) -> int:
     summary = summarize(runs_dir)
     total_records = len(summary["mutation"]) + sum(r["runs"] for r in summary["runs"].values())
     if total_records == 0:
         print("No records found in runs directory", file=sys.stderr)
         return 1
-    print(render(summary))
+    output = render(summary)
+    print(output)
+    if out_path:
+        scored = summary.get("scored_runs", 0)
+        header = f"# CodeVouch Benchmark Results\nScored runs recorded: {scored} of 30 (N=5 runs x 3 arms x 2 modules, eval/PROTOCOL.md section 5).\n"
+        if not summary["runs"]:
+            header += "No arm has been run against a live model yet, so there are no parity, cost or failure numbers below.\n"
+        out_path.write_text(header + "\n" + output + "\n", encoding="utf-8", newline="\n")
     return 0
 
 
@@ -185,18 +236,19 @@ def main(argv: list[str] | None = None) -> int:
 
     from eval.baselines import REPO_ROOT, RUNS_DIR as DEFAULT_RUNS_DIR
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR, help="Directory containing *.jsonl run files")
+    parser.add_argument("--out", type=Path, help="Write markdown results to this path (replay mode)")
 
     # Live-only args
     parser.add_argument("--module", default="INTCALC", help="COBOL module name (live mode)")
-    parser.add_argument("--runs", type=int, default=3, help="Number of runs per arm (live mode)")
+    parser.add_argument("--runs", type=int, default=5, help="Number of runs per arm (live mode)")
     parser.add_argument("--run-id", help="Base run ID prefix (required for live mode)")
-    parser.add_argument("--arms", default="B0,B1", help="Comma-separated arms (live mode)")
+    parser.add_argument("--arms", default="B0,B1,B2", help="Comma-separated arms (live mode)")
     parser.add_argument("--cases", type=Path, default=REPO_ROOT / "eval/mutants/INTCALC/cases.json", help="Path to cases JSON (live mode)")
 
     args = parser.parse_args(argv)
 
     if args.replay:
-        return _replay_mode(args.runs_dir)
+        return _replay_mode(args.runs_dir, args.out)
 
     # Live mode validation
     if not args.run_id:

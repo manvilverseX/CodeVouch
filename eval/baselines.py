@@ -1,4 +1,4 @@
-"""B0 (one-shot) and B1 (compiler-error retry) baselines for CodeVouch (C1, C13, C16)."""
+"""B0 (one-shot), B1 (compiler-error retry) and B2 (full pipeline) benchmark arms (C1, C13, C16)."""
 
 from __future__ import annotations
 
@@ -142,7 +142,8 @@ def default_gemini_caller() -> LLMCallable:
     client = GeminiClient()
 
     def _call(run_id: str, feature: str, prompt: str) -> LLMResult:
-        res = client.generate(run_id=run_id, feature=feature, prompt=prompt, fault=get_active_fault())
+        # "stage3" so B0/B1 resolve the same model as B2's translation (PROTOCOL.md 2).
+        res = client.generate(run_id=run_id, feature="stage3", prompt=prompt, fault=get_active_fault())
         return LLMResult(
             text=res.text,
             model_id=res.model,
@@ -153,35 +154,40 @@ def default_gemini_caller() -> LLMCallable:
     return _call
 
 
-def default_sandbox_java_caller(sandbox_url: str | None = None, client: Any = None) -> SandboxCallable:
-    """Compile and run a Java translation in sandbox-java through the shared C1 client."""
-    from backend.core.contracts import SANDBOX_TIMEOUT_RUN_S, SandboxKind, SandboxRunRequest, SandboxStatus
-    from backend.core.sandbox_client import SandboxClient, SandboxClientError
-
-    client = client or SandboxClient(java_url=sandbox_url)
+def java_request(module: str, java_source: str, case: dict[str, Any]) -> Any:
+    """C1 request that compiles and runs a C16 translation on one case."""
+    from backend.core.contracts import SANDBOX_TIMEOUT_RUN_S, SandboxKind, SandboxRunRequest
 
     def _b64(text: str) -> str:
         return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
+    package = f"com.codevouch.gen.{module.lower()}"
+    name = f"{module.lower().capitalize()}Translation"
+    return SandboxRunRequest(
+        job_id=f"baseline-{case.get('case_id', 'unknown')}",
+        kind=SandboxKind.RUN,
+        workdir_files={
+            f"src/{package.replace('.', '/')}/{name}.java": _b64(java_source),
+            "case.json": _b64(json.dumps(case)),
+        },
+        entrypoint=f"{package}.{name}",
+        args=["case.json", "."],
+        env={"AS_OF_DATE": str(case.get("as_of_date", ""))},
+        timeout_s=SANDBOX_TIMEOUT_RUN_S,
+        collect=["stdout", "stderr", "INTEREST.RPT"],
+    )
+
+
+def default_sandbox_java_caller(sandbox_url: str | None = None, client: Any = None) -> SandboxCallable:
+    """Compile and run a Java translation in sandbox-java through the shared C1 client."""
+    from backend.core.contracts import SandboxStatus
+    from backend.core.sandbox_client import SandboxClient, SandboxClientError
+
+    client = client or SandboxClient(java_url=sandbox_url)
+
     def _run(module: str, java_source: str, case: dict[str, Any]) -> SandboxResult:
-        package = f"com.codevouch.gen.{module.lower()}"
-        name = f"{module.lower().capitalize()}Translation"
         try:
-            resp = client.run_java(
-                SandboxRunRequest(
-                    job_id=f"baseline-{case.get('case_id', 'unknown')}",
-                    kind=SandboxKind.RUN,
-                    workdir_files={
-                        f"src/{package.replace('.', '/')}/{name}.java": _b64(java_source),
-                        "case.json": _b64(json.dumps(case)),
-                    },
-                    entrypoint=f"{package}.{name}",
-                    args=["case.json", "."],
-                    env={"AS_OF_DATE": str(case.get("as_of_date", ""))},
-                    timeout_s=SANDBOX_TIMEOUT_RUN_S,
-                    collect=["stdout", "stderr"],
-                )
-            )
+            resp = client.run_java(java_request(module, java_source, case))
         except SandboxClientError as exc:
             # The sandbox being down is not the model's fault, so it must not trigger a retry.
             return SandboxResult(ok=False, stage="infra", stderr=str(exc), exit_code=1)
@@ -208,19 +214,26 @@ def run_baseline(
     sandbox_fn: SandboxCallable | None = None,
     runs_dir: Path | None = None,
     max_b1_retries: int = 3,
+    gemini_client: Any = None,
+    sandbox_client: Any = None,
 ) -> dict[str, Any]:
-    """Run B0 (0 retries) or B1 (max 3 compiler/runtime retries) and append manifest to JSONL."""
+    """Run one arm once and append its manifest to JSONL.
+
+    B0 has no retries, B1 up to 3 compiler/runtime retries, B2 is the CodeVouch pipeline.
+    Cases marked split="heldout" are never shown to any arm; they only score the final Java.
+    """
     norm_arm = arm.upper()
-    if norm_arm not in {"B0", "B1"}:
-        raise ValueError(f"Unsupported baseline arm '{arm}'; expected 'B0' or 'B1'.")
+    if norm_arm not in {"B0", "B1", "B2"}:
+        raise ValueError(f"Unsupported arm '{arm}'; expected 'B0', 'B1' or 'B2'.")
 
     start_ms = time.perf_counter_ns() // 1_000_000
     cobol_source, copybooks = load_cobol_with_copybooks(module)
     base_prompt = build_c16_prompt(module, cobol_source, copybooks)
-    case_list = cases or [{"case_id": f"{module.upper()}-SMOKE-001", "as_of_date": "20261209"}]
-
-    llm = llm_fn or default_gemini_caller()
-    sandbox = sandbox_fn or default_sandbox_java_caller()
+    all_cases = cases or [{"case_id": f"{module.upper()}-SMOKE-001", "as_of_date": "20261209"}]
+    case_list = [c for c in all_cases if c.get("split") != "heldout"]
+    heldout = [c for c in all_cases if c.get("split") == "heldout"]
+    if not case_list:
+        raise ValueError("No repair-split cases: the arms need at least one case to run against.")
     pricing = load_pricing()
 
     prompt_tokens = 0
@@ -230,64 +243,100 @@ def run_baseline(
     retry_count = 0
     max_retries = 0 if norm_arm == "B0" else max_b1_retries
 
+    rollback_count = 0
+    repair_status: str | None = None
     java_source = ""
     status = "passed"
     error_msg: str | None = None
     case_verdicts: list[dict[str, Any]] = []
 
-    try:
-        res = llm(run_id, f"baseline_{norm_arm.lower()}", base_prompt)
-        java_source = strip_java_fences(res.text)
-        prompt_tokens += res.prompt_tokens
-        completion_tokens += res.completion_tokens
-        total_cost += Decimal(compute_cost_usd(res.model_id, res.prompt_tokens, res.completion_tokens, pricing))
-        model_ids.add(res.model_id)
-    except Exception as exc:
-        status = "llm_failed"
-        error_msg = str(exc)
+    if norm_arm == "B2":
+        from backend.core.gemini_client import GeminiClient
+        from eval.pipeline_arm import OracleSandboxClient, run_b2
 
-    if status == "passed":
-        for attempt in range(max_retries + 1):
-            case_verdicts = []
-            first_failure: SandboxResult | None = None
-            for case in case_list:
-                sb = sandbox(module, java_source, case)
-                case_verdicts.append(
-                    {
-                        "case_id": case.get("case_id", "unknown"),
-                        "ok": sb.ok,
-                        "stage": sb.stage,
-                        "exit_code": sb.exit_code,
-                    }
-                )
-                if not sb.ok and first_failure is None:
-                    first_failure = sb
+        gemini = gemini_client or GeminiClient()
+        sandbox_client = sandbox_client or OracleSandboxClient()
+        try:
+            result = run_b2(module, run_id, case_list, gemini, sandbox_client)
+            java_source, status, error_msg = result["java_source"], result["status"], result["error"]
+            retry_count, rollback_count = result["retry_count"], result["rollback_count"]
+            repair_status = result["repair_status"]
+        except Exception as exc:
+            status = "llm_failed"
+            error_msg = str(exc)
+        # The ledger holds every call (rules, translation, repairs), including ones before a failure.
+        for entry in gemini.ledger:
+            prompt_tokens += entry.prompt_tokens
+            completion_tokens += entry.completion_tokens
+            total_cost += Decimal(compute_cost_usd(entry.model, entry.prompt_tokens, entry.completion_tokens, pricing))
+            model_ids.add(entry.model)
+    else:
+        llm = llm_fn or default_gemini_caller()
+        sandbox = sandbox_fn or default_sandbox_java_caller()
 
-            if first_failure is None:
-                status = "passed"
-                error_msg = None
-                break
+        try:
+            res = llm(run_id, f"baseline_{norm_arm.lower()}", base_prompt)
+            java_source = strip_java_fences(res.text)
+            prompt_tokens += res.prompt_tokens
+            completion_tokens += res.completion_tokens
+            total_cost += Decimal(compute_cost_usd(res.model_id, res.prompt_tokens, res.completion_tokens, pricing))
+            model_ids.add(res.model_id)
+        except Exception as exc:
+            status = "llm_failed"
+            error_msg = str(exc)
 
-            status = {"compile": "compile_failed", "infra": "infra_failed"}.get(first_failure.stage, "runtime_failed")
-            error_msg = first_failure.stderr
-            if attempt >= max_retries or first_failure.stage == "infra":
-                break
+        if status == "passed":
+            for attempt in range(max_retries + 1):
+                case_verdicts = []
+                first_failure: SandboxResult | None = None
+                for case in case_list:
+                    sb = sandbox(module, java_source, case)
+                    case_verdicts.append(
+                        {
+                            "case_id": case.get("case_id", "unknown"),
+                            "ok": sb.ok,
+                            "stage": sb.stage,
+                            "exit_code": sb.exit_code,
+                        }
+                    )
+                    if not sb.ok and first_failure is None:
+                        first_failure = sb
 
-            retry_count += 1
-            retry_prompt = build_b1_retry_prompt(base_prompt, java_source, first_failure.stderr, retry_count)
-            try:
-                res = llm(run_id, f"baseline_{norm_arm.lower()}_retry", retry_prompt)
-                java_source = strip_java_fences(res.text)
-                prompt_tokens += res.prompt_tokens
-                completion_tokens += res.completion_tokens
-                total_cost += Decimal(compute_cost_usd(res.model_id, res.prompt_tokens, res.completion_tokens, pricing))
-                model_ids.add(res.model_id)
-            except Exception as exc:
-                status = "llm_failed"
-                error_msg = str(exc)
-                break
+                if first_failure is None:
+                    status = "passed"
+                    error_msg = None
+                    break
+
+                status = {"compile": "compile_failed", "infra": "infra_failed"}.get(first_failure.stage, "runtime_failed")
+                error_msg = first_failure.stderr
+                if attempt >= max_retries or first_failure.stage == "infra":
+                    break
+
+                retry_count += 1
+                retry_prompt = build_b1_retry_prompt(base_prompt, java_source, first_failure.stderr, retry_count)
+                try:
+                    res = llm(run_id, f"baseline_{norm_arm.lower()}_retry", retry_prompt)
+                    java_source = strip_java_fences(res.text)
+                    prompt_tokens += res.prompt_tokens
+                    completion_tokens += res.completion_tokens
+                    total_cost += Decimal(compute_cost_usd(res.model_id, res.prompt_tokens, res.completion_tokens, pricing))
+                    model_ids.add(res.model_id)
+                except Exception as exc:
+                    status = "llm_failed"
+                    error_msg = str(exc)
+                    break
 
     wall_time_ms = max(0, (time.perf_counter_ns() // 1_000_000) - start_ms)
+
+    heldout_results: list[dict[str, str]] = []
+    if heldout:
+        if status in {"llm_failed", "compile_failed"}:
+            # No runnable Java: every held-out case counts as failed, none are dropped.
+            heldout_results = [{"case_id": c["case_id"], "verdict": "candidate_error"} for c in heldout]
+        else:
+            from eval.pipeline_arm import OracleSandboxClient, score_heldout
+
+            heldout_results = score_heldout(module, java_source, heldout, sandbox_client or OracleSandboxClient())
 
     manifest = {
         "run_id": run_id,
@@ -300,7 +349,9 @@ def run_baseline(
         "cost_usd": f"{total_cost:.6f}",
         "wall_time_ms": wall_time_ms,
         "retry_count": retry_count,
-        "rollback_count": 0,
+        "rollback_count": rollback_count,
+        "repair_status": repair_status,
+        "heldout": heldout_results,
         "status": status,
         "cases": case_verdicts,
         "error": error_msg,
@@ -316,8 +367,8 @@ def run_baseline(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Run CodeVouch B0/B1 baseline on a COBOL module")
-    parser.add_argument("--arm", required=True, choices=["B0", "B1"])
+    parser = argparse.ArgumentParser(description="Run one CodeVouch benchmark arm on a COBOL module")
+    parser.add_argument("--arm", required=True, choices=["B0", "B1", "B2"])
     parser.add_argument("--module", default="VALENGN")
     parser.add_argument("--run-id", required=True)
     args = parser.parse_args(argv)
