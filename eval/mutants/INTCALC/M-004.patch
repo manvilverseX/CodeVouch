@@ -1,0 +1,12 @@
+# 360-day year basis (line 562)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -559,7 +559,7 @@
+            IF WS-DC-ACT-365
+                MOVE 365 TO WS-DAYS-IN-YEAR
+            ELSE
+-               MOVE 360 TO WS-DAYS-IN-YEAR
++               MOVE 365 TO WS-DAYS-IN-YEAR
+            END-IF
+ 
+       *    Calculate daily interest accrual

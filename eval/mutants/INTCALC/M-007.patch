@@ -1,0 +1,12 @@
+# closed-account skip (line 512)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -509,7 +509,7 @@
+            END-IF
+ 
+       *    Skip closed accounts
+-           IF ACCT-CLOSED
++           IF ACCT-FROZEN
+                EXIT PARAGRAPH
+            END-IF
+ 

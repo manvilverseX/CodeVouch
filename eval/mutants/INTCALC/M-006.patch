@@ -1,0 +1,12 @@
+# loan/mortgage convention (line 533)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -530,7 +530,7 @@
+                WHEN ACCT-IS-LOAN
+                WHEN ACCT-IS-MORTGAGE
+                    SET WS-DC-30-360 TO TRUE
+-                   MOVE "30/360 " TO WS-DC-CONVENTION
++                   MOVE "ACT/365" TO WS-DC-CONVENTION
+                WHEN OTHER
+                    SET WS-DC-ACT-365 TO TRUE
+                    MOVE "ACT/365" TO WS-DC-CONVENTION

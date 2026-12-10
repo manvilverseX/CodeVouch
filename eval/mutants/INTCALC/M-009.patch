@@ -1,0 +1,12 @@
+# statement/open date choice (line 540)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -537,7 +537,7 @@
+            END-EVALUATE
+ 
+       *    Calculate days since last statement
+-           IF ACCT-LAST-STMT-DATE > ZEROS
++           IF ACCT-LAST-STMT-DATE = ZEROS
+                MOVE ACCT-LAST-STMT-DATE TO WS-DC-START-DATE
+            ELSE
+                MOVE ACCT-OPEN-DATE TO WS-DC-START-DATE
