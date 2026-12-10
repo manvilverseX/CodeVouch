@@ -71,6 +71,38 @@ def test_no_runnable_java_counts_every_heldout_case_as_failed(tmp_path):
     assert [h["verdict"] for h in manifest["heldout"]] == ["candidate_error", "candidate_error"]
 
 
+def test_intcalc_heldout_scoring_uses_the_shared_loader_and_out_dir():
+    from eval.pipeline_arm import score_heldout
+
+    report = base64.b64encode(b" BNKA000100000013 SV  $10.00\n").decode()
+
+    class Recorder:
+        def __init__(self):
+            self.cobol, self.java = [], []
+
+        def run_cobol(self, req):
+            self.cobol.append(req)
+            return SimpleNamespace(status=SandboxStatus.OK, exit_code=0, outputs={"INTEREST.RPT": report})
+
+        def run_java(self, req):
+            self.java.append(req)
+            return SimpleNamespace(status=SandboxStatus.OK, exit_code=0, outputs={"out/INTEREST.RPT": report})
+
+    case = {
+        "case_id": "INTCALC-0010", "module": "INTCALC", "split": "heldout", "as_of_date": "20260302",
+        "origin": "manual",
+        "inputs": {"accounts": [{
+            "ACCT-NUMBER": "BNKA000100000013", "ACCT-TYPE": "SV", "ACCT-STATUS": "A",
+            "ACCT-CURRENT-BAL": "10000.00", "ACCT-INTEREST-RATE": "0.040000",
+            "ACCT-OPEN-DATE": "20260101", "ACCT-LAST-STMT-DATE": "00000000",
+        }]},
+    }
+    client = Recorder()
+    assert score_heldout("INTCALC", "class X {}", [case], client) == [{"case_id": "INTCALC-0010", "verdict": "match"}]
+    assert client.cobol[0].entrypoint == "INTCALC_LOADER.cbl"
+    assert client.java[0].args == ["case.json", "out"] and "out/.keep" in client.java[0].workdir_files
+
+
 def test_b2_repairs_on_repair_cases_only_and_counts_every_llm_call(tmp_path):
     calls = []
 

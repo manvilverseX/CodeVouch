@@ -365,18 +365,29 @@ def format_intcalc_loader_records(
     return "\n".join(rows) + "\n"
 
 
+def _read_lf(path: Path) -> str:
+    """Read a pinned sample with LF endings (Windows checkouts are CRLF; samples are hashed as LF)."""
+    return path.read_text(encoding="utf-8").replace("\r\n", "\n")
+
+
 def build_intcalc_workdir_files(
     fixture: CanonicalFixture,
     samples_dir: Path = DEFAULT_SAMPLES_DIR,
+    intcalc_source: str | None = None,
 ) -> dict[str, str]:
-    """Assemble base64 workdir_files with unmodified INTCALC.cbl, ACCTREC.cpy, DATEUTIL.cpy, and loader."""
+    """Assemble base64 workdir_files with INTCALC.cbl, ACCTREC.cpy, DATEUTIL.cpy, and loader.
+
+    `intcalc_source` replaces the pinned INTCALC.cbl text, for mutation testing on a temporary
+    copy only; the pinned sample on disk is never modified.
+    """
     required_samples = ("INTCALC.cbl", "ACCTREC.cpy", "DATEUTIL.cpy")
     files: dict[str, str] = {}
     for name in required_samples:
         path = samples_dir / name
         if not path.is_file():
             raise FileNotFoundError(f"Missing pinned sample {name} at {path}")
-        files[f"{SAMPLES_REL_INCLUDE}/{name}"] = _b64_bytes(path.read_bytes())
+        text = intcalc_source if (name == "INTCALC.cbl" and intcalc_source is not None) else _read_lf(path)
+        files[f"{SAMPLES_REL_INCLUDE}/{name}"] = _b64_text(text.replace("\r\n", "\n"))
 
     acctrec = load_standard_copybooks(samples_dir)["ACCTREC.cpy"]
     files[DRIVER_FILENAME] = _b64_text(INTCALC_LOADER_COBOL)
@@ -410,13 +421,20 @@ def build_intcalc_run_request(
     case_source: Path | dict[str, Any],
     samples_dir: Path = DEFAULT_SAMPLES_DIR,
     job_id: str | None = None,
+    intcalc_source: str | None = None,
 ) -> SandboxRunRequest:
-    """Build a deterministic C1 run SandboxRunRequest for INTCALC with AS_OF_DATE clock pinning."""
+    """Build a deterministic C1 run SandboxRunRequest for INTCALC with AS_OF_DATE clock pinning.
+
+    This is the single INTCALC legacy oracle: Stage 3, held-out scoring, mutation testing and the
+    R4 rounding check all build their COBOL runs here.
+    """
     fixture = load_intcalc_case(case_source, samples_dir=samples_dir)
     return SandboxRunRequest(
         job_id=job_id or f"intcalc-run-{fixture.case_id}-{fixture.as_of_date}",
         kind=SandboxKind.RUN,
-        workdir_files=build_intcalc_workdir_files(fixture, samples_dir=samples_dir),
+        workdir_files=build_intcalc_workdir_files(
+            fixture, samples_dir=samples_dir, intcalc_source=intcalc_source
+        ),
         entrypoint=DRIVER_FILENAME,
         args=[],
         env={"AS_OF_DATE": fixture.as_of_date},

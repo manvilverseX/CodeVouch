@@ -44,7 +44,17 @@ def _repair_fixtures(count: int = 2) -> list[CanonicalFixture]:
             split=FixtureSplit.REPAIR,
             as_of_date="20260329",
             origin=FixtureOrigin.BOUNDARY,
-            inputs={"accounts": [{"ACCT-NUMBER": f"BNKA00010000001{i}", "ACCT-CURRENT-BAL": "1000.00"}]},
+            inputs={
+                "accounts": [
+                    {
+                        "ACCT-NUMBER": f"BNKA00010000001{i}",
+                        "ACCT-TYPE": "SV",
+                        "ACCT-STATUS": "A",
+                        "ACCT-CURRENT-BAL": "1000.00",
+                        "ACCT-INTEREST-RATE": "0.020000",
+                    }
+                ]
+            },
         )
         for i in range(1, count + 1)
     ]
