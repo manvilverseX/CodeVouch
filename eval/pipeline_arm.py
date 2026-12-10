@@ -11,10 +11,8 @@ from backend.stages.repair_loop import run_bounded_repair
 from backend.stages.stage1_rules import extract_rules_detailed, load_module_sources
 from backend.stages.stage3_translate import (
     build_legacy_run_request,
-    compare_channel_outputs,
+    compare_case_outputs,
     declared_channels,
-    java_channel_text,
-    legacy_channel_text,
     translate_and_verify,
 )
 
@@ -24,17 +22,19 @@ def score_heldout(
     java_source: str,
     cases: list[dict[str, Any]],
     client: SandboxClient,
-) -> list[dict[str, str]]:
+) -> list[dict[str, Any]]:
     """Compare Java with COBOL on each held-out case. Every arm is scored by this one function.
 
     The COBOL side goes through build_legacy_run_request, the same oracle Stage 3 uses.
     """
     from eval.baselines import java_request
 
+    module = module.strip().upper()
     channel = declared_channels(module)[0]
-    results: list[dict[str, str]] = []
+    results: list[dict[str, Any]] = []
     for raw in cases:
         case = CanonicalFixture.model_validate(raw)
+        parity = None
         try:
             java = client.run_java(java_request(module, java_source, case.model_dump(mode="json")))
             if java.status != SandboxStatus.OK or java.exit_code != 0:
@@ -44,18 +44,26 @@ def score_heldout(
                 if cobol.status != SandboxStatus.OK or cobol.exit_code != 0:
                     verdict = ParityVerdict.LEGACY_ERROR.value
                 else:
-                    verdict = compare_channel_outputs(
+                    # Same C3 comparator as Stage 3 and the repair loop (copybook-aware for INTEREST.RPT).
+                    parity = compare_case_outputs(
+                        module=module,
                         case_id=case.case_id,
                         channel=channel,
-                        legacy_text=legacy_channel_text(cobol.outputs, channel),
-                        candidate_text=java_channel_text(java.outputs, channel),
-                    ).verdict.value
+                        legacy_outputs=cobol.outputs,
+                        candidate_outputs=java.outputs,
+                    )
+                    verdict = parity.verdict.value
         except SandboxClientError:
             verdict = "infra_error"
         except (ValueError, TypeError):
             # The held-out fixture does not fit the module's input layout: the oracle cannot run it.
             verdict = ParityVerdict.LEGACY_ERROR.value
-        results.append({"case_id": case.case_id, "verdict": verdict})
+        row: dict[str, Any] = {"case_id": case.case_id, "verdict": verdict}
+        if parity is not None and parity.diffs:
+            # Record-level detail: which output records and fields diverged.
+            row["mismatched_records"] = sorted({d.record for d in parity.diffs})
+            row["fields"] = sorted({d.field for d in parity.diffs})
+        results.append(row)
     return results
 
 
