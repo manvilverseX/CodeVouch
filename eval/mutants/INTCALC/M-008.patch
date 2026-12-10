@@ -1,0 +1,12 @@
+# zero-rate skip (line 508)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -505,7 +505,7 @@
+        3100-CALC-ACCOUNT-INTEREST.
+       *    Skip accounts that don't earn interest
+            IF ACCT-INTEREST-RATE = ZEROS
+-               EXIT PARAGRAPH
++               CONTINUE
+            END-IF
+ 
+       *    Skip closed accounts

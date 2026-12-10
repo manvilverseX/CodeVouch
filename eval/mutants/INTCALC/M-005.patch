@@ -1,0 +1,12 @@
+# checking/savings convention (line 525)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -522,7 +522,7 @@
+                WHEN ACCT-IS-CHECKING
+                WHEN ACCT-IS-SAVINGS
+                    SET WS-DC-ACT-365 TO TRUE
+-                   MOVE "ACT/365" TO WS-DC-CONVENTION
++                   MOVE "ACT/360" TO WS-DC-CONVENTION
+                WHEN ACCT-IS-MONEY-MARKET
+                WHEN ACCT-IS-CD
+                    SET WS-DC-ACT-360 TO TRUE

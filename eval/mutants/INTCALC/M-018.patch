@@ -1,0 +1,12 @@
+# actual-day off by one (line 403)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -400,7 +400,7 @@
+        2100-CALC-ACTUAL-DAYS.
+            COMPUTE WS-DC-ACTUAL-DAYS =
+                FUNCTION INTEGER-OF-DATE(WS-DC-END-DATE) -
+-               FUNCTION INTEGER-OF-DATE(WS-DC-START-DATE)
++               FUNCTION INTEGER-OF-DATE(WS-DC-START-DATE) + 1
+            .
+ 
+       ******************************************************************

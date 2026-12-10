@@ -3,13 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import re
 import subprocess
 import time
-import urllib.error
-import urllib.request
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
@@ -35,7 +34,7 @@ class LLMResult:
 @dataclass
 class SandboxResult:
     ok: bool
-    stage: str  # "compile" | "runtime" | "ok"
+    stage: str  # "compile" | "runtime" | "infra" | "ok"
     stderr: str = ""
     exit_code: int = 0
 
@@ -104,7 +103,7 @@ def build_c16_prompt(module: str, cobol_source: str, copybooks: dict[str, str]) 
     class_name = f"{mod_lower.capitalize()}Translation"
     copy_section = "\n\n".join(f"--- {name} ---\n{body}" for name, body in sorted(copybooks.items()))
     return (
-        f"Translate the COBOL module {mod_upper}.cbl into a single Java 21 source file.\n"
+        f"Translate the COBOL module {mod_upper}.cbl into a single Java 17 source file.\n"
         f"Packaging requirements (C16):\n"
         f"- Package: com.codevouch.gen.{mod_lower}\n"
         f"- Public class: {class_name}\n"
@@ -146,50 +145,55 @@ def default_gemini_caller() -> LLMCallable:
         res = client.generate(run_id=run_id, feature=feature, prompt=prompt, fault=get_active_fault())
         return LLMResult(
             text=res.text,
-            model_id=getattr(res, "model", os.getenv("GEMINI_MODEL_STAGE3", "gemini-2.5-pro")),
-            prompt_tokens=int(getattr(res, "prompt_tokens", 0)),
-            completion_tokens=int(getattr(res, "completion_tokens", 0)),
+            model_id=res.model,
+            prompt_tokens=res.ledger_entry.prompt_tokens,
+            completion_tokens=res.ledger_entry.completion_tokens,
         )
 
     return _call
 
 
-def default_sandbox_java_caller(sandbox_url: str | None = None) -> SandboxCallable:
-    """Execute Java translation in sandbox-java (C1) using stdlib urllib."""
-    base_url = (sandbox_url or os.getenv("SANDBOX_JAVA_URL", "http://sandbox-java:9002")).rstrip("/")
+def default_sandbox_java_caller(sandbox_url: str | None = None, client: Any = None) -> SandboxCallable:
+    """Compile and run a Java translation in sandbox-java through the shared C1 client."""
+    from backend.core.contracts import SANDBOX_TIMEOUT_RUN_S, SandboxKind, SandboxRunRequest, SandboxStatus
+    from backend.core.sandbox_client import SandboxClient, SandboxClientError
+
+    client = client or SandboxClient(java_url=sandbox_url)
+
+    def _b64(text: str) -> str:
+        return base64.b64encode(text.encode("utf-8")).decode("ascii")
 
     def _run(module: str, java_source: str, case: dict[str, Any]) -> SandboxResult:
-        payload = json.dumps(
-            {
-                "module": module.upper(),
-                "source": java_source,
-                "case": case,
-                "kind": "run",
-            }
-        ).encode("utf-8")
-        req = urllib.request.Request(
-            f"{base_url}/run",
-            data=payload,
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
+        package = f"com.codevouch.gen.{module.lower()}"
+        name = f"{module.lower().capitalize()}Translation"
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
-                body = json.loads(resp.read().decode("utf-8"))
-        except urllib.error.HTTPError as exc:
-            detail = exc.read().decode("utf-8", errors="replace")
-            return SandboxResult(ok=False, stage="runtime", stderr=f"HTTP {exc.code}: {detail}", exit_code=1)
-        except Exception as exc:
-            return SandboxResult(ok=False, stage="runtime", stderr=str(exc), exit_code=1)
+            resp = client.run_java(
+                SandboxRunRequest(
+                    job_id=f"baseline-{case.get('case_id', 'unknown')}",
+                    kind=SandboxKind.RUN,
+                    workdir_files={
+                        f"src/{package.replace('.', '/')}/{name}.java": _b64(java_source),
+                        "case.json": _b64(json.dumps(case)),
+                    },
+                    entrypoint=f"{package}.{name}",
+                    args=["case.json", "."],
+                    env={"AS_OF_DATE": str(case.get("as_of_date", ""))},
+                    timeout_s=SANDBOX_TIMEOUT_RUN_S,
+                    collect=["stdout", "stderr"],
+                )
+            )
+        except SandboxClientError as exc:
+            # The sandbox being down is not the model's fault, so it must not trigger a retry.
+            return SandboxResult(ok=False, stage="infra", stderr=str(exc), exit_code=1)
 
-        exit_code = int(body.get("exit_code", 1))
-        stderr = str(body.get("stderr", ""))
-        compile_ok = bool(body.get("compiled", exit_code == 0))
-        if not compile_ok:
-            return SandboxResult(ok=False, stage="compile", stderr=stderr, exit_code=exit_code or 1)
-        if exit_code != 0:
-            return SandboxResult(ok=False, stage="runtime", stderr=stderr, exit_code=exit_code)
-        return SandboxResult(ok=True, stage="ok", stderr=stderr, exit_code=0)
+        if resp.status == SandboxStatus.OK:
+            return SandboxResult(ok=True, stage="ok")
+        log = "".join(
+            base64.b64decode(resp.outputs.get(key, "")).decode("utf-8", errors="replace")
+            for key in ("stderr", "stdout")
+        )
+        stage = "compile" if resp.status == SandboxStatus.COMPILE_ERROR else "runtime"
+        return SandboxResult(ok=False, stage=stage, stderr=log, exit_code=resp.exit_code or 1)
 
     return _run
 
@@ -213,7 +217,7 @@ def run_baseline(
     start_ms = time.perf_counter_ns() // 1_000_000
     cobol_source, copybooks = load_cobol_with_copybooks(module)
     base_prompt = build_c16_prompt(module, cobol_source, copybooks)
-    case_list = cases or [{"case_id": f"{module.upper()}-SMOKE-001", "as_of_date": "2026-12-09"}]
+    case_list = cases or [{"case_id": f"{module.upper()}-SMOKE-001", "as_of_date": "20261209"}]
 
     llm = llm_fn or default_gemini_caller()
     sandbox = sandbox_fn or default_sandbox_java_caller()
@@ -264,9 +268,9 @@ def run_baseline(
                 error_msg = None
                 break
 
-            status = "compile_failed" if first_failure.stage == "compile" else "runtime_failed"
+            status = {"compile": "compile_failed", "infra": "infra_failed"}.get(first_failure.stage, "runtime_failed")
             error_msg = first_failure.stderr
-            if attempt >= max_retries:
+            if attempt >= max_retries or first_failure.stage == "infra":
                 break
 
             retry_count += 1
