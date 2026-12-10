@@ -10,8 +10,11 @@ from fastapi.testclient import TestClient
 
 from backend.core.contracts import (
     TEST_ID_REGEX,
+    CanonicalFixture,
     DiffKind,
     ExtractedRule,
+    FixtureOrigin,
+    FixtureSplit,
     OutputChannel,
     ParityVerdict,
     RuleCategory,
@@ -20,12 +23,14 @@ from backend.core.contracts import (
     SandboxRunResponse,
     SandboxStatus,
     SourceLineRange,
+    SourceLocation,
 )
 from backend.core.gemini_client import GeminiClient
 from backend.core.sandbox_client import SandboxClient
 from backend.sandboxes.gnucobol import runner as cobol_runner
 from backend.stages.stage2_tests import (
     RulePrediction,
+    Stage2Error,
     index_cobol_structure,
     load_module_cases,
     parse_gnucobol_trace,
@@ -421,3 +426,280 @@ def test_stage2_with_gnucobol_runner_http_contract(monkeypatch) -> None:
     assert outcome.rule_validation_pass_rate == 1.0
     assert outcome.coverage.covered_paragraphs == ["0000-MAIN-DISPATCH", "2000-VALIDATE-DATE"]
     assert 248 in outcome.coverage.covered_statement_lines
+
+
+def _sample_intcalc_rules() -> list[ExtractedRule]:
+    return [
+        ExtractedRule(
+            rule_id="R-INTCALC-001",
+            module="INTCALC",
+            statement="Computes daily interest with bare COBOL ROUNDED (half away from zero).",
+            category=RuleCategory.ROUNDING,
+            lines=[SourceLineRange(file="INTCALC.cbl", start=571, end=575)],
+            static_verified=True,
+        ),
+        ExtractedRule(
+            rule_id="R-INTCALC-002",
+            module="INTCALC",
+            statement="Selects ACT/365 for checking/savings, ACT/360 for MM/CD, and 30/360 for loan/mortgage.",
+            category=RuleCategory.DAYCOUNT,
+            lines=[SourceLineRange(file="INTCALC.cbl", start=521, end=537)],
+            static_verified=True,
+        ),
+    ]
+
+
+def _make_intcalc_rpt_line(acct_num: str, acct_type: str, bal: str, rate_pct: str, conv: str, days: int, int_amt: str, new_bal: str) -> str:
+    return (
+        " INTEREST ACCRUAL REPORT\n"
+        " ===================================================================================================================================\n"
+        " ACCOUNT          TYPE BALANCE              RATE       CONV    DAYS  INTEREST ACCRUED     NEW BALANCE         \n"
+        " ===================================================================================================================================\n"
+        f" {acct_num:<16s} {acct_type:<4s} {('$' + bal):>15s}     {rate_pct}% {conv:<7s} {days:>5d} {('$' + int_amt):>19s} {('$' + new_bal):>19s} \n"
+    )
+
+
+def test_load_canonical_intcalc_fixtures_and_reject_malformed(tmp_path: Path) -> None:
+    fixtures = load_module_cases("INTCALC")
+    assert len(fixtures) == 10
+    assert [fx.case_id for fx in fixtures] == [f"INTCALC-{i:04d}" for i in range(1, 11)]
+    assert all(fx.module == "INTCALC" for fx in fixtures)
+    assert all(isinstance(fx.inputs["accounts"], list) and fx.inputs["accounts"] for fx in fixtures)
+
+    # Malformed INTCALC fixture (missing accounts) must fail clearly, never fall back to VALENGN.
+    bad_dir = tmp_path / "INTCALC" / "INTCALC-BAD-001"
+    bad_dir.mkdir(parents=True)
+    (bad_dir / "case.json").write_text(
+        json.dumps(
+            {
+                "case_id": "INTCALC-BAD-001",
+                "module": "INTCALC",
+                "split": "repair",
+                "as_of_date": "20260329",
+                "origin": "manual",
+                "inputs": {"function_code": "VDAT", "input_data": "20240229"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    import pytest
+
+    with pytest.raises(ValueError, match="accounts"):
+        load_module_cases("INTCALC", fixtures_dir=tmp_path)
+
+
+def test_stage2_dual_module_intcalc_driver_c15_rounding_and_c4_trace(tmp_path: Path) -> None:
+    import pytest
+
+    rules = _sample_intcalc_rules()
+    all_intcalc = load_module_cases("INTCALC")
+    repair_only = [fx for fx in all_intcalc if fx.split == FixtureSplit.REPAIR]
+    heldout_case = next(fx for fx in all_intcalc if fx.split == FixtureSplit.HELDOUT)
+
+    # C15 guard rejects held-out case when enforce_repair_only=True
+    with pytest.raises(Stage2Error) as guard_exc:
+        validate_rules_against_cobol(
+            module="INTCALC",
+            rules=rules,
+            fixtures=[heldout_case],
+            predictions=[
+                RulePrediction(
+                    test_id="T-INTCALC-0001",
+                    case_id=heldout_case.case_id,
+                    rule_ids=["R-INTCALC-001"],
+                    expected_interest_rpt="",
+                )
+            ],
+            sandbox_client=SandboxClient(
+                handler=lambda _t, r: SandboxRunResponse(job_id=r.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=5)
+            ),
+            enforce_repair_only=True,
+        )
+    assert guard_exc.value.code == "C15_HELDOUT_VIOLATION"
+
+    # Missing split.json fails closed when enforce_repair_only=True
+    with pytest.raises(Stage2Error) as missing_split_exc:
+        validate_rules_against_cobol(
+            module="INTCALC",
+            rules=rules,
+            fixtures=repair_only[:1],
+            predictions=[
+                RulePrediction(
+                    test_id="T-INTCALC-0001",
+                    case_id=repair_only[0].case_id,
+                    rule_ids=["R-INTCALC-001"],
+                    expected_interest_rpt="",
+                )
+            ],
+            sandbox_client=SandboxClient(
+                handler=lambda _t, r: SandboxRunResponse(job_id=r.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=5)
+            ),
+            fixtures_dir=tmp_path,
+            enforce_repair_only=True,
+        )
+    assert missing_split_exc.value.code == "C15_HELDOUT_VIOLATION"
+
+    # Run Stage 2 on repair INTCALC cases + R4 rounding oracle + C4 trace attribution
+    seen_entrypoints: list[str] = []
+    seen_files: list[set[str]] = []
+
+    def intcalc_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        assert target == "cobol"
+        seen_entrypoints.append(req.entrypoint)
+        seen_files.append(set(req.workdir_files.keys()))
+        accts_txt = base64.b64decode(req.workdir_files["intcalc_accounts.txt"]).decode("utf-8").splitlines()
+        acct_num = accts_txt[0][:16].strip()
+
+        # Handle R4 rounding oracle fixtures (R4HALFUP00000001..0003)
+        r4_map = {
+            "R4HALFUP00000001": ("100.00", "0.01", "100.01"),
+            "R4HALFUP00000002": ("300.00", "0.02", "300.02"),
+            "R4HALFUP00000003": ("500.00", "0.03", "500.03"),
+        }
+        if acct_num in r4_map:
+            bal, int_amt, new_bal = r4_map[acct_num]
+            rpt = _make_intcalc_rpt_line(acct_num, "LN", bal, "01.800000", "30/360", 1, int_amt, new_bal)
+            return SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.OK,
+                exit_code=0,
+                duration_ms=10,
+                outputs={"INTEREST.RPT": _b64(rpt)},
+            )
+
+        # Standard repair cases: INTCALC-0001 vs INTCALC-0002
+        if acct_num == "BNKA000100000001":
+            rpt = _make_intcalc_rpt_line(acct_num, "SV", "10,000.00", "02.000000", "ACT/365", 29, "15.89", "10,015.89")
+        else:
+            rpt = _make_intcalc_rpt_line(acct_num, "MM", "250,000.00", "04.850000", "ACT/360", 29, "976.74", "250,976.74")
+
+        trace_raw = "\n".join(
+            [
+                "PROGRAM-ID: INTCALC  Line: 249  Section/Paragraph: 0000-MAIN-CONTROL  Source: 'samples/cobol-banking-masterclass/INTCALC.cbl'",
+                "PROGRAM-ID: INTCALC  Line: 521  Section/Paragraph: 3100-CALC-ACCOUNT-INTEREST  Source: 'INTCALC.cbl'",
+                "PROGRAM-ID: INTCALC  Line: 571  Section/Paragraph: 3100-CALC-ACCOUNT-INTEREST  Source: 'INTCALC.cbl'",
+                "PROGRAM-ID: INTCALC  Line: 592  Section/Paragraph: 3100-CALC-ACCOUNT-INTEREST  Source: 'INTCALC.cbl'",
+                "PROGRAM-ID: INTCALC  Line: 595  Section/Paragraph: 3100-CALC-ACCOUNT-INTEREST  Source: 'INTCALC.cbl'",
+            ]
+        )
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=15,
+            outputs={
+                "stdout": _b64(f"Calculation Date: {req.env['AS_OF_DATE']}\n"),
+                "stderr": _b64(""),
+                "INTEREST.RPT": _b64(rpt),
+                "trace": _b64(trace_raw + "\n"),
+            },
+        )
+
+    subset = repair_only[:2]  # INTCALC-0001 (match) and INTCALC-0002 (seeded 0.01 rounding mismatch)
+    preds = [
+        RulePrediction(
+            test_id="T-INTCALC-0001",
+            case_id=subset[0].case_id,
+            rule_ids=["R-INTCALC-001", "R-INTCALC-002"],
+            expected_interest_rpt=_make_intcalc_rpt_line(
+                "BNKA000100000001", "SV", "10,000.00", "02.000000", "ACT/365", 29, "15.89", "10,015.89"
+            ),
+        ),
+        RulePrediction(
+            test_id="T-INTCALC-0002",
+            case_id=subset[1].case_id,
+            rule_ids=["R-INTCALC-001"],
+            expected_interest_rpt=_make_intcalc_rpt_line(
+                "BNKA000100000002", "MM", "250,000.00", "04.850000", "ACT/360", 29, "976.73", "250,976.73"
+            ),
+        ),
+    ]
+
+    outcome = validate_rules_against_cobol(
+        module="INTCALC",
+        rules=rules,
+        fixtures=subset,
+        predictions=preds,
+        sandbox_client=SandboxClient(handler=intcalc_sandbox),
+        run_id="run-s2-intcalc",
+        enforce_repair_only=True,
+        verify_rounding=True,
+    )
+
+    assert outcome.module == "INTCALC"
+    assert outcome.total_cases == 2
+    assert outcome.passed_cases == 1
+    assert outcome.failed_cases == 1
+    assert outcome.rule_validation_pass_rate == 0.5
+    assert all(ep == "INTCALC_LOADER.cbl" for ep in seen_entrypoints)
+    assert all("intcalc_accounts.txt" in files and "samples/cobol-banking-masterclass/INTCALC.cbl" in files for files in seen_files)
+    assert outcome.split_verified is True
+    assert outcome.rounding_observed_rule == "half_away_from_zero"
+    assert outcome.rounding_comment_contradiction is True
+
+    # Mismatches on INTCALC-0002 retain exact C4 trace source location INTCALC.cbl:571
+    int_amt_flag = next(f for f in outcome.mismatch_flags if f.field == "INT-AMT")
+    assert int_amt_flag.channel == OutputChannel.INTEREST_RPT
+    assert int_amt_flag.kind == DiffKind.ROUNDING
+    assert int_amt_flag.legacy_source == SourceLocation(file="INTCALC.cbl", line=571)
+    assert outcome.case_results[1].parity_results[0].diffs[0].legacy_source == SourceLocation(
+        file="INTCALC.cbl", line=571
+    )
+    assert "0000-MAIN-CONTROL" in outcome.coverage.covered_paragraphs
+    assert "3100-CALC-ACCOUNT-INTEREST" in outcome.coverage.covered_paragraphs
+    assert "branch" not in outcome.model_dump_json().lower()
+
+
+def test_stage2_rejects_unknown_module_and_propagates_driver_errors() -> None:
+    import pytest
+
+    dummy_sandbox = SandboxClient(
+        handler=lambda _t, r: SandboxRunResponse(job_id=r.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=1)
+    )
+
+    with pytest.raises(Stage2Error) as mod_exc:
+        validate_rules_against_cobol(
+            module="UNKNOWN",
+            rules=[],
+            fixtures=[],
+            predictions=[],
+            sandbox_client=dummy_sandbox,
+        )
+    assert mod_exc.value.code == "UNSUPPORTED_MODULE"
+
+    # Driver validation errors for both VALENGN and INTCALC propagate consistently as Stage2Error
+    bad_valengn = CanonicalFixture(
+        case_id="VALENGN-BAD-1",
+        module="VALENGN",
+        split=FixtureSplit.REPAIR,
+        as_of_date="20260329",
+        origin=FixtureOrigin.MANUAL,
+        inputs={"input_data": "missing function_code"},
+    )
+    with pytest.raises(Stage2Error) as val_exc:
+        validate_rules_against_cobol(
+            module="VALENGN",
+            rules=[],
+            fixtures=[bad_valengn],
+            predictions=[RulePrediction(test_id="T-VALENGN-0001", case_id="VALENGN-BAD-1")],
+            sandbox_client=dummy_sandbox,
+        )
+    assert val_exc.value.code == "INVALID_FIXTURE"
+
+    bad_intcalc = CanonicalFixture(
+        case_id="INTCALC-BAD-1",
+        module="INTCALC",
+        split=FixtureSplit.REPAIR,
+        as_of_date="20260329",
+        origin=FixtureOrigin.MANUAL,
+        inputs={"accounts": []},
+    )
+    with pytest.raises(Stage2Error) as int_exc:
+        validate_rules_against_cobol(
+            module="INTCALC",
+            rules=[],
+            fixtures=[bad_intcalc],
+            predictions=[RulePrediction(test_id="T-INTCALC-0001", case_id="INTCALC-BAD-1")],
+            sandbox_client=dummy_sandbox,
+        )
+    assert int_exc.value.code == "INVALID_FIXTURE"

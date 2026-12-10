@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import binascii
 from dataclasses import dataclass
 from decimal import Decimal, ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP
 from pathlib import Path
@@ -77,6 +78,18 @@ def build_xx5_boundary_fixtures() -> list[CanonicalFixture]:
     ]
 
 
+def _decode_output_b64(outputs: dict[str, str], key: str) -> str:
+    """Strictly decode a base64 sandbox output stream with channel-aware error context."""
+    raw = outputs.get(key, "")
+    if not raw:
+        return ""
+    try:
+        decoded = base64.b64decode(raw.encode("ascii"), validate=True)
+    except (binascii.Error, ValueError, UnicodeEncodeError) as exc:
+        raise ValueError(f"Malformed base64 in {key} output from sandbox: {exc}") from exc
+    return decoded.decode("utf-8", errors="replace")
+
+
 def _extract_account_interest_from_rpt(rpt_text: str, account_number: str) -> Decimal:
     for line in rpt_text.splitlines():
         parsed = _parse_interest_rpt_line(line)
@@ -115,13 +128,12 @@ def verify_intcalc_rounding(
         req = build_intcalc_run_request(fx.model_dump(mode="json"), samples_dir=samples_dir)
         resp = sandbox_client.run_cobol(req)
         if resp.status != SandboxStatus.OK or resp.exit_code != 0:
-            stderr = base64.b64decode(resp.outputs.get("stderr", "")).decode("utf-8", errors="replace")
+            stderr = _decode_output_b64(resp.outputs, "stderr")
             raise RuntimeError(
                 f"INTCALC sandbox execution failed for {fx.case_id} ({resp.status.value}): {stderr}"
             )
 
-        rpt_b64 = resp.outputs.get("INTEREST.RPT", "")
-        rpt_text = base64.b64decode(rpt_b64).decode("utf-8", errors="replace")
+        rpt_text = _decode_output_b64(resp.outputs, "INTEREST.RPT")
         observed = _extract_account_interest_from_rpt(rpt_text, acct_num)
 
         matching: list[str] = []
