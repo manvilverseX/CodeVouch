@@ -8,6 +8,7 @@ import type {
   CreateRunRequest,
   ErrorEnvelope,
   FaultMode,
+  HealthResponse,
   HTTPValidationError,
   RunExecuteRequest,
   RunExecuteResponse,
@@ -196,6 +197,26 @@ async function requestJson<TResponse>(
   }
 
   return parsedResult.data as TResponse;
+}
+
+/**
+ * Check backend service health (`GET /api/health`).
+ */
+export function getHealth(options?: ApiRequestOptions): Promise<HealthResponse> {
+  return requestJson<HealthResponse>('/api/health', {
+    method: 'GET',
+    faultMode: options?.faultMode,
+  });
+}
+
+/**
+ * List all runs currently recorded in the backend (`GET /api/runs`).
+ */
+export function listRuns(options?: ApiRequestOptions): Promise<RunResponse[]> {
+  return requestJson<RunResponse[]>('/api/runs', {
+    method: 'GET',
+    faultMode: options?.faultMode,
+  });
 }
 
 /**
