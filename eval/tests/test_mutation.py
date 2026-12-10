@@ -4,8 +4,8 @@ from eval.mutation import (
     MUTANTS_DIR,
     SAMPLES_DIR,
     _lf,
-    account_lines,
     apply_patch,
+    intcalc_request,
     load_cases,
     parse_pit_xml,
     run_cobol_mutation,
@@ -21,12 +21,24 @@ def test_every_committed_mutant_applies_to_a_copy():
     assert _lf(SAMPLES_DIR / "INTCALC.cbl") == source
 
 
-def test_account_lines_are_fixed_width_and_reject_overflow():
+def test_mutation_runs_use_the_shared_intcalc_loader_on_the_mutated_copy():
+    import base64
+
+    from backend.sandboxes.gnucobol.intcalc_driver import DRIVER_FILENAME, INPUT_FILENAME, SAMPLES_REL_INCLUDE
+
     case = load_cases(MUTANTS_DIR / "INTCALC" / "cases.json")[0]
-    assert {len(row) for row in account_lines(case).splitlines()} == {75}
+    source = _lf(SAMPLES_DIR / "INTCALC.cbl")
+    mutated = apply_patch(source, sorted((MUTANTS_DIR / "INTCALC").glob("M-*.patch"))[0].read_text(encoding="utf-8"))
+    req = intcalc_request(mutated, case)
+    assert req.entrypoint == DRIVER_FILENAME
+    assert INPUT_FILENAME in req.workdir_files
+    sent = base64.b64decode(req.workdir_files[f"{SAMPLES_REL_INCLUDE}/INTCALC.cbl"]).decode("utf-8")
+    assert sent == mutated and "\r\n" not in sent
+    assert _lf(SAMPLES_DIR / "INTCALC.cbl") == source  # pinned sample untouched
+
     case.inputs["accounts"][0]["ACCT-TYPE"] = "TOOLONG"
     with pytest.raises(ValueError, match="ACCT-TYPE"):
-        account_lines(case)
+        intcalc_request(source, case)
 
 
 def test_kill_rate_counts_killed_survived_and_invalid(tmp_path, monkeypatch):
