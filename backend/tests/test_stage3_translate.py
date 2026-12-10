@@ -363,3 +363,64 @@ def test_intcalc_collects_out_interest_rpt_from_java_outdir() -> None:
     assert changes[0].evidence_valid is True
     assert changes[0].parity_results[0].channel == OutputChannel.INTEREST_RPT
     assert changes[0].parity_results[0].verdict == ParityVerdict.MATCH
+
+
+def test_stage3_prompts_include_canonical_c2_case_json_schema() -> None:
+    prompts: dict[str, str] = {}
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        if "module VALENGN" in prompt:
+            prompts["VALENGN"] = prompt
+            return VALID_VALENGN_JAVA, 100, 50
+        prompts["INTCALC"] = prompt
+        return (
+            "package com.codevouch.gen.intcalc;\nimport java.math.BigDecimal;\nimport java.time.Clock;\n"
+            "public class IntcalcTranslation { public static void main(String[] args) {} }\n",
+            100,
+            50,
+        )
+
+    gemini = GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None)
+    sandbox = SandboxClient(
+        handler=lambda _t, r: SandboxRunResponse(job_id=r.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=1)
+    )
+
+    translate_and_verify(
+        module="VALENGN",
+        run_id="run-c2-valengn",
+        rules=[],
+        fixtures=[
+            CanonicalFixture(
+                case_id="VALENGN-0001",
+                module="VALENGN",
+                split=FixtureSplit.REPAIR,
+                as_of_date="20260329",
+                origin=FixtureOrigin.MANUAL,
+                inputs={"function_code": "VDAT", "input_data": "20240229".ljust(80)},
+            )
+        ],
+        gemini_client=gemini,
+        sandbox_client=sandbox,
+    )
+    translate_and_verify(
+        module="INTCALC",
+        run_id="run-c2-intcalc",
+        rules=[],
+        fixtures=[
+            CanonicalFixture(
+                case_id="INTCALC-0001",
+                module="INTCALC",
+                split=FixtureSplit.REPAIR,
+                as_of_date="20260329",
+                origin=FixtureOrigin.MANUAL,
+                inputs={"accounts": [{"ACCT-NUMBER": "BNKA0001", "ACCT-CURRENT-BAL": "100.00"}]},
+            )
+        ],
+        gemini_client=gemini,
+        sandbox_client=sandbox,
+    )
+
+    for key in ("as_of_date", "inputs", "function_code", "input_data"):
+        assert key in prompts["VALENGN"]
+    for key in ("as_of_date", "inputs", "accounts", "ACCT-CURRENT-BAL"):
+        assert key in prompts["INTCALC"]
