@@ -1,0 +1,11 @@
+{
+  "case_id": "VALENGN-0007",
+  "module": "VALENGN",
+  "split": "heldout",
+  "as_of_date": "20260329",
+  "origin": "boundary",
+  "inputs": {
+    "function_code": "LUHN",
+    "input_data": "4539148803436468                                                                "
+  }
+}

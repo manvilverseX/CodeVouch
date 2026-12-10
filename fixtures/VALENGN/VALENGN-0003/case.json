@@ -1,0 +1,11 @@
+{
+  "case_id": "VALENGN-0003",
+  "module": "VALENGN",
+  "split": "repair",
+  "as_of_date": "20260329",
+  "origin": "manual",
+  "inputs": {
+    "function_code": "VACT",
+    "input_data": "BNKA000100000011                                                                "
+  }
+}
