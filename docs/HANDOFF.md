@@ -45,4 +45,4 @@ export MSYS_NO_PATHCONV=1
 docker run -d --rm --name cv-cobol -p 9001:9001 --read-only --tmpfs /tmp --tmpfs /work:rw,exec,size=64m,mode=1777 cv-sandbox-cobol
 docker run -d --rm --name cv-java  -p 9002:9002 --read-only --tmpfs /tmp --memory 512m cv-sandbox-java
 ```
-Use forward slashes in Git Bash. For `INTCALC`, scoring runs the COBOL through `eval/intcalc_driver.cbl`, a stand-in until `sandbox-cobol` can load case inputs.
+Use forward slashes in Git Bash. For `INTCALC`, every COBOL run (Stage 3, held-out scoring for all arms, mutation testing, the R4 check) goes through one loader: `build_intcalc_run_request` in `backend/sandboxes/gnucobol/intcalc_driver.py`, which validates each account against `ACCTREC.cpy` and builds `ACCTMAST.DAT`. Java always gets `out/` (pre-created) as `args[1]`.
