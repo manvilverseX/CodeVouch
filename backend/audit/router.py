@@ -26,7 +26,7 @@ from backend.audit.ledger import (
 class BenchmarkRunRequest(ContractModel):
     """Request schema for POST /api/benchmarks/run."""
 
-    arm: Literal["B0", "B1"]
+    arm: Literal["B0", "B1", "B2"]
     module: str = "VALENGN"
     run_id: str | None = None
     cases: list[dict[str, Any]] | None = None

@@ -1,0 +1,12 @@
+# report total (line 582)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -579,7 +579,7 @@
+ 
+       *    Update account accrued interest
+            ADD WS-INTEREST-AMOUNT TO ACCT-ACCRUED-INT
+-           ADD WS-INTEREST-AMOUNT TO WS-TOTAL-INT-ACCRUED
++           ADD ZEROS TO WS-TOTAL-INT-ACCRUED
+ 
+       *    Write report detail
+            MOVE SPACES TO WS-RPT-DETAIL

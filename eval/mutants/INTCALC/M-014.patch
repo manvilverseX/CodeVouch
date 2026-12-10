@@ -1,0 +1,12 @@
+# 30/360 year length (line 436)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -433,7 +433,7 @@
+ 
+       *    Calculate days
+            COMPUTE WS-DC-30-360-DAYS =
+-               (WS-DC-Y2 - WS-DC-Y1) * 360
++               (WS-DC-Y2 - WS-DC-Y1) * 365
+              + (WS-DC-M2 - WS-DC-M1) * 30
+              + (WS-DC-D2 - WS-DC-D1)
+            .

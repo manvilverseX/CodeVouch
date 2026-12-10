@@ -1,0 +1,12 @@
+# banker's rounding, as the :355 comment claims (line 571)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -568,7 +568,7 @@
+            MOVE ACCT-CURRENT-BAL   TO WS-PRINCIPAL
+ 
+            IF WS-PRINCIPAL > ZEROS AND WS-DAYS-IN-PERIOD > ZEROS
+-               COMPUTE WS-INTEREST-AMOUNT ROUNDED =
++               COMPUTE WS-INTEREST-AMOUNT ROUNDED MODE IS NEAREST-EVEN =
+                    WS-PRINCIPAL
+                    * WS-ANNUAL-RATE
+                    * WS-DAYS-IN-PERIOD

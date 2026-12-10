@@ -1,0 +1,12 @@
+# 30/360 D1 rule (line 427)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -424,7 +424,7 @@
+            MOVE WS-DC-END-YYYY   TO WS-DC-Y2
+ 
+       *    Apply 30/360 adjustment rules
+-           IF WS-DC-D1 = 31
++           IF WS-DC-D1 = 32
+                MOVE 30 TO WS-DC-D1
+            END-IF
+            IF WS-DC-D1 = 30 AND WS-DC-D2 = 31
