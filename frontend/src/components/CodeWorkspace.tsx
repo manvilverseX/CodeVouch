@@ -4,12 +4,14 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
+  BarChart3,
   Code2,
   Layers,
   LocateFixed,
   Play,
   RotateCcw,
 } from 'lucide-react';
+import BaselineShowdownPanel from '@/components/BaselineShowdownPanel';
 import CodeEditor from '@/components/CodeEditor';
 import FaultRecoveryPanel from '@/components/FaultRecoveryPanel';
 import type { SourceJumpTarget } from '@/components/RiskCard';
@@ -39,6 +41,7 @@ import {
   executeRun,
   getRunAudit,
   listRunChanges,
+  listRuns,
   probeFaultRecovery,
   reviewChange,
 } from '@/lib/api-client';
@@ -104,13 +107,19 @@ function toWorkspaceError(
  * independent per-change review with audit verification.
  */
 export function CodeWorkspace() {
+  const [workspaceTab, setWorkspaceTab] = useState<'evidence' | 'showdown'>('evidence');
   const [selectedModule, setSelectedModule] = useState<SampleModuleId>('VALENGN');
+  const [selectedBaseline, setSelectedBaseline] = useState<RunResponse['baseline']>('B2');
   const [enableRepair, setEnableRepair] = useState<boolean>(false);
   const [compareLegacy, setCompareLegacy] = useState<boolean>(true);
   const [selectedFaultMode, setSelectedFaultMode] = useState<FaultMode | null>(null);
   const [currentStage, setCurrentStage] = useState<number>(1);
 
   const [run, setRun] = useState<RunResponse | null>(null);
+  const [liveRuns, setLiveRuns] = useState<RunResponse[]>([]);
+  const [isLoadingRuns, setIsLoadingRuns] = useState<boolean>(false);
+  const [runsError, setRunsError] = useState<WorkspaceErrorState | null>(null);
+  const [hasLoadedRuns, setHasLoadedRuns] = useState<boolean>(false);
   const [rules, setRules] = useState<ExtractedRule[]>([]);
   const [changes, setChanges] = useState<ChangeUnit[]>([]);
   const [audit, setAudit] = useState<AuditTrailResponse | null>(null);
@@ -135,6 +144,18 @@ export function CodeWorkspace() {
   const sourceViewerRef = useRef<HTMLElement | null>(null);
 
   const activeSample = BUNDLED_COBOL_SAMPLES[selectedModule];
+  const showdownRuns = useMemo<RunResponse[]>(() => {
+    if (!run) {
+      return liveRuns;
+    }
+    const idx = liveRuns.findIndex((item) => item.run_id === run.run_id);
+    if (idx === -1) {
+      return [run, ...liveRuns];
+    }
+    const copy = [...liveRuns];
+    copy[idx] = run;
+    return copy;
+  }, [liveRuns, run]);
   const availableSourceFiles = useMemo(
     () => [activeSample.filename, ...activeSample.copybooks],
     [activeSample.filename, activeSample.copybooks],
@@ -310,6 +331,32 @@ export function CodeWorkspace() {
     [],
   );
 
+  const upsertLiveRun = useCallback((nextRun: RunResponse) => {
+    setLiveRuns((prev) => {
+      const idx = prev.findIndex((item) => item.run_id === nextRun.run_id);
+      if (idx === -1) {
+        return [nextRun, ...prev];
+      }
+      const copy = [...prev];
+      copy[idx] = nextRun;
+      return copy;
+    });
+  }, []);
+
+  const handleRefreshRuns = useCallback(async () => {
+    setIsLoadingRuns(true);
+    setRunsError(null);
+    try {
+      const fetched = await listRuns({ faultMode: selectedFaultMode });
+      setLiveRuns(fetched);
+      setHasLoadedRuns(true);
+    } catch (err) {
+      setRunsError(toWorkspaceError('run', err));
+    } finally {
+      setIsLoadingRuns(false);
+    }
+  }, [selectedFaultMode]);
+
   const handleRunPipeline = useCallback(
     async (reuseRunId?: string, faultOverride?: FaultMode | null) => {
       if (inFlightRef.current) {
@@ -325,17 +372,20 @@ export function CodeWorkspace() {
       try {
         let activeRunId = reuseRunId;
         if (!activeRunId) {
-          setExecutionPhaseLabel(`Creating run for ${selectedModule} (baseline B2)…`);
+          setExecutionPhaseLabel(
+            `Creating run for ${selectedModule} (baseline ${selectedBaseline})…`,
+          );
           const created = await createRun(
             {
               module: selectedModule,
-              baseline: 'B2',
+              baseline: selectedBaseline,
               fault_mode: effectiveFault,
             },
             { faultMode: effectiveFault },
           );
           activeRunId = created.run_id;
           setRun(created);
+          upsertLiveRun(created);
           setRules([]);
           setChanges([]);
           setAudit(null);
@@ -359,6 +409,7 @@ export function CodeWorkspace() {
         const resolvedRules = executed.rules ?? executed.run.rules ?? [];
         const resolvedChanges = executed.changes ?? executed.run.changes ?? [];
         setRun(executed.run);
+        upsertLiveRun(executed.run);
         setRules(resolvedRules);
         setChanges(resolvedChanges);
 
@@ -374,7 +425,15 @@ export function CodeWorkspace() {
         setExecutionPhaseLabel('');
       }
     },
-    [selectedModule, selectedFaultMode, enableRepair, compareLegacy, fetchAuditSafe],
+    [
+      selectedModule,
+      selectedBaseline,
+      selectedFaultMode,
+      enableRepair,
+      compareLegacy,
+      fetchAuditSafe,
+      upsertLiveRun,
+    ],
   );
 
   const handleRunFaultProbe = useCallback(
@@ -594,28 +653,89 @@ export function CodeWorkspace() {
 
   return (
     <div className="flex flex-col gap-6">
-      <SampleSelector
-        selectedModule={selectedModule}
-        disabled={isExecuting}
-        onSelectModule={handleSelectModule}
-      />
-
-      <section
-        aria-label="Run Execution Controls"
-        className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+      <div
+        role="tablist"
+        aria-label="CodeVouch Workspace Views"
+        className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3"
       >
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-slate-100">Live Pipeline Execution</h2>
-            <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
-              baseline: B2
-            </span>
-            {run && (
-              <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-200">
-                run_id: {run.run_id}
-              </span>
-            )}
-          </div>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceTab === 'evidence'}
+          onClick={() => setWorkspaceTab('evidence')}
+          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+            workspaceTab === 'evidence'
+              ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
+              : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+          }`}
+        >
+          <Layers className="h-3.5 w-3.5" />
+          3-Stage Evidence Chain
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={workspaceTab === 'showdown'}
+          onClick={() => {
+            setWorkspaceTab('showdown');
+            if (!hasLoadedRuns && !isLoadingRuns) {
+              void handleRefreshRuns();
+            }
+          }}
+          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+            workspaceTab === 'showdown'
+              ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
+              : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+          }`}
+        >
+          <BarChart3 className="h-3.5 w-3.5" />
+          Baseline Showdown (B0 / B1 / B2)
+        </button>
+      </div>
+
+      {workspaceTab === 'showdown' ? (
+        <BaselineShowdownPanel
+          runs={showdownRuns}
+          isLoadingRuns={isLoadingRuns}
+          runsError={runsError}
+          onRefreshRuns={() => void handleRefreshRuns()}
+          onDismissError={() => setRunsError(null)}
+        />
+      ) : (
+        <>
+          <SampleSelector
+            selectedModule={selectedModule}
+            disabled={isExecuting}
+            onSelectModule={handleSelectModule}
+          />
+
+          <section
+            aria-label="Run Execution Controls"
+            className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+          >
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-semibold text-slate-100">Live Pipeline Execution</h2>
+                <select
+                  aria-label="Select Baseline Arm"
+                  disabled={isExecuting}
+                  value={selectedBaseline}
+                  onChange={(e) =>
+                    setSelectedBaseline(e.target.value as RunResponse['baseline'])
+                  }
+                  className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none disabled:opacity-50"
+                >
+                  <option value="B2">baseline: B2</option>
+                  <option value="B1">baseline: B1</option>
+                  <option value="B0">baseline: B0</option>
+                </select>
+                {run && (
+                  <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-200">
+                    run_id: {run.run_id}
+                  </span>
+                )}
+              </div>
           <p className="text-xs text-slate-400">
             Calls <code className="font-mono">POST /api/runs</code> then{' '}
             <code className="font-mono">POST /api/runs/{'{run_id}'}/execute</code> for{' '}
@@ -895,6 +1015,8 @@ export function CodeWorkspace() {
           highlightTone={highlightedTarget?.tone ?? 'info'}
         />
       </section>
+        </>
+      )}
     </div>
   );
 }
