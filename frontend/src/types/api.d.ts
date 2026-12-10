@@ -412,7 +412,7 @@ export interface components {
          * ParityVerdict
          * @enum {string}
          */
-        ParityVerdict: "match" | "mismatch" | "legacy_error" | "candidate_error";
+        ParityVerdict: "match" | "mismatch" | "legacy_error" | "candidate_error" | "skipped";
         /**
          * ReviewAction
          * @enum {string}
@@ -432,6 +432,11 @@ export interface components {
              * @default false
              */
             enable_repair: boolean;
+            /**
+             * Compare Legacy
+             * @default true
+             */
+            compare_legacy: boolean;
         };
         /** RunExecuteResponse */
         RunExecuteResponse: {
