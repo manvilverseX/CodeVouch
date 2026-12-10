@@ -1,12 +1,13 @@
-"""Stage 2: Rule-validated COBOL characterization tests against unmodified VALENGN.cbl."""
+"""Stage 2: Rule-validated COBOL characterization tests against unmodified VALENGN.cbl and INTCALC.cbl."""
 
 from __future__ import annotations
 
 import base64
+import binascii
 import json
 import re
 from pathlib import Path, PurePosixPath
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from pydantic import Field
 
@@ -20,6 +21,7 @@ from backend.core.contracts import (
     OutputChannel,
     ParityResult,
     ParityVerdict,
+    SandboxRunRequest,
     SandboxRunResponse,
     SandboxStatus,
     SourceLocation,
@@ -28,15 +30,30 @@ from backend.core.contracts import (
 )
 from backend.core.gemini_client import GeminiClient
 from backend.core.sandbox_client import SandboxClient
+from backend.sandboxes.fixture_split import (
+    SplitGuardError,
+    enforce_repair_split_guard,
+    load_split_manifest,
+)
+from backend.sandboxes.gnucobol.intcalc_driver import (
+    build_intcalc_run_request,
+    load_intcalc_case,
+)
 from backend.sandboxes.gnucobol.valengn_driver import (
     DEFAULT_SAMPLES_DIR,
     build_valengn_run_request,
     load_valengn_case,
 )
+from backend.sandboxes.rounding_oracle import verify_intcalc_rounding
 from backend.sandboxes.semantic_diff import (
     VALENGN_LINKAGE_PICS,
+    compare_interest_rpt,
     compare_linkage,
     compare_stdout,
+)
+from backend.sandboxes.trace_mapper import (
+    annotate_parity_diffs_with_trace,
+    normalize_trace_to_jsonl,
 )
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -73,6 +90,7 @@ class RulePrediction(ContractModel):
     rule_ids: list[str] = Field(default_factory=list)
     expected_linkage: dict[str, str] = Field(default_factory=dict)
     expected_stdout: str = ""
+    expected_interest_rpt: str = ""
     rationale: str = ""
 
 
@@ -118,6 +136,7 @@ class CaseValidationResult(ContractModel):
     passed: bool
     actual_linkage: dict[str, str] = Field(default_factory=dict)
     actual_stdout: str = ""
+    actual_interest_rpt: str = ""
     parity_results: list[ParityResult] = Field(default_factory=list)
     mismatch_flags: list[RuleMismatchFlag] = Field(default_factory=list)
     trace_events: list[TraceEvent] = Field(default_factory=list)
@@ -134,7 +153,7 @@ class RuleValidationBreakdown(ContractModel):
 
 
 class Stage2Outcome(ContractModel):
-    """Complete Stage 2 rule validation report for VALENGN.cbl."""
+    """Complete Stage 2 rule validation report for VALENGN.cbl or INTCALC.cbl."""
 
     module: str
     total_cases: int = Field(..., ge=0)
@@ -148,6 +167,9 @@ class Stage2Outcome(ContractModel):
     coverage: CobolTraceCoverage
     trace_events: list[TraceEvent] = Field(default_factory=list)
     ledger_entry: TokenLedgerEntry | None = None
+    split_verified: bool = False
+    rounding_observed_rule: str | None = None
+    rounding_comment_contradiction: bool | None = None
 
 
 def mint_test_id(module: str, seq: int) -> str:
@@ -159,6 +181,7 @@ def mint_test_id(module: str, seq: int) -> str:
 def load_module_cases(
     module: str = "VALENGN",
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
+    samples_dir: Path = DEFAULT_SAMPLES_DIR,
 ) -> list[CanonicalFixture]:
     """Load canonical C2 case.json fixtures for a module in deterministic case_id order."""
     module_upper = module.strip().upper()
@@ -170,6 +193,8 @@ def load_module_cases(
     for case_path in sorted(mod_dir.glob("*/case.json")):
         if module_upper == "VALENGN":
             fixtures.append(load_valengn_case(case_path))
+        elif module_upper == "INTCALC":
+            fixtures.append(load_intcalc_case(case_path, samples_dir=samples_dir))
         else:
             data = json.loads(case_path.read_text(encoding="utf-8"))
             fx = CanonicalFixture.model_validate(data)
@@ -182,11 +207,24 @@ def load_module_cases(
     return fixtures
 
 
+def _decode_sandbox_output(outputs: Mapping[str, str], key: str) -> tuple[str, str | None]:
+    """Strictly base64-decode a sandbox output stream, returning (text, error_tag)."""
+    raw = outputs.get(key)
+    if not raw:
+        return "", None
+    try:
+        raw_ascii = raw.encode("ascii")
+        decoded = base64.b64decode(raw_ascii, validate=True)
+    except (binascii.Error, ValueError, UnicodeEncodeError):
+        return "", f"malformed_base64:{key}"
+    return decoded.decode("utf-8", errors="replace"), None
+
+
 def _b64_decode(raw: str | None) -> str:
     if not raw:
         return ""
     try:
-        return base64.b64decode(raw.encode("ascii")).decode("utf-8", errors="replace")
+        return base64.b64decode(raw.encode("ascii"), validate=True).decode("utf-8", errors="replace")
     except Exception:
         return raw
 
@@ -449,17 +487,29 @@ def predict_expectations_from_rules(
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
     cases_json = json.dumps([fx.model_dump(mode="json") for fx in fixtures], indent=2)
 
-    prompt = (
-        f"You are predicting expected COBOL subprogram outputs for {module_upper} strictly from Stage 1 extracted rules.\n"
-        "For each fixture case_id, predict:\n"
-        "- rule_ids: matching Stage 1 rule IDs\n"
-        "- expected_linkage: {\"LS-RESULT-CODE\": \"Y|N\", \"LS-ERROR-CODE\": \"4-char code or empty\", \"LS-ERROR-MESSAGE\": \"message or empty\"}\n"
-        "- expected_stdout: expected stdout line(s) for FULL function_code, or empty string otherwise\n"
-        "Return ONLY valid JSON of the form:\n"
-        '{"predictions": [{"case_id": "...", "rule_ids": ["R-..."], "expected_linkage": {"LS-RESULT-CODE": "Y", "LS-ERROR-CODE": "", "LS-ERROR-MESSAGE": ""}, "expected_stdout": "", "rationale": "..."}]}\n\n'
-        f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
-        f"Canonical Fixtures (C2):\n{cases_json}"
-    )
+    if module_upper == "INTCALC":
+        prompt = (
+            f"You are predicting expected COBOL INTEREST.RPT outputs for {module_upper} strictly from Stage 1 extracted rules.\n"
+            "For each fixture case_id, predict:\n"
+            "- rule_ids: matching Stage 1 rule IDs\n"
+            "- expected_interest_rpt: expected INTEREST.RPT text\n"
+            "Return ONLY valid JSON of the form:\n"
+            '{"predictions": [{"case_id": "...", "rule_ids": ["R-..."], "expected_interest_rpt": "...", "rationale": "..."}]}\n\n'
+            f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
+            f"Canonical Fixtures (C2):\n{cases_json}"
+        )
+    else:
+        prompt = (
+            f"You are predicting expected COBOL subprogram outputs for {module_upper} strictly from Stage 1 extracted rules.\n"
+            "For each fixture case_id, predict:\n"
+            "- rule_ids: matching Stage 1 rule IDs\n"
+            "- expected_linkage: {\"LS-RESULT-CODE\": \"Y|N\", \"LS-ERROR-CODE\": \"4-char code or empty\", \"LS-ERROR-MESSAGE\": \"message or empty\"}\n"
+            "- expected_stdout: expected stdout line(s) for FULL function_code, or empty string otherwise\n"
+            "Return ONLY valid JSON of the form:\n"
+            '{"predictions": [{"case_id": "...", "rule_ids": ["R-..."], "expected_linkage": {"LS-RESULT-CODE": "Y", "LS-ERROR-CODE": "", "LS-ERROR-MESSAGE": ""}, "expected_stdout": "", "rationale": "..."}]}\n\n'
+            f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
+            f"Canonical Fixtures (C2):\n{cases_json}"
+        )
 
     call_result = gemini_client.generate(
         run_id=run_id,
@@ -499,6 +549,7 @@ def predict_expectations_from_rules(
                 rule_ids=rule_ids,
                 expected_linkage=expected_linkage,
                 expected_stdout=str(item.get("expected_stdout", "")),
+                expected_interest_rpt=str(item.get("expected_interest_rpt", "")),
                 rationale=str(item.get("rationale", "")),
             )
         )
@@ -549,19 +600,152 @@ def _default_source_location_for_rule(
     return None
 
 
-def _run_valengn_in_sandbox(
+_MODULE_REQUEST_BUILDERS: dict[str, Callable[..., SandboxRunRequest]] = {
+    "VALENGN": build_valengn_run_request,
+    "INTCALC": build_intcalc_run_request,
+}
+
+
+def _run_module_in_sandbox(
     *,
+    module: str,
     fixture: CanonicalFixture,
     sandbox_client: SandboxClient,
     samples_dir: Path,
     run_id: str,
 ) -> SandboxRunResponse:
-    req = build_valengn_run_request(
-        fixture.model_dump(mode="json"),
-        samples_dir=samples_dir,
-        job_id=f"{run_id}-{fixture.case_id}",
-    )
+    if fixture.module.strip().upper() != module:
+        raise Stage2Error(
+            "INVALID_FIXTURE",
+            f"Fixture {fixture.case_id!r} belongs to module {fixture.module!r}, expected {module!r}.",
+        )
+    builder = _MODULE_REQUEST_BUILDERS.get(module)
+    if builder is None:
+        raise Stage2Error("UNSUPPORTED_MODULE", f"Stage 2 supports {sorted(_MODULE_REQUEST_BUILDERS)}, got {module!r}")
+    try:
+        req = builder(
+            fixture.model_dump(mode="json"),
+            samples_dir=samples_dir,
+            job_id=f"{run_id}-{fixture.case_id}",
+        )
+    except (ValueError, TypeError, FileNotFoundError) as exc:
+        raise Stage2Error("INVALID_FIXTURE", f"{module} fixture {fixture.case_id!r} failed validation: {exc}") from exc
     return sandbox_client.run_cobol(req)
+
+
+def _compare_case_channels(
+    *,
+    module: str,
+    fixture: CanonicalFixture,
+    pred: RulePrediction,
+    raw_stdout: str,
+    raw_interest_rpt: str,
+    default_loc: SourceLocation | None,
+    trace_records: Sequence[Any],
+    samples_dir: Path,
+) -> tuple[dict[str, str], str, str, list[ParityResult]]:
+    if module == "VALENGN":
+        function_code = str(fixture.inputs.get("function_code", "")).strip().upper()
+        actual_linkage, actual_stdout, _as_of = parse_valengn_driver_stdout(raw_stdout)
+        if not actual_linkage.get("LS-RESULT-CODE"):
+            return (
+                actual_linkage,
+                actual_stdout,
+                "",
+                [
+                    ParityResult(
+                        case_id=fixture.case_id,
+                        channel=OutputChannel.LINKAGE,
+                        verdict=ParityVerdict.LEGACY_ERROR,
+                        diffs=[
+                            FieldDiff(
+                                record=1,
+                                field="VALENGN_DRIVER",
+                                pic="X",
+                                legacy="missing_result_marker",
+                                candidate="RESULT=<val>",
+                                kind=DiffKind.OTHER,
+                                legacy_source=default_loc,
+                            )
+                        ],
+                    )
+                ],
+            )
+        expected_linkage = {
+            "LS-RESULT-CODE": str(pred.expected_linkage.get("LS-RESULT-CODE", "")),
+            "LS-ERROR-CODE": str(pred.expected_linkage.get("LS-ERROR-CODE", "")),
+            "LS-ERROR-MESSAGE": str(pred.expected_linkage.get("LS-ERROR-MESSAGE", "")),
+        }
+        linkage_sources = (
+            {k: default_loc for k in VALENGN_LINKAGE_PICS if default_loc is not None}
+            if default_loc is not None
+            else None
+        )
+        linkage_parity = compare_linkage(
+            case_id=fixture.case_id,
+            legacy=actual_linkage,
+            candidate=expected_linkage,
+            fields=("LS-RESULT-CODE", "LS-ERROR-CODE", "LS-ERROR-MESSAGE"),
+            pic_map=VALENGN_LINKAGE_PICS,
+            whitespace_mode="trailing",
+            legacy_sources=linkage_sources,
+        )
+        parity_results: list[ParityResult] = [linkage_parity]
+        if function_code == "FULL" or actual_stdout or pred.expected_stdout:
+            stdout_parity = compare_stdout(
+                case_id=fixture.case_id,
+                legacy_text=actual_stdout,
+                candidate_text=pred.expected_stdout,
+                whitespace_mode="trailing",
+                legacy_source=SourceLocation(file="VALENGN.cbl", line=445)
+                if function_code == "FULL"
+                else default_loc,
+            )
+            parity_results.append(stdout_parity)
+        return actual_linkage, actual_stdout, "", parity_results
+
+    if module == "INTCALC":
+        if not raw_interest_rpt.strip():
+            return (
+                {},
+                raw_stdout,
+                raw_interest_rpt,
+                [
+                    ParityResult(
+                        case_id=fixture.case_id,
+                        channel=OutputChannel.INTEREST_RPT,
+                        verdict=ParityVerdict.LEGACY_ERROR,
+                        diffs=[
+                            FieldDiff(
+                                record=1,
+                                field="INTEREST.RPT",
+                                pic="X",
+                                legacy="missing_or_empty",
+                                candidate="INTEREST.RPT",
+                                kind=DiffKind.OTHER,
+                                legacy_source=default_loc,
+                            )
+                        ],
+                    )
+                ],
+            )
+        rpt_parity = compare_interest_rpt(
+            case_id=fixture.case_id,
+            legacy=raw_interest_rpt,
+            candidate=pred.expected_interest_rpt,
+            whitespace_mode="trailing",
+            legacy_sources={"INT-AMT": default_loc} if default_loc is not None else None,
+        )
+        if rpt_parity.diffs and trace_records:
+            rpt_parity = annotate_parity_diffs_with_trace(
+                rpt_parity,
+                trace_records=trace_records,
+                module=module,
+                samples_dir=samples_dir,
+            )
+        return {}, raw_stdout, raw_interest_rpt, [rpt_parity]
+
+    raise Stage2Error("UNSUPPORTED_MODULE", f"Unsupported Stage 2 module: {module!r}")
 
 
 def validate_rules_against_cobol(
@@ -575,15 +759,44 @@ def validate_rules_against_cobol(
     samples_dir: Path = DEFAULT_SAMPLES_DIR,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
     run_id: str = "stage2",
+    enforce_repair_only: bool = False,
+    split_path: Path | None = None,
+    verify_rounding: bool = False,
 ) -> Stage2Outcome:
-    """Execute unmodified VALENGN.cbl in sandbox-cobol and validate Stage 1 rule predictions."""
+    """Execute unmodified VALENGN.cbl or INTCALC.cbl in sandbox-cobol and validate Stage 1 rules."""
     module_upper = module.strip().upper()
-    if module_upper != "VALENGN":
-        raise Stage2Error("UNSUPPORTED_MODULE", f"Stage 2 currently targets VALENGN, got {module_upper!r}")
+    if module_upper not in _MODULE_REQUEST_BUILDERS:
+        raise Stage2Error(
+            "UNSUPPORTED_MODULE",
+            f"Stage 2 supports {sorted(_MODULE_REQUEST_BUILDERS)}, got {module_upper!r}",
+        )
 
-    active_fixtures = list(fixtures) if fixtures is not None else load_module_cases(module_upper, fixtures_dir)
+    active_fixtures = (
+        list(fixtures)
+        if fixtures is not None
+        else load_module_cases(module_upper, fixtures_dir, samples_dir=samples_dir)
+    )
     if not active_fixtures:
         raise Stage2Error("NO_FIXTURES", "At least one canonical C2 fixture is required for Stage 2.")
+
+    resolved_split_path = split_path or (fixtures_dir / module_upper / "split.json")
+    split_verified = False
+    if enforce_repair_only:
+        try:
+            active_fixtures = enforce_repair_split_guard(
+                active_fixtures,
+                split_path=resolved_split_path,
+                fixtures_dir=fixtures_dir,
+            )
+            split_verified = True
+        except SplitGuardError as exc:
+            raise Stage2Error("C15_HELDOUT_VIOLATION", str(exc)) from exc
+    elif resolved_split_path.is_file():
+        try:
+            load_split_manifest(resolved_split_path)
+            split_verified = True
+        except SplitGuardError as exc:
+            raise Stage2Error("C15_HELDOUT_VIOLATION", str(exc)) from exc
 
     ledger_entry: TokenLedgerEntry | None = None
     if predictions is None:
@@ -605,7 +818,8 @@ def validate_rules_against_cobol(
     else:
         pred_by_case = {p.case_id: p for p in predictions}
 
-    cbl_path = samples_dir / "VALENGN.cbl"
+    cbl_filename = f"{module_upper}.cbl"
+    cbl_path = samples_dir / cbl_filename
     paragraph_lines, _ = index_cobol_structure(cbl_path)
     rules_by_id = {r.rule_id: r for r in rules}
 
@@ -625,26 +839,39 @@ def validate_rules_against_cobol(
             raise Stage2Error("MISSING_PREDICTION_FOR_CASE", f"No rule prediction found for case {fx.case_id}")
 
         test_id = pred.test_id or mint_test_id(module_upper, idx)
-        function_code = str(fx.inputs.get("function_code", "")).strip().upper()
+        function_code = (
+            str(fx.inputs.get("function_code", "")).strip().upper()
+            if module_upper == "VALENGN"
+            else "INTCALC"
+        )
         rule_ids = list(pred.rule_ids)
         default_loc = _default_source_location_for_rule(rule_ids, rules_by_id)
 
-        resp = _run_valengn_in_sandbox(
+        resp = _run_module_in_sandbox(
+            module=module_upper,
             fixture=fx,
             sandbox_client=sandbox_client,
             samples_dir=samples_dir,
             run_id=run_id,
         )
 
-        raw_stdout = _b64_decode(resp.outputs.get("stdout"))
-        raw_stderr = _b64_decode(resp.outputs.get("stderr"))
-        raw_trace = _b64_decode(resp.outputs.get("trace"))
+        raw_stdout, stdout_err = _decode_sandbox_output(resp.outputs, "stdout")
+        raw_stderr, _ = _decode_sandbox_output(resp.outputs, "stderr")
+        raw_interest_rpt, rpt_err = _decode_sandbox_output(resp.outputs, "INTEREST.RPT")
+        raw_trace, _ = _decode_sandbox_output(resp.outputs, "trace")
 
         case_trace = parse_gnucobol_trace(
             raw_trace,
-            default_program="VALENGN",
-            default_file="VALENGN.cbl",
+            default_program=module_upper,
+            default_file=cbl_filename,
             paragraph_lines=paragraph_lines,
+        )
+        trace_bundle = normalize_trace_to_jsonl(
+            raw_trace,
+            module=module_upper,
+            run_id=run_id,
+            case_id=fx.case_id,
+            samples_dir=samples_dir,
         )
         for ev in case_trace:
             all_trace_events.append(
@@ -657,19 +884,23 @@ def validate_rules_against_cobol(
                 )
             )
 
-        if resp.status != SandboxStatus.OK or resp.exit_code != 0:
-            err_detail = raw_stderr.strip() or resp.status.value
+        decode_error = rpt_err or stdout_err
+        if resp.status != SandboxStatus.OK or resp.exit_code != 0 or decode_error is not None:
+            err_detail = decode_error or raw_stderr.strip() or resp.status.value
+            err_field = "sandbox_output" if decode_error is not None and resp.status == SandboxStatus.OK and resp.exit_code == 0 else "sandbox_cobol"
+            err_expected = "valid_base64" if decode_error is not None and resp.status == SandboxStatus.OK and resp.exit_code == 0 else "exit_0"
+            err_channel = OutputChannel.INTEREST_RPT if module_upper == "INTCALC" else OutputChannel.LINKAGE
             legacy_err_parity = ParityResult(
                 case_id=fx.case_id,
-                channel=OutputChannel.LINKAGE,
+                channel=err_channel,
                 verdict=ParityVerdict.LEGACY_ERROR,
                 diffs=[
                     FieldDiff(
                         record=1,
-                        field="sandbox_cobol",
+                        field=err_field,
                         pic="X",
                         legacy=err_detail[:300],
-                        candidate="exit_0",
+                        candidate=err_expected,
                         kind=DiffKind.OTHER,
                         legacy_source=default_loc,
                     )
@@ -700,57 +931,25 @@ def validate_rules_against_cobol(
                 bucket["failed"] += 1
             continue
 
-        actual_linkage, actual_stdout, _as_of = parse_valengn_driver_stdout(raw_stdout)
-
-        # Normalize expected_linkage keys for all 3 declared linkage fields.
-        expected_linkage = {
-            "LS-RESULT-CODE": str(pred.expected_linkage.get("LS-RESULT-CODE", "")),
-            "LS-ERROR-CODE": str(pred.expected_linkage.get("LS-ERROR-CODE", "")),
-            "LS-ERROR-MESSAGE": str(pred.expected_linkage.get("LS-ERROR-MESSAGE", "")),
-        }
-
-        linkage_sources = (
-            {k: default_loc for k in VALENGN_LINKAGE_PICS if default_loc is not None}
-            if default_loc is not None
-            else None
+        actual_linkage, actual_stdout, actual_rpt, parity_results = _compare_case_channels(
+            module=module_upper,
+            fixture=fx,
+            pred=pred,
+            raw_stdout=raw_stdout,
+            raw_interest_rpt=raw_interest_rpt,
+            default_loc=default_loc,
+            trace_records=trace_bundle.records,
+            samples_dir=samples_dir,
         )
 
-        # Note: in semantic_diff, `legacy` is actual COBOL output and `candidate` is rule-predicted output.
-        linkage_parity = compare_linkage(
-            case_id=fx.case_id,
-            legacy=actual_linkage,
-            candidate=expected_linkage,
-            fields=("LS-RESULT-CODE", "LS-ERROR-CODE", "LS-ERROR-MESSAGE"),
-            pic_map=VALENGN_LINKAGE_PICS,
-            whitespace_mode="trailing",
-            legacy_sources=linkage_sources,
-        )
-
-        parity_results: list[ParityResult] = [linkage_parity]
-        case_flags = _flag_diffs(
-            test_id=test_id,
-            case_id=fx.case_id,
-            rule_ids=rule_ids,
-            parity=linkage_parity,
-        )
-
-        if function_code == "FULL" or actual_stdout or pred.expected_stdout:
-            stdout_parity = compare_stdout(
-                case_id=fx.case_id,
-                legacy_text=actual_stdout,
-                candidate_text=pred.expected_stdout,
-                whitespace_mode="trailing",
-                legacy_source=SourceLocation(file="VALENGN.cbl", line=445)
-                if function_code == "FULL"
-                else default_loc,
-            )
-            parity_results.append(stdout_parity)
+        case_flags: list[RuleMismatchFlag] = []
+        for parity in parity_results:
             case_flags.extend(
                 _flag_diffs(
                     test_id=test_id,
                     case_id=fx.case_id,
                     rule_ids=rule_ids,
-                    parity=stdout_parity,
+                    parity=parity,
                 )
             )
 
@@ -768,6 +967,7 @@ def validate_rules_against_cobol(
                 passed=case_passed,
                 actual_linkage=actual_linkage,
                 actual_stdout=actual_stdout,
+                actual_interest_rpt=actual_rpt,
                 parity_results=parity_results,
                 mismatch_flags=case_flags,
                 trace_events=case_trace,
@@ -781,6 +981,16 @@ def validate_rules_against_cobol(
                 bucket["passed"] += 1
             else:
                 bucket["failed"] += 1
+
+    rounding_observed_rule: str | None = None
+    rounding_comment_contradiction: bool | None = None
+    if verify_rounding and module_upper == "INTCALC":
+        try:
+            rounding_report = verify_intcalc_rounding(sandbox_client, samples_dir=samples_dir)
+        except (RuntimeError, ValueError, OSError) as exc:
+            raise Stage2Error("ROUNDING_VERIFICATION_FAILED", str(exc)) from exc
+        rounding_observed_rule = rounding_report.observed_rule
+        rounding_comment_contradiction = rounding_report.comment_contradiction_confirmed
 
     total_cases = len(active_fixtures)
     failed_cases = total_cases - passed_count
@@ -816,4 +1026,7 @@ def validate_rules_against_cobol(
         coverage=coverage,
         trace_events=all_trace_events,
         ledger_entry=ledger_entry,
+        split_verified=split_verified,
+        rounding_observed_rule=rounding_observed_rule,
+        rounding_comment_contradiction=rounding_comment_contradiction,
     )

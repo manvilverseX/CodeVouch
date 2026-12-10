@@ -22,8 +22,11 @@ from backend.core.contracts import (
     SandboxRunResponse,
     SandboxStatus,
 )
+from backend.sandboxes.clock_pinning import validate_as_of_date
 
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
+MAX_WORKDIR_BYTES = 16 * 1024 * 1024
+MAX_WORKDIR_FILES = 256
 DEFAULT_JUNIT_JAR = Path(os.getenv("JUNIT_CONSOLE_JAR", "/opt/sandbox-jars/junit/junit-platform-console-standalone-1.11.4.jar"))
 DEFAULT_JACOCO_AGENT_JAR = Path(os.getenv("JACOCO_AGENT_JAR", "/opt/sandbox-jars/jacoco/org.jacoco.agent-0.8.12-runtime.jar"))
 DEFAULT_JACOCO_CLI_JAR = Path(os.getenv("JACOCO_CLI_JAR", "/opt/sandbox-jars/jacoco/org.jacoco.cli-0.8.12-nodeps.jar"))
@@ -51,18 +54,48 @@ def _safe_relative_path(raw_path: str) -> PurePosixPath:
     return posix_path
 
 
+def _is_dir_writable(path: Path) -> bool:
+    """Verify the sandbox working directory base exists and accepts writes."""
+    try:
+        if not path.is_dir():
+            return False
+        with tempfile.TemporaryFile(dir=path):
+            pass
+        return True
+    except OSError:
+        return False
+
+
 def _materialize_workdir(workdir: Path, workdir_files: dict[str, str]) -> None:
-    """Decode base64 workdir_files into the isolated temporary directory."""
+    """Decode base64 workdir_files into the isolated temporary directory within resource caps."""
+    if len(workdir_files) > MAX_WORKDIR_FILES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Workdir file count {len(workdir_files)} exceeds cap {MAX_WORKDIR_FILES}.",
+        )
     resolved_root = workdir.resolve()
+    total_bytes = 0
     for raw_path, encoded in workdir_files.items():
         rel_path = _safe_relative_path(raw_path)
         target = (workdir / Path(*rel_path.parts)).resolve()
         if not target.is_relative_to(resolved_root):
             raise HTTPException(status_code=400, detail=f"Path escapes workdir: {raw_path!r}")
+        max_b64_len = ((MAX_WORKDIR_BYTES * 4) // 3) + 4
+        if len(encoded) > max_b64_len:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Encoded workdir entry for {raw_path!r} exceeds MAX_WORKDIR_BYTES ({MAX_WORKDIR_BYTES}).",
+            )
         try:
             content = base64.b64decode(encoded, validate=True)
         except (binascii.Error, ValueError) as exc:
             raise HTTPException(status_code=400, detail=f"Invalid base64 for {raw_path!r}") from exc
+        total_bytes += len(content)
+        if total_bytes > MAX_WORKDIR_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Decoded workdir payload exceeds MAX_WORKDIR_BYTES ({MAX_WORKDIR_BYTES}).",
+            )
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
 
@@ -76,9 +109,15 @@ def _effective_timeout_s(req: SandboxRunRequest) -> int:
 
 
 def _build_runtime_env(req_env: dict[str, str]) -> dict[str, str]:
-    """Merge request environment variables (including AS_OF_DATE) into subprocess env."""
+    """Merge request environment variables (including validated AS_OF_DATE) into subprocess env."""
     env = os.environ.copy()
     env.update(req_env)
+    raw_as_of = req_env.get("AS_OF_DATE")
+    if raw_as_of is not None and raw_as_of.strip():
+        try:
+            env["AS_OF_DATE"] = validate_as_of_date(raw_as_of)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     return env
 
 
@@ -86,7 +125,8 @@ def _classify_exit(exit_code: int, phase: str) -> SandboxStatus:
     """Map subprocess exit codes to C1 SandboxStatus."""
     if exit_code == 0:
         return SandboxStatus.OK
-    if exit_code in (-signal.SIGKILL, 137):
+    sigkill = getattr(signal, "SIGKILL", None)
+    if exit_code == 137 or (sigkill is not None and exit_code == -sigkill):
         return SandboxStatus.OOM
     if phase == "compile":
         return SandboxStatus.COMPILE_ERROR
@@ -120,6 +160,9 @@ def _run_subprocess(
         stdout_bytes = exc.stdout if isinstance(exc.stdout, bytes) else (exc.stdout or "").encode("utf-8")
         stderr_bytes = exc.stderr if isinstance(exc.stderr, bytes) else (exc.stderr or "").encode("utf-8")
         return SandboxStatus.TIMEOUT, -1, stdout_bytes, stderr_bytes
+    except OSError as exc:
+        err_status = SandboxStatus.COMPILE_ERROR if phase == "compile" else SandboxStatus.RUNTIME_ERROR
+        return err_status, 127, b"", str(exc).encode("utf-8")
 
 
 def _discover_classpath(workdir: Path, classes_dir: Path, include_pit: bool = False) -> str:
@@ -179,7 +222,7 @@ def _execute_java(
     want_jacoco = any(k in req.collect for k in ("jacoco.exec", "jacoco.xml", "coverage"))
     jacoco_exec = workdir / "jacoco.exec"
 
-    cmd = ["java", *_java_sysprops(req.env)]
+    cmd = ["java", *_java_sysprops(env)]
     if want_jacoco and DEFAULT_JACOCO_AGENT_JAR.is_file():
         cmd.append(f"-javaagent:{DEFAULT_JACOCO_AGENT_JAR}=destfile={jacoco_exec}")
     cmd.extend(["-cp", cp])
@@ -245,7 +288,7 @@ def _execute_pit(
     cmd = [
         "java",
         "-Xmx192m",
-        *_java_sysprops(req.env)[1:],
+        *_java_sysprops(env)[1:],
         "-cp",
         cp,
         "org.pitest.mutationtest.commandline.MutationCoverageReport",
@@ -315,11 +358,17 @@ def _collect_outputs(
 @app.get("/health")
 async def get_health() -> dict[str, Any]:
     """Report sandbox runner readiness and baked Java/JUnit/JaCoCo/PIT tools."""
+    javac_ok = shutil.which("javac") is not None
+    java_ok = shutil.which("java") is not None
+    tmp_base = _tmp_base_dir()
+    writable = _is_dir_writable(tmp_base)
     return {
-        "status": "ok",
+        "status": "ok" if (javac_ok and java_ok and writable) else "degraded",
         "service": "sandbox-java",
-        "javac_available": shutil.which("javac") is not None,
-        "java_available": shutil.which("java") is not None,
+        "javac_available": javac_ok,
+        "java_available": java_ok,
+        "workdir": str(tmp_base),
+        "workdir_writable": writable,
         "junit_jar_present": DEFAULT_JUNIT_JAR.is_file(),
         "jacoco_agent_present": DEFAULT_JACOCO_AGENT_JAR.is_file(),
         "pit_jars_present": DEFAULT_PIT_JARS_DIR.is_dir() and any(DEFAULT_PIT_JARS_DIR.glob("pitest-command-line-*.jar")),
