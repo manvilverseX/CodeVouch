@@ -1,0 +1,12 @@
+# 30/360 D2 rule (line 430)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -427,7 +427,7 @@
+            IF WS-DC-D1 = 31
+                MOVE 30 TO WS-DC-D1
+            END-IF
+-           IF WS-DC-D1 = 30 AND WS-DC-D2 = 31
++           IF WS-DC-D1 = 30 AND WS-DC-D2 = 32
+                MOVE 30 TO WS-DC-D2
+            END-IF
+ 

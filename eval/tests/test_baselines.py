@@ -142,3 +142,36 @@ def test_post_benchmarks_run_endpoint_records_manifest_and_audit(tmp_path: Path,
     assert verified is True
     assert len(events) == 1
     assert events[0].event_type == "benchmark_run_completed"
+
+
+def test_sandbox_caller_sends_c1_request_and_does_not_retry_infra_errors(tmp_path):
+    from backend.core.contracts import SandboxRunResponse
+    from backend.core.sandbox_client import SandboxClientError
+    from eval.baselines import LLMResult, default_sandbox_java_caller, run_baseline
+
+    seen = []
+
+    class OkClient:
+        def run_java(self, req):
+            seen.append(req)
+            return SandboxRunResponse(job_id=req.job_id, status="ok", exit_code=0, duration_ms=1, outputs={})
+
+    case = {"case_id": "VALENGN-1", "as_of_date": "20261209"}
+    assert default_sandbox_java_caller(client=OkClient())("VALENGN", "class X {}", case).ok
+    assert seen[0].entrypoint == "com.codevouch.gen.valengn.ValengnTranslation"
+    assert "src/com/codevouch/gen/valengn/ValengnTranslation.java" in seen[0].workdir_files
+
+    class DownClient:
+        def run_java(self, req):
+            raise SandboxClientError("sandbox_unreachable", "down", True)
+
+    manifest = run_baseline(
+        arm="B1",
+        module="VALENGN",
+        run_id="infra",
+        llm_fn=lambda *a: LLMResult("class X {}", "m", 1, 1),
+        sandbox_fn=default_sandbox_java_caller(client=DownClient()),
+        runs_dir=tmp_path,
+    )
+    assert (manifest["status"], manifest["retry_count"]) == ("infra_failed", 0)
+

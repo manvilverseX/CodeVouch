@@ -1,0 +1,12 @@
+# one-day accrual dropped (line 570)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -567,7 +567,7 @@
+            MOVE ACCT-INTEREST-RATE TO WS-ANNUAL-RATE
+            MOVE ACCT-CURRENT-BAL   TO WS-PRINCIPAL
+ 
+-           IF WS-PRINCIPAL > ZEROS AND WS-DAYS-IN-PERIOD > ZEROS
++           IF WS-PRINCIPAL > ZEROS AND WS-DAYS-IN-PERIOD > 1
+                COMPUTE WS-INTEREST-AMOUNT ROUNDED =
+                    WS-PRINCIPAL
+                    * WS-ANNUAL-RATE

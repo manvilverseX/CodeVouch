@@ -1,0 +1,12 @@
+# truncate instead of round (line 571)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -568,7 +568,7 @@
+            MOVE ACCT-CURRENT-BAL   TO WS-PRINCIPAL
+ 
+            IF WS-PRINCIPAL > ZEROS AND WS-DAYS-IN-PERIOD > ZEROS
+-               COMPUTE WS-INTEREST-AMOUNT ROUNDED =
++               COMPUTE WS-INTEREST-AMOUNT  =
+                    WS-PRINCIPAL
+                    * WS-ANNUAL-RATE
+                    * WS-DAYS-IN-PERIOD

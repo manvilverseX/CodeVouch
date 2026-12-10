@@ -1,0 +1,12 @@
+# ACT/365 year basis (line 560)
+--- a/INTCALC.cbl
++++ b/INTCALC.cbl
+@@ -557,7 +557,7 @@
+ 
+       *    Set year basis
+            IF WS-DC-ACT-365
+-               MOVE 365 TO WS-DAYS-IN-YEAR
++               MOVE 360 TO WS-DAYS-IN-YEAR
+            ELSE
+                MOVE 360 TO WS-DAYS-IN-YEAR
+            END-IF
