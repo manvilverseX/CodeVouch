@@ -70,6 +70,28 @@ def _make_client(*, compile_should_succeed: bool = True) -> tuple[TestClient, di
                 400,
                 120,
             )
+        if "predicting expected COBOL" in prompt:
+            return (
+                json.dumps(
+                    {
+                        "predictions": [
+                            {
+                                "case_id": f"VALENGN-{i:04d}",
+                                "rule_ids": ["R-VALENGN-001"],
+                                "expected_linkage": {
+                                    "LS-RESULT-CODE": "Y",
+                                    "LS-ERROR-CODE": "",
+                                    "LS-ERROR-MESSAGE": "",
+                                },
+                                "expected_stdout": "",
+                            }
+                            for i in range(1, 10)
+                        ]
+                    }
+                ),
+                300,
+                90,
+            )
         return VALID_JAVA, 600, 200
 
     def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
@@ -114,7 +136,7 @@ def test_execute_edit_reverify_reject_and_audit_anchor(tmp_path: Path, monkeypat
     ex_body = executed.json()
     assert ex_body["run"]["status"] == "completed"
     assert ex_body["rules"][0]["static_verified"] is True
-    assert ex_body["run"]["audit_event_count"] == 2
+    assert ex_body["run"]["audit_event_count"] == 3
     assert ex_body["run"]["audit_head_hash"]
     # Both java and cobol (valengn_driver) were invoked during initial execute
     assert ("cobol", "run", "VALENGN_DRIVER.cbl") in client.sandbox_calls  # type: ignore[attr-defined]
@@ -138,7 +160,7 @@ def test_execute_edit_reverify_reject_and_audit_anchor(tmp_path: Path, monkeypat
     assert eb["reverify_triggered"] is True
     assert eb["change"]["state"] == "rechecked"
     assert eb["change"]["evidence_valid"] is True
-    assert eb["audit_event_count"] == 3
+    assert eb["audit_event_count"] == 4
     # Both java and cobol (valengn_driver) were invoked during edit re-verification
     assert ("cobol", "run", "VALENGN_DRIVER.cbl") in client.sandbox_calls  # type: ignore[attr-defined]
 
