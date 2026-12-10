@@ -22,6 +22,341 @@ export interface BundledCobolSample {
   source: string;
 }
 
+export interface BundledCopybookFile {
+  filename: string;
+  subtitle: string;
+  source: string;
+}
+
+export const BUNDLED_COPYBOOK_FILES: Record<string, BundledCopybookFile> = {
+  'ERRCODES.cpy': {
+    filename: 'ERRCODES.cpy',
+    subtitle: 'Centralized banking validation & system error codes',
+    source: `      ******************************************************************
+      * ERRCODES.cpy - System Error Codes
+      *
+      * Centralized error code definitions used across all programs.
+      * In real mainframe shops, error codes like these are often
+      * documented in multi-hundred-page reference manuals.
+      *
+      * COBOL LESSON: Centralizing error codes in a copybook
+      * ensures consistency. When a new error condition is added,
+      * every program picks it up on next compile.
+      ******************************************************************
+
+       01  ERROR-CODE-TABLE.
+      *    ---- Success ----
+           05  ERR-SUCCESS                PIC X(4) VALUE "0000".
+           05  ERR-SUCCESS-WARN           PIC X(4) VALUE "0004".
+
+      *    ---- Input Validation Errors (1xxx) ----
+           05  ERR-INVALID-ACCT-NUM       PIC X(4) VALUE "1001".
+           05  ERR-INVALID-ACCT-TYPE      PIC X(4) VALUE "1002".
+           05  ERR-INVALID-TXN-TYPE       PIC X(4) VALUE "1003".
+           05  ERR-INVALID-AMOUNT         PIC X(4) VALUE "1004".
+           05  ERR-INVALID-DATE           PIC X(4) VALUE "1005".
+           05  ERR-INVALID-CHECK-DIGIT    PIC X(4) VALUE "1006".
+           05  ERR-MISSING-REQUIRED       PIC X(4) VALUE "1007".
+           05  ERR-INVALID-STATUS         PIC X(4) VALUE "1008".
+           05  ERR-INVALID-CHANNEL        PIC X(4) VALUE "1009".
+           05  ERR-LUHN-CHECK-FAILED      PIC X(4) VALUE "1010".
+
+      *    ---- Account Errors (2xxx) ----
+           05  ERR-ACCT-NOT-FOUND         PIC X(4) VALUE "2001".
+           05  ERR-ACCT-CLOSED            PIC X(4) VALUE "2002".
+           05  ERR-ACCT-FROZEN            PIC X(4) VALUE "2003".
+           05  ERR-ACCT-DORMANT           PIC X(4) VALUE "2004".
+           05  ERR-ACCT-EXISTS            PIC X(4) VALUE "2005".
+           05  ERR-ACCT-TYPE-MISMATCH     PIC X(4) VALUE "2006".
+
+      *    ---- Transaction Errors (3xxx) ----
+           05  ERR-INSUFFICIENT-FUNDS     PIC X(4) VALUE "3001".
+           05  ERR-EXCEEDS-LIMIT          PIC X(4) VALUE "3002".
+           05  ERR-DUPLICATE-TXN          PIC X(4) VALUE "3003".
+           05  ERR-TXN-TOO-OLD            PIC X(4) VALUE "3004".
+           05  ERR-CONTRA-ACCT-INVALID    PIC X(4) VALUE "3005".
+           05  ERR-SAME-ACCOUNT           PIC X(4) VALUE "3006".
+           05  ERR-DAILY-LIMIT-EXCEEDED   PIC X(4) VALUE "3007".
+           05  ERR-HOLD-EXCEEDS-BALANCE   PIC X(4) VALUE "3008".
+           05  ERR-NEG-BALANCE-NOT-ALLOW  PIC X(4) VALUE "3009".
+
+      *    ---- File/System Errors (9xxx) ----
+           05  ERR-FILE-OPEN-FAIL         PIC X(4) VALUE "9001".
+           05  ERR-FILE-READ-FAIL         PIC X(4) VALUE "9002".
+           05  ERR-FILE-WRITE-FAIL        PIC X(4) VALUE "9003".
+           05  ERR-FILE-NOT-FOUND         PIC X(4) VALUE "9004".
+           05  ERR-RECORD-LOCKED          PIC X(4) VALUE "9005".
+           05  ERR-SYSTEM-ERROR           PIC X(4) VALUE "9999".
+
+      *    ---- Return Code Working Storage ----
+       01  WS-RETURN-CODE                 PIC X(4).
+           88  WS-RC-SUCCESS              VALUE "0000".
+           88  WS-RC-WARNING              VALUE "0004".
+           88  WS-RC-ERROR                VALUE "0008".
+           88  WS-RC-SEVERE               VALUE "0012".
+           88  WS-RC-FATAL                VALUE "0016".
+
+       01  WS-ERROR-MESSAGE               PIC X(80).
+       01  WS-ERROR-PROGRAM              PIC X(8).
+       01  WS-ERROR-PARAGRAPH            PIC X(30).`,
+  },
+  'ACCTREC.cpy': {
+    filename: 'ACCTREC.cpy',
+    subtitle: 'Account Master Record layout with COMP-3 packed decimal fields',
+    source: `      ******************************************************************
+      * ACCTREC.cpy - Account Master Record Layout
+      *
+      * This copybook defines the account master record used across
+      * all programs. In real banking systems, copybooks like this
+      * are maintained by a data administration team and shared
+      * across hundreds of programs.
+      *
+      * COBOL LESSON: Copybooks are the original "shared types."
+      * The COPY statement pulls this into any program that needs
+      * it, ensuring consistent data layouts across the system.
+      * REPLACE allows customizing prefixes per program.
+      ******************************************************************
+
+       01  ACCOUNT-MASTER-RECORD.
+      *    ---- Account Identification ----
+           05  ACCT-NUMBER                PIC X(16).
+           05  ACCT-NUMBER-R REDEFINES ACCT-NUMBER.
+      *        COBOL LESSON: REDEFINES lets you view the same
+      *        memory differently. Here we break the account
+      *        number into its components without extra storage.
+               10  ACCT-BANK-CODE        PIC X(4).
+               10  ACCT-BRANCH-CODE      PIC X(4).
+               10  ACCT-SEQUENCE         PIC 9(7).
+               10  ACCT-CHECK-DIGIT      PIC 9(1).
+
+      *    ---- Account Classification ----
+           05  ACCT-TYPE                  PIC X(2).
+      *        COBOL LESSON: 88-level condition names make code
+      *        read like English. Instead of IF ACCT-TYPE = "CH"
+      *        you write IF ACCT-IS-CHECKING. Self-documenting.
+               88  ACCT-IS-CHECKING       VALUE "CH".
+               88  ACCT-IS-SAVINGS        VALUE "SV".
+               88  ACCT-IS-MONEY-MARKET   VALUE "MM".
+               88  ACCT-IS-CD             VALUE "CD".
+               88  ACCT-IS-LOAN           VALUE "LN".
+               88  ACCT-IS-MORTGAGE       VALUE "MG".
+               88  ACCT-IS-CREDIT-CARD    VALUE "CC".
+               88  ACCT-TYPE-VALID        VALUE "CH" "SV" "MM"
+                                                "CD" "LN" "MG"
+                                                "CC".
+           05  ACCT-STATUS                PIC X(1).
+               88  ACCT-ACTIVE            VALUE "A".
+               88  ACCT-CLOSED            VALUE "C".
+               88  ACCT-FROZEN            VALUE "F".
+               88  ACCT-DORMANT           VALUE "D".
+               88  ACCT-STATUS-VALID      VALUE "A" "C" "F" "D".
+
+      *    ---- Customer Information ----
+           05  ACCT-CUSTOMER-INFO.
+               10  ACCT-CUST-ID           PIC X(12).
+               10  ACCT-CUST-NAME.
+                   15  ACCT-LAST-NAME     PIC X(30).
+                   15  ACCT-FIRST-NAME    PIC X(20).
+                   15  ACCT-MIDDLE-INIT   PIC X(1).
+               10  ACCT-CUST-SSN          PIC X(11).
+      *            SSN stored as XXX-XX-XXXX format
+               10  ACCT-CUST-DOB          PIC 9(8).
+      *            Date stored as YYYYMMDD - standard mainframe format
+               10  ACCT-CUST-PHONE        PIC X(14).
+               10  ACCT-CUST-EMAIL        PIC X(60).
+
+      *    ---- Address Block ----
+           05  ACCT-ADDRESS.
+               10  ACCT-ADDR-LINE1        PIC X(40).
+               10  ACCT-ADDR-LINE2        PIC X(40).
+               10  ACCT-ADDR-CITY         PIC X(30).
+               10  ACCT-ADDR-STATE        PIC X(2).
+               10  ACCT-ADDR-ZIP          PIC X(10).
+
+      *    ---- Financial Data ----
+      *        COBOL LESSON: COMP-3 (packed decimal) stores two
+      *        digits per byte plus a sign nibble. PIC S9(13)V99
+      *        means: signed, 13 integer digits, 2 decimal places.
+      *        This is EXACT arithmetic - no floating point errors.
+      *        Banks NEVER use floating point for money.
+           05  ACCT-FINANCIAL-DATA.
+               10  ACCT-CURRENT-BAL       PIC S9(13)V99 COMP-3.
+               10  ACCT-AVAILABLE-BAL      PIC S9(13)V99 COMP-3.
+               10  ACCT-PENDING-BAL        PIC S9(13)V99 COMP-3.
+               10  ACCT-HOLD-AMOUNT        PIC S9(13)V99 COMP-3.
+               10  ACCT-CREDIT-LIMIT       PIC S9(13)V99 COMP-3.
+               10  ACCT-INTEREST-RATE      PIC S9(3)V9(6) COMP-3.
+               10  ACCT-ACCRUED-INT        PIC S9(13)V99 COMP-3.
+               10  ACCT-YTD-INTEREST       PIC S9(13)V99 COMP-3.
+               10  ACCT-YTD-FEES           PIC S9(11)V99 COMP-3.
+               10  ACCT-OVERDRAFT-LIMIT    PIC S9(11)V99 COMP-3.
+               10  ACCT-MIN-BALANCE        PIC S9(11)V99 COMP-3.
+
+      *    ---- Date Tracking ----
+           05  ACCT-DATES.
+               10  ACCT-OPEN-DATE         PIC 9(8).
+               10  ACCT-CLOSE-DATE        PIC 9(8).
+               10  ACCT-LAST-TXN-DATE     PIC 9(8).
+               10  ACCT-LAST-STMT-DATE    PIC 9(8).
+               10  ACCT-MATURITY-DATE     PIC 9(8).
+               10  ACCT-NEXT-REVIEW       PIC 9(8).
+
+      *    ---- Activity Counters ----
+      *        COBOL LESSON: COMP (pure binary) is used for
+      *        counters and indices where exact decimal math
+      *        isn't needed. It's faster for arithmetic.
+           05  ACCT-ACTIVITY.
+               10  ACCT-TXN-COUNT-MTD     PIC 9(7) COMP.
+               10  ACCT-TXN-COUNT-YTD     PIC 9(9) COMP.
+               10  ACCT-NSF-COUNT-YTD     PIC 9(3) COMP.
+               10  ACCT-OD-COUNT-YTD      PIC 9(3) COMP.
+
+      *    ---- Flags and Indicators ----
+           05  ACCT-FLAGS.
+               10  ACCT-STMT-FLAG         PIC X(1).
+                   88  ACCT-STMT-PAPER    VALUE "P".
+                   88  ACCT-STMT-ELECTRONIC VALUE "E".
+                   88  ACCT-STMT-BOTH     VALUE "B".
+               10  ACCT-OD-PROTECT-FLAG   PIC X(1).
+                   88  ACCT-OD-PROTECTED  VALUE "Y".
+               10  ACCT-ESCHEAT-FLAG      PIC X(1).
+                   88  ACCT-ESCHEAT-RISK  VALUE "Y".
+               10  ACCT-VIP-FLAG          PIC X(1).
+                   88  ACCT-IS-VIP        VALUE "Y".
+               10  ACCT-FILLER            PIC X(20).
+      *            Reserved for future use - standard practice
+      *            in mainframe systems to avoid file rebuilds`,
+  },
+  'DATEUTIL.cpy': {
+    filename: 'DATEUTIL.cpy',
+    subtitle: 'Date arithmetic, leap year flags & day-count working areas',
+    source: `      ******************************************************************
+      * DATEUTIL.cpy - Date Handling Utilities
+      *
+      * Date arithmetic in COBOL is notoriously tricky. Before
+      * intrinsic functions were added, programmers wrote their
+      * own leap year checks and Julian date converters. Y2K was
+      * a massive effort precisely because of how dates were stored.
+      *
+      * COBOL LESSON: The FUNCTION keyword accesses intrinsic
+      * functions added in COBOL-85 and expanded in COBOL-2002.
+      * INTEGER-OF-DATE converts YYYYMMDD to a Julian day number
+      * for easy date arithmetic.
+      ******************************************************************
+
+       01  WS-DATE-WORK-AREAS.
+           05  WS-CURRENT-DATE-FULL.
+               10  WS-CURRENT-YYYY       PIC 9(4).
+               10  WS-CURRENT-MM         PIC 9(2).
+               10  WS-CURRENT-DD         PIC 9(2).
+           05  WS-CURRENT-DATE-INT REDEFINES
+               WS-CURRENT-DATE-FULL      PIC 9(8).
+
+           05  WS-CURRENT-TIME-FULL.
+               10  WS-CURRENT-HH         PIC 9(2).
+               10  WS-CURRENT-MI         PIC 9(2).
+               10  WS-CURRENT-SS         PIC 9(2).
+               10  WS-CURRENT-HS         PIC 9(2).
+
+           05  WS-WORK-DATE-1            PIC 9(8).
+           05  WS-WORK-DATE-2            PIC 9(8).
+           05  WS-JULIAN-1               PIC 9(7).
+           05  WS-JULIAN-2               PIC 9(7).
+           05  WS-DAYS-BETWEEN           PIC S9(5) COMP-3.
+
+      *    ---- Days in Month Table ----
+      *    COBOL LESSON: OCCURS creates an array (table).
+      *    This table holds the number of days in each month.
+           05  WS-DAYS-IN-MONTHS.
+               10  FILLER PIC 9(2) VALUE 31.
+               10  FILLER PIC 9(2) VALUE 28.
+               10  FILLER PIC 9(2) VALUE 31.
+               10  FILLER PIC 9(2) VALUE 30.
+               10  FILLER PIC 9(2) VALUE 31.
+               10  FILLER PIC 9(2) VALUE 30.
+               10  FILLER PIC 9(2) VALUE 31.
+               10  FILLER PIC 9(2) VALUE 31.
+               10  FILLER PIC 9(2) VALUE 30.
+               10  FILLER PIC 9(2) VALUE 31.
+               10  FILLER PIC 9(2) VALUE 30.
+               10  FILLER PIC 9(2) VALUE 31.
+           05  WS-DAYS-TABLE REDEFINES WS-DAYS-IN-MONTHS.
+               10  WS-DAYS-IN-MONTH      PIC 9(2)
+                                          OCCURS 12 TIMES.
+
+      *    ---- Leap Year Work Fields ----
+           05  WS-LEAP-YEAR-FLAG         PIC X(1).
+               88  WS-IS-LEAP-YEAR       VALUE "Y".
+               88  WS-NOT-LEAP-YEAR      VALUE "N".
+           05  WS-WORK-YEAR              PIC 9(4).
+           05  WS-WORK-MONTH             PIC 9(2).
+           05  WS-WORK-DAY               PIC 9(2).
+           05  WS-YEAR-DAYS              PIC 9(3).
+
+      *    ---- Day Count Convention ----
+      *    Used in interest calculations - different conventions
+      *    for different product types
+           05  WS-DAY-COUNT-CONV         PIC X(7).
+               88  WS-ACTUAL-360         VALUE "ACT/360".
+               88  WS-ACTUAL-365         VALUE "ACT/365".
+               88  WS-30-360             VALUE "30/360 ".
+
+      *    ---- Formatted Date Output ----
+           05  WS-FORMATTED-DATE         PIC X(10).
+      *        MM/DD/YYYY format
+           05  WS-FORMATTED-DATE-LONG    PIC X(20).
+      *        Month DD, YYYY format
+
+           05  WS-MONTH-NAMES.
+               10  FILLER PIC X(9) VALUE "January  ".
+               10  FILLER PIC X(9) VALUE "February ".
+               10  FILLER PIC X(9) VALUE "March    ".
+               10  FILLER PIC X(9) VALUE "April    ".
+               10  FILLER PIC X(9) VALUE "May      ".
+               10  FILLER PIC X(9) VALUE "June     ".
+               10  FILLER PIC X(9) VALUE "July     ".
+               10  FILLER PIC X(9) VALUE "August   ".
+               10  FILLER PIC X(9) VALUE "September".
+               10  FILLER PIC X(9) VALUE "October  ".
+               10  FILLER PIC X(9) VALUE "November ".
+               10  FILLER PIC X(9) VALUE "December ".
+           05  WS-MONTH-TABLE REDEFINES WS-MONTH-NAMES.
+               10  WS-MONTH-NAME         PIC X(9)
+                                          OCCURS 12 TIMES.`,
+  },
+};
+
+export function resolveBundledSource(
+  filename: string,
+): { filename: string; subtitle: string; source: string; isCopybook: boolean } | null {
+  const base = filename.split(/[\\/]/).pop()?.trim() ?? '';
+  const upper = base.toUpperCase();
+
+  for (const sample of Object.values(BUNDLED_COBOL_SAMPLES)) {
+    if (sample.filename.toUpperCase() === upper) {
+      return {
+        filename: sample.filename,
+        subtitle: sample.subtitle,
+        source: sample.source,
+        isCopybook: false,
+      };
+    }
+  }
+
+  for (const copybook of Object.values(BUNDLED_COPYBOOK_FILES)) {
+    if (copybook.filename.toUpperCase() === upper) {
+      return {
+        filename: copybook.filename,
+        subtitle: copybook.subtitle,
+        source: copybook.source,
+        isCopybook: true,
+      };
+    }
+  }
+
+  return null;
+}
+
 export const EVIDENCE_STAGES: EvidenceStageDefinition[] = [
   {
     step: 1,

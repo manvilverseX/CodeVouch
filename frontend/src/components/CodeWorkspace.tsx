@@ -1,15 +1,18 @@
 'use client';
 
-import { useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
   Code2,
   Layers,
+  LocateFixed,
   Play,
   RotateCcw,
 } from 'lucide-react';
 import CodeEditor from '@/components/CodeEditor';
+import FaultRecoveryPanel from '@/components/FaultRecoveryPanel';
+import type { SourceJumpTarget } from '@/components/RiskCard';
 import SampleSelector from '@/components/SampleSelector';
 import {
   Stage1RulesPanel,
@@ -27,6 +30,7 @@ import {
 import {
   BUNDLED_COBOL_SAMPLES,
   EVIDENCE_STAGES,
+  resolveBundledSource,
   type SampleModuleId,
 } from '@/data/mock-samples';
 import {
@@ -35,6 +39,7 @@ import {
   executeRun,
   getRunAudit,
   listRunChanges,
+  probeFaultRecovery,
   reviewChange,
 } from '@/lib/api-client';
 import type {
@@ -42,12 +47,13 @@ import type {
   ChangeReviewRequest,
   ChangeUnit,
   ExtractedRule,
+  FaultMode,
   ParityResult,
   RunResponse,
 } from '@/lib/api-types';
 
 interface WorkspaceErrorState {
-  source: 'run' | 'changes' | 'review' | 'audit';
+  source: 'run' | 'changes' | 'review' | 'audit' | 'probe';
   status?: number;
   code: string;
   message: string;
@@ -92,13 +98,16 @@ function toWorkspaceError(
 }
 
 /**
- * Live Phase 2 CodeVouch workspace connecting module selection (`VALENGN`, `INTCALC`),
- * run creation/execution (`POST /api/runs`, `POST /api/runs/{id}/execute`), Stage 1–3
- * evidence panels, independent per-change review, and audit chain verification.
+ * Phase 3 CodeVouch workspace connecting module selection (`VALENGN`, `INTCALC`),
+ * live execution (`createRun` -> `executeRun`), Risk Cards, clickable `file:line`
+ * Monaco highlights (`.cbl` & `.cpy`), C12 `X-CodeVouch-Fault` recovery UI, and
+ * independent per-change review with audit verification.
  */
 export function CodeWorkspace() {
   const [selectedModule, setSelectedModule] = useState<SampleModuleId>('VALENGN');
   const [enableRepair, setEnableRepair] = useState<boolean>(false);
+  const [compareLegacy, setCompareLegacy] = useState<boolean>(true);
+  const [selectedFaultMode, setSelectedFaultMode] = useState<FaultMode | null>(null);
   const [currentStage, setCurrentStage] = useState<number>(1);
 
   const [run, setRun] = useState<RunResponse | null>(null);
@@ -110,14 +119,42 @@ export function CodeWorkspace() {
   const [isExecuting, setIsExecuting] = useState<boolean>(false);
   const [executionPhaseLabel, setExecutionPhaseLabel] = useState<string>('');
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [isProbing, setIsProbing] = useState<boolean>(false);
+  const [probeResult, setProbeResult] = useState<unknown>(null);
   const [reviewStates, setReviewStates] = useState<Record<string, PerChangeReviewUiState>>({});
   const [errorState, setErrorState] = useState<WorkspaceErrorState | null>(null);
 
+  const [activeSourceFile, setActiveSourceFile] = useState<string>(
+    BUNDLED_COBOL_SAMPLES.VALENGN.filename,
+  );
+  const [highlightedTarget, setHighlightedTarget] = useState<SourceJumpTarget | null>(null);
+  const [sourceJumpNotice, setSourceJumpNotice] = useState<string | null>(null);
+
   const inFlightRef = useRef<boolean>(false);
   const reviewInFlightIdsRef = useRef<Set<string>>(new Set());
+  const sourceViewerRef = useRef<HTMLElement | null>(null);
 
   const activeSample = BUNDLED_COBOL_SAMPLES[selectedModule];
-  const lineCount = useMemo(() => activeSample.source.split(/\r?\n/).length, [activeSample.source]);
+  const availableSourceFiles = useMemo(
+    () => [activeSample.filename, ...activeSample.copybooks],
+    [activeSample.filename, activeSample.copybooks],
+  );
+
+  const resolvedSource = useMemo(
+    () =>
+      resolveBundledSource(activeSourceFile) ?? {
+        filename: activeSample.filename,
+        subtitle: activeSample.subtitle,
+        source: activeSample.source,
+        isCopybook: false,
+      },
+    [activeSourceFile, activeSample],
+  );
+
+  const lineCount = useMemo(
+    () => resolvedSource.source.split(/\r?\n/).length,
+    [resolvedSource.source],
+  );
 
   const parityResults = useMemo<ParityResult[]>(() => {
     const changeParity = changes.flatMap((change) => change.parity_results ?? []);
@@ -128,8 +165,8 @@ export function CodeWorkspace() {
   }, [changes, run?.parity_results]);
 
   const paritySummary = useMemo(
-    () => summarizeParityResults(run, parityResults),
-    [run, parityResults],
+    () => summarizeParityResults(run, parityResults, compareLegacy),
+    [run, parityResults, compareLegacy],
   );
 
   const completedStages = useMemo<number[]>(() => {
@@ -140,17 +177,24 @@ export function CodeWorkspace() {
     if (rules.length > 0) {
       done.push(1);
     }
+    if (paritySummary.status === 'match_confirmed') {
+      done.push(2);
+    }
     if (changes.length > 0 && changes.some((c) => Boolean(c.java_code.trim()))) {
       done.push(3);
     }
     return done;
-  }, [run, rules.length, changes]);
+  }, [run, rules.length, paritySummary.status, changes]);
 
   const pendingStages = useMemo<number[]>(() => {
     if (!run) {
       return [];
     }
-    if (paritySummary.status === 'unavailable' || paritySummary.status === 'match_unconfirmed') {
+    if (
+      paritySummary.status === 'unavailable' ||
+      paritySummary.status === 'skipped' ||
+      paritySummary.status === 'match_unconfirmed'
+    ) {
       return [2];
     }
     return [];
@@ -174,10 +218,14 @@ export function CodeWorkspace() {
       switch (paritySummary.status) {
         case 'unavailable':
           return 'Unavailable';
+        case 'skipped':
+          return `Skipped (${paritySummary.skippedCount})`;
         case 'error':
           return `Exec Error (${paritySummary.errorCount})`;
         case 'mismatch':
           return `Mismatch (${paritySummary.mismatchCount})`;
+        case 'match_confirmed':
+          return `Match (${paritySummary.matchCount})`;
         case 'match_unconfirmed':
           return `Match (${paritySummary.matchCount}) · Unconfirmed`;
         default:
@@ -188,7 +236,10 @@ export function CodeWorkspace() {
     return {
       1: rules.length > 0 ? `${rules.length} Rules` : 'Empty',
       2: stage2Label,
-      3: changes.length > 0 ? `${changes.length} ChangeUnit${changes.length === 1 ? '' : 's'}` : 'Empty',
+      3:
+        changes.length > 0
+          ? `${changes.length} ChangeUnit${changes.length === 1 ? '' : 's'}`
+          : 'Empty',
     };
   }, [run, rules.length, changes.length, paritySummary]);
 
@@ -197,30 +248,40 @@ export function CodeWorkspace() {
     [currentStage],
   );
 
-  const fetchAuditSafe = async (runId: string) => {
-    try {
-      const trail = await getRunAudit(runId);
-      setAudit(trail);
-      setAuditPending(false);
-    } catch (err) {
-      if (err instanceof ApiClientError && err.status === 404) {
-        setAudit(null);
-        setAuditPending(true);
-        return;
+  const fetchAuditSafe = useCallback(
+    async (runId: string, faultOverride?: FaultMode | null) => {
+      try {
+        const trail = await getRunAudit(runId, undefined, {
+          faultMode: faultOverride === undefined ? selectedFaultMode : faultOverride,
+        });
+        setAudit(trail);
+        setAuditPending(false);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.status === 404) {
+          setAudit(null);
+          setAuditPending(true);
+          return;
+        }
+        setErrorState(toWorkspaceError('audit', err));
       }
-      setErrorState(toWorkspaceError('audit', err));
-    }
-  };
+    },
+    [selectedFaultMode],
+  );
 
-  const resetRunState = () => {
+  const resetRunState = (nextModule?: SampleModuleId) => {
+    const targetSample = BUNDLED_COBOL_SAMPLES[nextModule ?? selectedModule];
     setRun(null);
     setRules([]);
     setChanges([]);
     setAudit(null);
     setAuditPending(false);
+    setProbeResult(null);
     setReviewStates({});
     reviewInFlightIdsRef.current.clear();
     setErrorState(null);
+    setActiveSourceFile(targetSample.filename);
+    setHighlightedTarget(null);
+    setSourceJumpNotice(null);
   };
 
   const handleSelectModule = (moduleId: SampleModuleId) => {
@@ -229,92 +290,153 @@ export function CodeWorkspace() {
     }
     setSelectedModule(moduleId);
     setCurrentStage(1);
-    resetRunState();
+    resetRunState(moduleId);
   };
 
-  const handleRunPipeline = async (reuseRunId?: string) => {
-    if (inFlightRef.current) {
-      return;
-    }
-    inFlightRef.current = true;
-    setIsExecuting(true);
-    setErrorState(null);
-    setReviewStates({});
-    reviewInFlightIdsRef.current.clear();
-
-    try {
-      let activeRunId = reuseRunId;
-      if (!activeRunId) {
-        setExecutionPhaseLabel(`Creating run for ${selectedModule} (baseline B2)…`);
-        const created = await createRun({
-          module: selectedModule,
-          baseline: 'B2',
-        });
-        activeRunId = created.run_id;
-        setRun(created);
-        setRules([]);
-        setChanges([]);
-        setAudit(null);
-        setAuditPending(true);
+  const handleJumpToSource = useCallback(
+    (target: SourceJumpTarget) => {
+      const matched = resolveBundledSource(target.file);
+      if (!matched) {
+        setSourceJumpNotice(
+          `Source file "${target.file}" is not in the bundled COBOL/copybook viewer.`,
+        );
+        return;
       }
+      setSourceJumpNotice(null);
+      setActiveSourceFile(matched.filename);
+      setHighlightedTarget({ ...target, file: matched.filename });
+      sourceViewerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    },
+    [],
+  );
 
-      setExecutionPhaseLabel(
-        `Executing Stages 1–3 for ${activeRunId} (enable_repair=${String(enableRepair)})…`,
-      );
-      const executed = await executeRun(activeRunId, {
-        enable_repair: enableRepair,
-      });
-
-      const resolvedRules = executed.rules ?? executed.run.rules ?? [];
-      const resolvedChanges = executed.changes ?? executed.run.changes ?? [];
-      setRun(executed.run);
-      setRules(resolvedRules);
-      setChanges(resolvedChanges);
-
-      await fetchAuditSafe(executed.run.run_id);
-    } catch (err) {
-      if (err instanceof ApiClientError && err.code === 'RUN_NOT_FOUND') {
-        setRun(null);
+  const handleRunPipeline = useCallback(
+    async (reuseRunId?: string, faultOverride?: FaultMode | null) => {
+      if (inFlightRef.current) {
+        return;
       }
-      setErrorState(toWorkspaceError('run', err));
-    } finally {
-      inFlightRef.current = false;
-      setIsExecuting(false);
-      setExecutionPhaseLabel('');
-    }
-  };
+      const effectiveFault = faultOverride === undefined ? selectedFaultMode : faultOverride;
+      inFlightRef.current = true;
+      setIsExecuting(true);
+      setErrorState(null);
+      setReviewStates({});
+      reviewInFlightIdsRef.current.clear();
 
-  const refreshChangesForRun = async (runId: string) => {
-    setIsRefreshing(true);
-    try {
-      const response = await listRunChanges(runId);
-      const nextChanges = response.changes ?? [];
-      setChanges(nextChanges);
-      setRun((prev) => {
-        if (!prev || prev.run_id !== runId) {
-          return prev;
+      try {
+        let activeRunId = reuseRunId;
+        if (!activeRunId) {
+          setExecutionPhaseLabel(`Creating run for ${selectedModule} (baseline B2)…`);
+          const created = await createRun(
+            {
+              module: selectedModule,
+              baseline: 'B2',
+              fault_mode: effectiveFault,
+            },
+            { faultMode: effectiveFault },
+          );
+          activeRunId = created.run_id;
+          setRun(created);
+          setRules([]);
+          setChanges([]);
+          setAudit(null);
+          setAuditPending(true);
         }
-        const nextParity = nextChanges.flatMap((c) => c.parity_results ?? []);
-        return {
-          ...prev,
-          changes: nextChanges,
-          parity_results: nextParity.length > 0 ? nextParity : prev.parity_results,
-        };
-      });
-    } catch (err) {
-      setErrorState(toWorkspaceError('changes', err));
-    } finally {
-      setIsRefreshing(false);
-    }
-  };
 
-  const handleRefreshChanges = async () => {
+        setExecutionPhaseLabel(
+          `Executing Stages 1–3 for ${activeRunId} (enable_repair=${String(
+            enableRepair,
+          )}, compare_legacy=${String(compareLegacy)})…`,
+        );
+        const executed = await executeRun(
+          activeRunId,
+          {
+            enable_repair: enableRepair,
+            compare_legacy: compareLegacy,
+          },
+          { faultMode: effectiveFault },
+        );
+
+        const resolvedRules = executed.rules ?? executed.run.rules ?? [];
+        const resolvedChanges = executed.changes ?? executed.run.changes ?? [];
+        setRun(executed.run);
+        setRules(resolvedRules);
+        setChanges(resolvedChanges);
+
+        await fetchAuditSafe(executed.run.run_id, effectiveFault);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.code === 'RUN_NOT_FOUND') {
+          setRun(null);
+        }
+        setErrorState(toWorkspaceError('run', err));
+      } finally {
+        inFlightRef.current = false;
+        setIsExecuting(false);
+        setExecutionPhaseLabel('');
+      }
+    },
+    [selectedModule, selectedFaultMode, enableRepair, compareLegacy, fetchAuditSafe],
+  );
+
+  const handleRunFaultProbe = useCallback(
+    async (faultOverride?: FaultMode | null) => {
+      if (isProbing || isExecuting) {
+        return;
+      }
+      const effectiveFault = faultOverride === undefined ? selectedFaultMode : faultOverride;
+      const probeRunId =
+        run?.run_id ??
+        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? `probe-${crypto.randomUUID()}`
+          : `probe-${Date.now()}`);
+
+      setIsProbing(true);
+      setErrorState(null);
+      try {
+        const result = await probeFaultRecovery(probeRunId, { faultMode: effectiveFault });
+        setProbeResult(result);
+      } catch (err) {
+        setErrorState(toWorkspaceError('probe', err));
+      } finally {
+        setIsProbing(false);
+      }
+    },
+    [isProbing, isExecuting, selectedFaultMode, run?.run_id],
+  );
+
+  const refreshChangesForRun = useCallback(
+    async (runId: string) => {
+      setIsRefreshing(true);
+      try {
+        const response = await listRunChanges(runId, { faultMode: selectedFaultMode });
+        const nextChanges = response.changes ?? [];
+        setChanges(nextChanges);
+        setRun((prev) => {
+          if (!prev || prev.run_id !== runId) {
+            return prev;
+          }
+          const nextParity = nextChanges.flatMap((c) => c.parity_results ?? []);
+          return {
+            ...prev,
+            changes: nextChanges,
+            parity_results: nextParity.length > 0 ? nextParity : prev.parity_results,
+          };
+        });
+      } catch (err) {
+        setErrorState(toWorkspaceError('changes', err));
+      } finally {
+        setIsRefreshing(false);
+      }
+    },
+    [selectedFaultMode],
+  );
+
+  const handleRefreshChanges = useCallback(async () => {
     if (!run || isRefreshing || isExecuting) {
       return;
     }
     setErrorState(null);
     await refreshChangesForRun(run.run_id);
-  };
+  }, [run, isRefreshing, isExecuting, refreshChangesForRun]);
 
   const handleSubmitReview = async (
     changeId: string,
@@ -334,7 +456,9 @@ export function CodeWorkspace() {
     }));
 
     try {
-      const response = await reviewChange(activeRunId, changeId, payload);
+      const response = await reviewChange(activeRunId, changeId, payload, {
+        faultMode: selectedFaultMode,
+      });
 
       setChanges((prev) =>
         prev.map((item) => (item.change_id === changeId ? response.change : item)),
@@ -398,6 +522,34 @@ export function CodeWorkspace() {
       ? run.run_id
       : undefined;
 
+  const triggerRetry = useCallback(
+    (faultOverride?: FaultMode | null) => {
+      if (!errorState) {
+        return;
+      }
+      if (errorState.source === 'run') {
+        void handleRunPipeline(retryExistingRunId, faultOverride);
+      } else if (errorState.source === 'probe') {
+        void handleRunFaultProbe(faultOverride);
+      } else if (errorState.source === 'changes' && run) {
+        setErrorState(null);
+        void refreshChangesForRun(run.run_id);
+      } else if (errorState.source === 'audit' && run) {
+        setErrorState(null);
+        void fetchAuditSafe(run.run_id, faultOverride);
+      }
+    },
+    [
+      errorState,
+      retryExistingRunId,
+      run,
+      handleRunPipeline,
+      handleRunFaultProbe,
+      refreshChangesForRun,
+      fetchAuditSafe,
+    ],
+  );
+
   const retryAction = (() => {
     if (!errorState) {
       return undefined;
@@ -405,26 +557,40 @@ export function CodeWorkspace() {
     if (errorState.source === 'run') {
       return {
         label: retryExistingRunId ? 'Retry Execute' : 'Retry Run',
-        handler: () => void handleRunPipeline(retryExistingRunId),
+        handler: () => triggerRetry(),
+      };
+    }
+    if (errorState.source === 'probe') {
+      return {
+        label: 'Retry Fault Probe',
+        handler: () => triggerRetry(),
       };
     }
     if (errorState.source === 'changes' && run) {
       return {
         label: 'Retry Refresh Changes',
-        handler: () => void handleRefreshChanges(),
+        handler: () => triggerRetry(),
       };
     }
     if (errorState.source === 'audit' && run) {
       return {
         label: 'Retry Load Audit',
-        handler: () => {
-          setErrorState(null);
-          void fetchAuditSafe(run.run_id);
-        },
+        handler: () => triggerRetry(),
       };
     }
     return undefined;
   })();
+
+  const retryableBannerPayload =
+    errorState && errorState.retryable && retryAction
+      ? {
+          status: errorState.status,
+          code: errorState.code,
+          message: errorState.message,
+          attempt: errorState.attempt,
+          retryLabel: retryAction.label,
+        }
+      : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -457,7 +623,18 @@ export function CodeWorkspace() {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={compareLegacy}
+              disabled={isExecuting}
+              onChange={(e) => setCompareLegacy(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
+            />
+            <span className="font-mono">compare_legacy</span>
+          </label>
+
           <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200">
             <input
               type="checkbox"
@@ -473,7 +650,7 @@ export function CodeWorkspace() {
             <button
               type="button"
               disabled={isExecuting}
-              onClick={resetRunState}
+              onClick={() => resetRunState()}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:text-white disabled:opacity-50"
             >
               <RotateCcw className="h-3.5 w-3.5" />
@@ -493,6 +670,22 @@ export function CodeWorkspace() {
         </div>
       </section>
 
+      <FaultRecoveryPanel
+        selectedFaultMode={selectedFaultMode}
+        activeRunId={run?.run_id ?? null}
+        isBusy={isExecuting || isRefreshing}
+        isProbing={isProbing}
+        probeResult={probeResult}
+        retryableError={retryableBannerPayload}
+        onSelectFaultMode={setSelectedFaultMode}
+        onRunFaultProbe={() => void handleRunFaultProbe()}
+        onResumeRetry={() => triggerRetry()}
+        onClearFaultAndResume={() => {
+          setSelectedFaultMode(null);
+          triggerRetry(null);
+        }}
+      />
+
       {errorState && (
         <InvalidInputState
           status={errorState.status}
@@ -511,7 +704,7 @@ export function CodeWorkspace() {
       {isExecuting ? (
         <LoadingState
           title={executionPhaseLabel || `Executing ${selectedModule}…`}
-          description="Waiting for backend Stage 1 rule extraction and Stage 3 Java BigDecimal verification."
+          description="Waiting for backend Stage 1 rule extraction, Stage 2 characterization, and Stage 3 Java BigDecimal verification."
         />
       ) : (
         <ReadyState
@@ -571,10 +764,22 @@ export function CodeWorkspace() {
         />
       </section>
 
-      {currentStage === 1 && <Stage1RulesPanel run={run} rules={rules} />}
+      {currentStage === 1 && (
+        <Stage1RulesPanel
+          run={run}
+          rules={rules}
+          audit={audit}
+          onJumpToSource={handleJumpToSource}
+        />
+      )}
 
       {currentStage === 2 && (
-        <Stage2ParityPanel run={run} parityResults={parityResults} />
+        <Stage2ParityPanel
+          run={run}
+          parityResults={parityResults}
+          compareLegacyEnabled={compareLegacy}
+          onJumpToSource={handleJumpToSource}
+        />
       )}
 
       {currentStage === 3 && (
@@ -584,9 +789,11 @@ export function CodeWorkspace() {
           changes={changes}
           audit={audit}
           auditPending={auditPending}
+          compareLegacyEnabled={compareLegacy}
           reviewStates={reviewStates}
           isRefreshing={isRefreshing}
           isExecuting={isExecuting}
+          onJumpToSource={handleJumpToSource}
           onRefreshChanges={() => void handleRefreshChanges()}
           onRefreshAudit={() => {
             if (run) {
@@ -597,29 +804,95 @@ export function CodeWorkspace() {
         />
       )}
 
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-200">
-            <Code2 className="h-4 w-4 text-sky-400" />
-            <span className="font-mono">{activeSample.filename}</span>
-            <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-mono text-slate-400">
-              {lineCount} lines
-            </span>
-            <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
-              Read-Only Bundled Source
-            </span>
+      <section
+        ref={sourceViewerRef}
+        aria-label="COBOL and Copybook Source Inspector"
+        className="flex flex-col gap-3"
+      >
+        <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-200">
+              <Code2 className="h-4 w-4 text-sky-400" />
+              <span className="font-mono">{resolvedSource.filename}</span>
+              <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-mono text-slate-400">
+                {lineCount} lines
+              </span>
+              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
+                {resolvedSource.isCopybook ? 'Read-Only Copybook' : 'Read-Only Bundled Source'}
+              </span>
+            </div>
+
+            {highlightedTarget && (
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 font-mono text-[11px] text-sky-200">
+                  <LocateFixed className="h-3 w-3" />
+                  {highlightedTarget.file}:{highlightedTarget.start}
+                  {highlightedTarget.end && highlightedTarget.end !== highlightedTarget.start
+                    ? `-${highlightedTarget.end}`
+                    : ''}
+                  {highlightedTarget.label ? ` · ${highlightedTarget.label}` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHighlightedTarget(null)}
+                  className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
+                >
+                  Clear Highlight
+                </button>
+              </div>
+            )}
           </div>
-          <span className="font-mono text-xs text-slate-400">
-            Copybooks: {activeSample.copybooks.join(', ')}
-          </span>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {availableSourceFiles.map((file) => {
+              const isActive = resolvedSource.filename.toUpperCase() === file.toUpperCase();
+              return (
+                <button
+                  key={file}
+                  type="button"
+                  onClick={() => {
+                    setActiveSourceFile(file);
+                    setSourceJumpNotice(null);
+                    if (
+                      highlightedTarget &&
+                      highlightedTarget.file.toUpperCase() !== file.toUpperCase()
+                    ) {
+                      setHighlightedTarget(null);
+                    }
+                  }}
+                  className={`rounded-md border px-2.5 py-1 font-mono text-xs transition ${
+                    isActive
+                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
+                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                  }`}
+                >
+                  {file}
+                </button>
+              );
+            })}
+          </div>
+
+          {sourceJumpNotice && (
+            <p className="text-xs text-amber-300">{sourceJumpNotice}</p>
+          )}
         </div>
 
         <CodeEditor
-          value={activeSample.source}
+          value={resolvedSource.source}
           language="plaintext"
           theme="vs-dark"
-          height="380px"
+          height="420px"
           readOnly
+          highlightedRange={
+            highlightedTarget &&
+            highlightedTarget.file.toUpperCase() === resolvedSource.filename.toUpperCase()
+              ? {
+                  startLine: highlightedTarget.start,
+                  endLine: highlightedTarget.end,
+                }
+              : null
+          }
+          highlightTone={highlightedTarget?.tone ?? 'info'}
         />
       </section>
     </div>

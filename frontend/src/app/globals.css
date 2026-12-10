@@ -10,3 +10,27 @@ body {
   background-color: #020617;
   color: #f8fafc;
 }
+
+.cv-monaco-line-info {
+  background-color: rgba(56, 189, 248, 0.16);
+}
+
+.cv-monaco-gutter-info {
+  border-left: 3px solid #38bdf8;
+}
+
+.cv-monaco-line-risk {
+  background-color: rgba(251, 191, 36, 0.16);
+}
+
+.cv-monaco-gutter-risk {
+  border-left: 3px solid #fbbf24;
+}
+
+.cv-monaco-line-error {
+  background-color: rgba(251, 113, 133, 0.18);
+}
+
+.cv-monaco-gutter-error {
+  border-left: 3px solid #fb7185;
+}
