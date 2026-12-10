@@ -39,10 +39,17 @@ from backend.core.contracts import (
 from backend.core.gemini_client import GeminiClient, GeminiClientError
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
 from backend.stages.stage1_rules import Stage1Error, extract_rules_detailed
+from backend.stages.stage2_tests import (
+    Stage2Error,
+    Stage2Outcome,
+    load_module_cases,
+    validate_rules_against_cobol,
+)
 from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = REPO_ROOT / "samples" / "cobol-banking-masterclass"
+FIXTURES_DIR = REPO_ROOT / "fixtures"
 DEV_UI_PATH = Path(__file__).resolve().parent / "dev_ui.html"
 
 _MODULE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
@@ -281,12 +288,21 @@ def create_app(
                 message=f"Run '{run_id}' not found.",
             )
 
-        fixtures = payload.fixtures if (payload and payload.fixtures) else _default_fixtures_for_module(run.module)
+        canonical_loaded = False
+        if payload and payload.fixtures:
+            fixtures = payload.fixtures
+        else:
+            try:
+                fixtures = load_module_cases(run.module, FIXTURES_DIR)
+                canonical_loaded = True
+            except FileNotFoundError:
+                fixtures = _default_fixtures_for_module(run.module)
         run_fixtures_store[run_id] = fixtures
         run_id_str = str(run_id)
 
         enable_repair = bool(payload and payload.enable_repair)
         compare_legacy = payload.compare_legacy if payload is not None else True
+        stage2_outcome: Stage2Outcome | None = None
         try:
             stage1_outcome = extract_rules_detailed(
                 module=run.module,
@@ -296,6 +312,19 @@ def create_app(
             )
             rules = stage1_outcome.rules
             stage1_ledger = stage1_outcome.ledger_entry
+
+            if compare_legacy and run.module == "VALENGN" and (canonical_loaded or (payload and payload.fixtures)):
+                stage2_outcome = validate_rules_against_cobol(
+                    module=run.module,
+                    rules=rules,
+                    fixtures=fixtures,
+                    sandbox_client=active_sandbox,
+                    gemini_client=active_gemini,
+                    samples_dir=SAMPLES_DIR,
+                    fixtures_dir=FIXTURES_DIR,
+                    run_id=run_id_str,
+                )
+
             changes, stage3_ledger = translate_and_verify(
                 module=run.module,
                 run_id=run_id_str,
@@ -322,7 +351,7 @@ def create_app(
                 message=exc.message,
                 retryable=exc.retryable,
             ) from exc
-        except (Stage1Error, Stage3Error) as exc:
+        except (Stage1Error, Stage2Error, Stage3Error) as exc:
             raise APIError(
                 status_code=422,
                 code=exc.code,
@@ -331,7 +360,7 @@ def create_app(
             ) from exc
 
         _ensure_sqlite_audit_table()
-        ev1 = append_event(
+        ev_last = append_event(
             run_id_str,
             "stage1_completed",
             {
@@ -340,7 +369,22 @@ def create_app(
                 "injection_flags": [f.model_dump(mode="json") for f in stage1_outcome.injection_flags],
             },
         )
-        ev2 = append_event(
+        if stage2_outcome is not None:
+            ev_last = append_event(
+                run_id_str,
+                "stage2_completed",
+                {
+                    "module": run.module,
+                    "fixture_count": stage2_outcome.total_cases,
+                    "passed_cases": stage2_outcome.passed_cases,
+                    "failed_cases": stage2_outcome.failed_cases,
+                    "pass_rate": str(stage2_outcome.rule_validation_pass_rate),
+                    "mismatch_count": stage2_outcome.mismatch_count,
+                    "statement_coverage": str(stage2_outcome.coverage.statement_coverage),
+                    "paragraph_coverage": str(stage2_outcome.coverage.paragraph_coverage),
+                },
+            )
+        ev_last = append_event(
             run_id_str,
             "stage3_completed",
             {
@@ -349,8 +393,11 @@ def create_app(
                 "evidence_valid": all(c.evidence_valid for c in changes),
             },
         )
-        _ = ev1
         all_parity = [p for ch in changes for p in ch.parity_results]
+        ledger_entries = [stage1_ledger]
+        if stage2_outcome is not None and stage2_outcome.ledger_entry is not None:
+            ledger_entries.append(stage2_outcome.ledger_entry)
+        ledger_entries.append(stage3_ledger)
 
         updated_run = run.model_copy(
             update={
@@ -359,9 +406,9 @@ def create_app(
                 "rules": rules,
                 "changes": changes,
                 "parity_results": all_parity,
-                "token_ledger": [stage1_ledger, stage3_ledger],
-                "audit_head_hash": ev2.event_hash,
-                "audit_event_count": (ev2.seq + 1) if ev2.seq is not None else run.audit_event_count + 2,
+                "token_ledger": ledger_entries,
+                "audit_head_hash": ev_last.event_hash,
+                "audit_event_count": (ev_last.seq + 1) if ev_last.seq is not None else run.audit_event_count + len(ledger_entries),
             }
         )
         runs_store[run_id] = updated_run
