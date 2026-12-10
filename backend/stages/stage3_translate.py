@@ -30,7 +30,8 @@ from backend.core.contracts import (
 )
 from backend.core.gemini_client import GeminiClient
 from backend.core.prompt_guard import UNTRUSTED_DATA_SYSTEM_RULE, wrap_untrusted_sources
-from backend.core.sandbox_client import SandboxClient
+from backend.core.sandbox_client import SandboxClient, SandboxClientError
+from backend.sandboxes.gnucobol.valengn_driver import build_valengn_run_request
 from backend.stages.stage1_rules import load_module_sources
 
 _SAFE_RUN_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")
@@ -188,7 +189,7 @@ def _compile_and_run_java(
     java_code: str,
     fixtures: list[CanonicalFixture],
     sandbox_client: SandboxClient,
-    compare_legacy: bool = False,
+    compare_legacy: bool = True,
 ) -> tuple[list[ParityResult], bool]:
     """Compile and execute Java code in sandbox-java, returning (parity_results, evidence_valid)."""
     module_lower = module.strip().lower()
@@ -226,7 +227,28 @@ def _compile_and_run_java(
         timeout_s=SANDBOX_TIMEOUT_COMPILE_S,
         collect=["stdout", "stderr"],
     )
-    compile_resp = sandbox_client.run_java(compile_req)
+    try:
+        compile_resp = sandbox_client.run_java(compile_req)
+    except SandboxClientError as exc:
+        results = [
+            ParityResult(
+                case_id=fx.case_id,
+                channel=primary_channel,
+                verdict=ParityVerdict.CANDIDATE_ERROR,
+                diffs=[
+                    FieldDiff(
+                        record=1,
+                        field="sandbox_java",
+                        pic="X",
+                        legacy="reachable",
+                        candidate=exc.message[:300],
+                        kind=DiffKind.OTHER,
+                    )
+                ],
+            )
+            for fx in fixtures
+        ]
+        return results, False
     if compile_resp.status != SandboxStatus.OK or compile_resp.exit_code != 0:
         err_msg = _b64_decode(compile_resp.outputs.get("stderr")) or compile_resp.status.value
         results = [
@@ -270,7 +292,29 @@ def _compile_and_run_java(
             timeout_s=SANDBOX_TIMEOUT_RUN_S,
             collect=collect_targets,
         )
-        java_resp = sandbox_client.run_java(run_req)
+        try:
+            java_resp = sandbox_client.run_java(run_req)
+        except SandboxClientError as exc:
+            all_passed = False
+            results.append(
+                ParityResult(
+                    case_id=fx.case_id,
+                    channel=primary_channel,
+                    verdict=ParityVerdict.CANDIDATE_ERROR,
+                    diffs=[
+                        FieldDiff(
+                            record=1,
+                            field="sandbox_java",
+                            pic="X",
+                            legacy="reachable",
+                            candidate=exc.message[:300],
+                            kind=DiffKind.OTHER,
+                        )
+                    ],
+                )
+            )
+            continue
+
         if java_resp.status != SandboxStatus.OK or java_resp.exit_code != 0:
             all_passed = False
             err_msg = _b64_decode(java_resp.outputs.get("stderr")) or java_resp.status.value
@@ -294,26 +338,54 @@ def _compile_and_run_java(
             continue
 
         if not compare_legacy:
+            all_passed = False
             results.append(
                 ParityResult(
                     case_id=fx.case_id,
                     channel=primary_channel,
-                    verdict=ParityVerdict.MATCH,
+                    verdict=ParityVerdict.SKIPPED,
                     diffs=[],
                 )
             )
             continue
 
-        cobol_req = SandboxRunRequest(
-            job_id=f"{run_id}-cobol-run-{idx}",
-            kind=SandboxKind.RUN,
-            workdir_files={"case.json": _b64_encode(case_json_str)},
-            entrypoint=module.strip().upper(),
-            env={"AS_OF_DATE": fx.as_of_date},
-            timeout_s=SANDBOX_TIMEOUT_RUN_S,
-            collect=collect_targets,
-        )
-        cobol_resp = sandbox_client.run_cobol(cobol_req)
+        if module.strip().upper() == "VALENGN":
+            cobol_req = build_valengn_run_request(
+                fx.model_dump(mode="json"),
+                job_id=f"{run_id}-cobol-run-{idx}",
+            )
+        else:
+            cobol_req = SandboxRunRequest(
+                job_id=f"{run_id}-cobol-run-{idx}",
+                kind=SandboxKind.RUN,
+                workdir_files={"case.json": _b64_encode(case_json_str)},
+                entrypoint=module.strip().upper(),
+                env={"AS_OF_DATE": fx.as_of_date},
+                timeout_s=SANDBOX_TIMEOUT_RUN_S,
+                collect=collect_targets,
+            )
+        try:
+            cobol_resp = sandbox_client.run_cobol(cobol_req)
+        except SandboxClientError as exc:
+            all_passed = False
+            results.append(
+                ParityResult(
+                    case_id=fx.case_id,
+                    channel=primary_channel,
+                    verdict=ParityVerdict.LEGACY_ERROR,
+                    diffs=[
+                        FieldDiff(
+                            record=1,
+                            field="sandbox_cobol",
+                            pic="X",
+                            legacy=exc.message[:300],
+                            candidate="reachable",
+                            kind=DiffKind.OTHER,
+                        )
+                    ],
+                )
+            )
+            continue
         if cobol_resp.status != SandboxStatus.OK or cobol_resp.exit_code != 0:
             all_passed = False
             results.append(
@@ -355,13 +427,19 @@ def _format_stage3_prompt(
 ) -> str:
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
     channels = ", ".join(c.value for c in declared_channels(module))
-    intcalc_notes = ""
+    module_notes = ""
     if module == "INTCALC":
-        intcalc_notes = (
+        module_notes = (
             "- Implement ACT/360 (MONEY-MARKET/CD), ACT/365 (CHECKING/SAVINGS/OTHER), and US 30/360 (LOAN/MORTGAGE: if D1=31 set D1=30; if D1=30 and D2=31 set D2=30; (Y2-Y1)*360+(M2-M1)*30+(D2-D1)).\n"
             "- Bare COBOL ROUNDED uses RoundingMode.HALF_UP (half away from zero), NOT banker's rounding (HALF_EVEN), even if comments say otherwise.\n"
             "- Unrounded COBOL COMPUTE statements use RoundingMode.DOWN.\n"
             "- Write the declared INTEREST.RPT channel file inside args[1] (outdir).\n"
+        )
+    elif module == "VALENGN":
+        module_notes = (
+            "- MUST explicitly `import java.math.BigDecimal;` and use `BigDecimal` for `VAMT` / numeric amount parsing and validation.\n"
+            "- MUST explicitly `import java.time.Clock;` and use `Clock` (derived from `as_of_date`) for `VDAT` / date validation.\n"
+            "- Compile cleanly with standard JDK 17+ (`javac`) with no external third-party JSON dependencies.\n"
         )
     return (
         f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
@@ -373,7 +451,7 @@ def _format_stage3_prompt(
         f"- Write declared channel output(s): {channels}\n"
         f"- Use java.math.BigDecimal (RoundingMode.HALF_UP for COBOL ROUNDED, RoundingMode.DOWN for truncation)\n"
         f"- Use java.time.Clock derived from case.json as_of_date (YYYYMMDD)\n"
-        f"{intcalc_notes}"
+        f"{module_notes}"
         "Return ONLY valid Java source code (no commentary).\n\n"
         f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
         f"Untrusted Legacy COBOL Sources:\n{wrapped_sources}"
@@ -395,7 +473,7 @@ def translate_and_verify(
     sandbox_client: SandboxClient,
     samples_dir: Path | None = None,
     fault: str | FaultMode | None = None,
-    compare_legacy: bool = False,
+    compare_legacy: bool = True,
     enable_repair: bool = False,
 ) -> tuple[list[ChangeUnit], TokenLedgerEntry]:
     """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and build C5 ChangeUnit."""
@@ -470,7 +548,7 @@ def reverify_change(
     edited_code: str,
     fixtures: list[CanonicalFixture],
     sandbox_client: SandboxClient,
-    compare_legacy: bool = False,
+    compare_legacy: bool = True,
 ) -> tuple[ChangeUnit, bool]:
     """Invalidate old evidence, re-verify edited Java code, and transition to rechecked."""
     clean_code = _strip_code_fences(edited_code)

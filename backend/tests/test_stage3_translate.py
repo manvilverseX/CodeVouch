@@ -158,3 +158,151 @@ def test_stage3_compile_failure_marks_candidate_error_and_invalid_evidence() -> 
     assert ch.evidence_valid is False
     assert ch.state == ChangeReviewState.PROPOSED
     assert ch.parity_results[0].verdict == ParityVerdict.CANDIDATE_ERROR
+
+
+def test_stage3_compare_legacy_false_returns_skipped_never_match() -> None:
+    def ok_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=20,
+            outputs={"stdout": base64.b64encode(b"Y").decode("ascii")},
+        )
+
+    gemini = GeminiClient(
+        sdk_caller=lambda _m, _p, _t, _s: (VALID_VALENGN_JAVA, 500, 100),
+        sleep_fn=lambda _: None,
+    )
+    fixtures = [
+        CanonicalFixture(
+            case_id="VALENGN-0003",
+            module="VALENGN",
+            split=FixtureSplit.REPAIR,
+            as_of_date="20260329",
+            origin=FixtureOrigin.MANUAL,
+            inputs={"function_code": "VDAT", "input_data": "20240229".ljust(80)},
+        )
+    ]
+
+    changes, _ = translate_and_verify(
+        module="VALENGN",
+        run_id="run-s3-skip",
+        rules=[],
+        fixtures=fixtures,
+        gemini_client=gemini,
+        sandbox_client=SandboxClient(handler=ok_sandbox),
+        compare_legacy=False,
+    )
+
+    ch = changes[0]
+    assert ch.evidence_valid is False
+    assert ch.state == ChangeReviewState.PROPOSED
+    assert ch.parity_results[0].verdict == ParityVerdict.SKIPPED
+
+
+def test_stage3_mismatch_and_unreachable_sandbox() -> None:
+    from backend.core.sandbox_client import SandboxClientError
+
+    def mismatch_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if target == "cobol":
+            assert req.entrypoint == "VALENGN_DRIVER.cbl"
+            out = b'{"result_code":"Y"}'
+        else:
+            out = b'{"result_code":"N"}'
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=10,
+            outputs={"stdout": base64.b64encode(out).decode("ascii")},
+        )
+
+    gemini = GeminiClient(
+        sdk_caller=lambda _m, _p, _t, _s: (VALID_VALENGN_JAVA, 500, 100),
+        sleep_fn=lambda _: None,
+    )
+    fixtures = [
+        CanonicalFixture(
+            case_id="VALENGN-0004",
+            module="VALENGN",
+            split=FixtureSplit.REPAIR,
+            as_of_date="20260329",
+            origin=FixtureOrigin.MANUAL,
+            inputs={"function_code": "VDAT", "input_data": "20240229".ljust(80)},
+        )
+    ]
+
+    changes, _ = translate_and_verify(
+        module="VALENGN",
+        run_id="run-s3-mm",
+        rules=[],
+        fixtures=fixtures,
+        gemini_client=gemini,
+        sandbox_client=SandboxClient(handler=mismatch_sandbox),
+        compare_legacy=True,
+    )
+    assert changes[0].evidence_valid is False
+    assert changes[0].parity_results[0].verdict == ParityVerdict.MISMATCH
+
+    def unreachable_cobol(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if target == "cobol":
+            raise SandboxClientError("SANDBOX_UNAVAILABLE", "Connection refused")
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=10,
+            outputs={"stdout": base64.b64encode(b"Y").decode("ascii")},
+        )
+
+    changes2, _ = translate_and_verify(
+        module="VALENGN",
+        run_id="run-s3-unreach",
+        rules=[],
+        fixtures=fixtures,
+        gemini_client=gemini,
+        sandbox_client=SandboxClient(handler=unreachable_cobol),
+        compare_legacy=True,
+    )
+    assert changes2[0].evidence_valid is False
+    assert changes2[0].parity_results[0].verdict == ParityVerdict.LEGACY_ERROR
+
+
+def test_valengn_stage3_prompt_mandates_bigdecimal_and_clock() -> None:
+    prompts_seen: list[str] = []
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        return VALID_VALENGN_JAVA, 400, 100
+
+    fixtures = [
+        CanonicalFixture(
+            case_id="VALENGN-0005",
+            module="VALENGN",
+            split=FixtureSplit.REPAIR,
+            as_of_date="20260329",
+            origin=FixtureOrigin.MANUAL,
+            inputs={"function_code": "VDAT", "input_data": "20240229".ljust(80)},
+        )
+    ]
+    translate_and_verify(
+        module="VALENGN",
+        run_id="run-s3-prompt",
+        rules=[],
+        fixtures=fixtures,
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(
+            handler=lambda _t, r: SandboxRunResponse(
+                job_id=r.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10
+            )
+        ),
+    )
+
+    assert len(prompts_seen) == 1
+    assert "java.math.BigDecimal" in prompts_seen[0]
+    assert "java.time.Clock" in prompts_seen[0]
+    assert "VAMT" in prompts_seen[0]
+    assert "VDAT" in prompts_seen[0]

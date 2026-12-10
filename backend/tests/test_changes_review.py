@@ -72,7 +72,8 @@ def _make_client(*, compile_should_succeed: bool = True) -> tuple[TestClient, di
             )
         return VALID_JAVA, 600, 200
 
-    def fake_sandbox(_target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+    def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        sandbox_calls.append((target, req.kind.value, req.entrypoint))
         if req.kind == SandboxKind.COMPILE and not state["compile_ok"]:
             return SandboxRunResponse(
                 job_id=req.job_id,
@@ -89,11 +90,14 @@ def _make_client(*, compile_should_succeed: bool = True) -> tuple[TestClient, di
             outputs={"stdout": base64.b64encode(b"Y").decode("ascii")},
         )
 
+    sandbox_calls: list[tuple[str, str, str]] = []
     app = create_app(
         gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
         sandbox_client=SandboxClient(handler=fake_sandbox),
     )
-    return TestClient(app), state
+    client = TestClient(app)
+    client.sandbox_calls = sandbox_calls  # type: ignore[attr-defined]
+    return client, state
 
 
 def test_execute_edit_reverify_reject_and_audit_anchor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -112,6 +116,8 @@ def test_execute_edit_reverify_reject_and_audit_anchor(tmp_path: Path, monkeypat
     assert ex_body["rules"][0]["static_verified"] is True
     assert ex_body["run"]["audit_event_count"] == 2
     assert ex_body["run"]["audit_head_hash"]
+    # Both java and cobol (valengn_driver) were invoked during initial execute
+    assert ("cobol", "run", "VALENGN_DRIVER.cbl") in client.sandbox_calls  # type: ignore[attr-defined]
 
     changes_resp = client.get(f"/api/runs/{run_id}/changes")
     assert changes_resp.status_code == 200
@@ -121,6 +127,7 @@ def test_execute_edit_reverify_reject_and_audit_anchor(tmp_path: Path, monkeypat
     assert change["evidence_valid"] is True
 
     # Edit invalidates old evidence and triggers re-verification -> rechecked
+    client.sandbox_calls.clear()  # type: ignore[attr-defined]
     edited_java = VALID_JAVA.replace('System.out.println("Y");', 'System.out.println("Y"); // edited')
     edit_resp = client.post(
         f"/api/runs/{run_id}/changes/{change_id}/review",
@@ -132,6 +139,8 @@ def test_execute_edit_reverify_reject_and_audit_anchor(tmp_path: Path, monkeypat
     assert eb["change"]["state"] == "rechecked"
     assert eb["change"]["evidence_valid"] is True
     assert eb["audit_event_count"] == 3
+    # Both java and cobol (valengn_driver) were invoked during edit re-verification
+    assert ("cobol", "run", "VALENGN_DRIVER.cbl") in client.sandbox_calls  # type: ignore[attr-defined]
 
     # Edit with failing compile transitions to rechecked with evidence_valid=False
     sandbox_state["compile_ok"] = False
