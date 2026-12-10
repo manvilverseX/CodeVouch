@@ -1180,7 +1180,8 @@
           "match",
           "mismatch",
           "legacy_error",
-          "candidate_error"
+          "candidate_error",
+          "skipped"
         ],
         "title": "ParityVerdict"
       },
@@ -1218,6 +1219,11 @@
             "type": "boolean",
             "title": "Enable Repair",
             "default": false
+          },
+          "compare_legacy": {
+            "type": "boolean",
+            "title": "Compare Legacy",
+            "default": true
           }
         },
         "additionalProperties": false,

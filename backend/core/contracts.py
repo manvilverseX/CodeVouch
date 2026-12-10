@@ -145,6 +145,7 @@ class ParityVerdict(str, Enum):
     MISMATCH = "mismatch"
     LEGACY_ERROR = "legacy_error"
     CANDIDATE_ERROR = "candidate_error"
+    SKIPPED = "skipped"
 
 
 class DiffKind(str, Enum):
@@ -408,6 +409,7 @@ class RunResponse(ContractModel):
 class RunExecuteRequest(ContractModel):
     fixtures: list[CanonicalFixture] = Field(default_factory=list)
     enable_repair: bool = False
+    compare_legacy: bool = True
 
 
 class RunExecuteResponse(ContractModel):
