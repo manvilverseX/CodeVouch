@@ -2,32 +2,21 @@
 
 from __future__ import annotations
 
-import base64
 from typing import Any
 
-from backend.core.contracts import CanonicalFixture, ParityVerdict, SandboxKind, SandboxRunRequest, SandboxStatus
+from backend.core.contracts import CanonicalFixture, ParityVerdict, SandboxStatus
 from backend.core.gemini_client import GeminiClient
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
-from backend.sandboxes.gnucobol.valengn_driver import build_valengn_run_request
 from backend.stages.repair_loop import run_bounded_repair
 from backend.stages.stage1_rules import extract_rules_detailed, load_module_sources
-from backend.stages.stage3_translate import compare_channel_outputs, declared_channels, translate_and_verify
-from eval.mutation import REPORT, SAMPLES_DIR, intcalc_request
-
-
-def _text(outputs: dict[str, str], key: str) -> str:
-    return base64.b64decode(outputs.get(key, "")).decode("utf-8", errors="replace")
-
-
-class OracleSandboxClient(SandboxClient):
-    """sandbox-cobol cannot build INTCALC's input file from case.json yet, so route it via eval/intcalc_driver.cbl."""
-
-    def run_cobol(self, req: SandboxRunRequest):
-        if req.entrypoint != "INTCALC":
-            return super().run_cobol(req)
-        case = CanonicalFixture.model_validate_json(base64.b64decode(req.workdir_files["case.json"]))
-        source = (SAMPLES_DIR / "INTCALC.cbl").read_text(encoding="utf-8").replace("\r\n", "\n")
-        return super().run_cobol(intcalc_request(source, case))
+from backend.stages.stage3_translate import (
+    build_legacy_run_request,
+    compare_channel_outputs,
+    declared_channels,
+    java_channel_text,
+    legacy_channel_text,
+    translate_and_verify,
+)
 
 
 def score_heldout(
@@ -36,41 +25,36 @@ def score_heldout(
     cases: list[dict[str, Any]],
     client: SandboxClient,
 ) -> list[dict[str, str]]:
-    """Compare Java with COBOL on each held-out case. Every arm is scored by this one function."""
+    """Compare Java with COBOL on each held-out case. Every arm is scored by this one function.
+
+    The COBOL side goes through build_legacy_run_request, the same oracle Stage 3 uses.
+    """
     from eval.baselines import java_request
 
     channel = declared_channels(module)[0]
-    key = REPORT if channel.value == REPORT else "stdout"
     results: list[dict[str, str]] = []
     for raw in cases:
         case = CanonicalFixture.model_validate(raw)
         try:
             java = client.run_java(java_request(module, java_source, case.model_dump(mode="json")))
-            if java.status != SandboxStatus.OK:
+            if java.status != SandboxStatus.OK or java.exit_code != 0:
                 verdict = ParityVerdict.CANDIDATE_ERROR.value
             else:
-                if module.upper() == "VALENGN":
-                    cobol_req = build_valengn_run_request(case.model_dump(mode="json"))
-                else:
-                    cobol_req = SandboxRunRequest(
-                        job_id=f"score-{case.case_id}",
-                        kind=SandboxKind.RUN,
-                        workdir_files={"case.json": base64.b64encode(case.model_dump_json().encode()).decode()},
-                        entrypoint=module.upper(),
-                        env={"AS_OF_DATE": case.as_of_date},
-                    )
-                cobol = client.run_cobol(cobol_req)
-                if cobol.status != SandboxStatus.OK:
+                cobol = client.run_cobol(build_legacy_run_request(module, case, job_id=f"score-{case.case_id}"))
+                if cobol.status != SandboxStatus.OK or cobol.exit_code != 0:
                     verdict = ParityVerdict.LEGACY_ERROR.value
                 else:
                     verdict = compare_channel_outputs(
                         case_id=case.case_id,
                         channel=channel,
-                        legacy_text=_text(cobol.outputs, key),
-                        candidate_text=_text(java.outputs, key),
+                        legacy_text=legacy_channel_text(cobol.outputs, channel),
+                        candidate_text=java_channel_text(java.outputs, channel),
                     ).verdict.value
         except SandboxClientError:
             verdict = "infra_error"
+        except (ValueError, TypeError):
+            # The held-out fixture does not fit the module's input layout: the oracle cannot run it.
+            verdict = ParityVerdict.LEGACY_ERROR.value
         results.append({"case_id": case.case_id, "verdict": verdict})
     return results
 

@@ -155,26 +155,15 @@ def default_gemini_caller() -> LLMCallable:
 
 
 def java_request(module: str, java_source: str, case: dict[str, Any]) -> Any:
-    """C1 request that compiles and runs a C16 translation on one case."""
-    from backend.core.contracts import SANDBOX_TIMEOUT_RUN_S, SandboxKind, SandboxRunRequest
+    """C1 request that compiles and runs a C16 translation on one case (same request as Stage 3)."""
+    from backend.stages.stage3_translate import build_java_run_request
 
-    def _b64(text: str) -> str:
-        return base64.b64encode(text.encode("utf-8")).decode("ascii")
-
-    package = f"com.codevouch.gen.{module.lower()}"
-    name = f"{module.lower().capitalize()}Translation"
-    return SandboxRunRequest(
+    return build_java_run_request(
+        module=module,
+        java_code=java_source,
+        case_json=json.dumps(case),
+        as_of_date=str(case.get("as_of_date", "")),
         job_id=f"baseline-{case.get('case_id', 'unknown')}",
-        kind=SandboxKind.RUN,
-        workdir_files={
-            f"src/{package.replace('.', '/')}/{name}.java": _b64(java_source),
-            "case.json": _b64(json.dumps(case)),
-        },
-        entrypoint=f"{package}.{name}",
-        args=["case.json", "."],
-        env={"AS_OF_DATE": str(case.get("as_of_date", ""))},
-        timeout_s=SANDBOX_TIMEOUT_RUN_S,
-        collect=["stdout", "stderr", "INTEREST.RPT"],
     )
 
 
@@ -252,10 +241,11 @@ def run_baseline(
 
     if norm_arm == "B2":
         from backend.core.gemini_client import GeminiClient
-        from eval.pipeline_arm import OracleSandboxClient, run_b2
+        from backend.core.sandbox_client import SandboxClient
+        from eval.pipeline_arm import run_b2
 
         gemini = gemini_client or GeminiClient()
-        sandbox_client = sandbox_client or OracleSandboxClient()
+        sandbox_client = sandbox_client or SandboxClient()
         try:
             result = run_b2(module, run_id, case_list, gemini, sandbox_client)
             java_source, status, error_msg = result["java_source"], result["status"], result["error"]
@@ -334,9 +324,10 @@ def run_baseline(
             # No runnable Java: every held-out case counts as failed, none are dropped.
             heldout_results = [{"case_id": c["case_id"], "verdict": "candidate_error"} for c in heldout]
         else:
-            from eval.pipeline_arm import OracleSandboxClient, score_heldout
+            from backend.core.sandbox_client import SandboxClient
+            from eval.pipeline_arm import score_heldout
 
-            heldout_results = score_heldout(module, java_source, heldout, sandbox_client or OracleSandboxClient())
+            heldout_results = score_heldout(module, java_source, heldout, sandbox_client or SandboxClient())
 
     manifest = {
         "run_id": run_id,

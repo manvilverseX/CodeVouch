@@ -346,7 +346,17 @@ def test_intcalc_collects_out_interest_rpt_from_java_outdir() -> None:
             split=FixtureSplit.REPAIR,
             as_of_date="20260329",
             origin=FixtureOrigin.MANUAL,
-            inputs={"accounts": [{"ACCT-NUMBER": "BNKA0001", "ACCT-CURRENT-BAL": "100.00"}]},
+            inputs={
+                "accounts": [
+                    {
+                        "ACCT-NUMBER": "BNKA0001",
+                        "ACCT-TYPE": "SV",
+                        "ACCT-STATUS": "A",
+                        "ACCT-CURRENT-BAL": "100.00",
+                        "ACCT-INTEREST-RATE": "0.020000",
+                    }
+                ]
+            },
         )
     ]
     changes, _ = translate_and_verify(

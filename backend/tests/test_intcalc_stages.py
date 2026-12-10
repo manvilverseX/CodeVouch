@@ -126,10 +126,14 @@ def test_intcalc_stage3_c16_and_interest_rpt_parity() -> None:
         prompts_seen.append(prompt)
         return f"```java\n{INTCALC_JAVA}\n```", 1800, 600
 
+    cobol_reqs: list[SandboxRunRequest] = []
+    java_reqs: list[SandboxRunRequest] = []
+
     def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
         if req.kind == SandboxKind.COMPILE:
             assert "src/com/codevouch/gen/intcalc/IntcalcTranslation.java" in req.workdir_files
             return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=100)
+        (cobol_reqs if target == "cobol" else java_reqs).append(req)
         return SandboxRunResponse(
             job_id=req.job_id,
             status=SandboxStatus.OK,
@@ -145,7 +149,19 @@ def test_intcalc_stage3_c16_and_interest_rpt_parity() -> None:
             split=FixtureSplit.REPAIR,
             as_of_date="20260329",
             origin=FixtureOrigin.BOUNDARY,
-            inputs={"accounts": [{"ACCT-NUMBER": "BNKA000100000011", "ACCT-CURRENT-BAL": "1000.00"}]},
+            inputs={
+                "accounts": [
+                    {
+                        "ACCT-NUMBER": "BNKA000100000011",
+                        "ACCT-TYPE": "SV",
+                        "ACCT-STATUS": "A",
+                        "ACCT-CURRENT-BAL": "1000.00",
+                        "ACCT-INTEREST-RATE": "0.020000",
+                        "ACCT-OPEN-DATE": "20240101",
+                        "ACCT-LAST-STMT-DATE": "20260228",
+                    }
+                ]
+            },
         )
     ]
 
@@ -173,3 +189,42 @@ def test_intcalc_stage3_c16_and_interest_rpt_parity() -> None:
     assert ch.evidence_valid is True
     assert ch.parity_results[0].channel == OutputChannel.INTEREST_RPT
     assert ch.parity_results[0].verdict == ParityVerdict.MATCH
+
+    # The legacy side runs through the shared ACCTREC loader, not a bare "INTCALC" entrypoint.
+    assert len(cobol_reqs) == 1
+    assert cobol_reqs[0].entrypoint == "INTCALC_LOADER.cbl"
+    assert "intcalc_accounts.txt" in cobol_reqs[0].workdir_files
+    assert "samples/cobol-banking-masterclass/INTCALC.cbl" in cobol_reqs[0].workdir_files
+    # Java gets a pre-created out/ directory as args[1].
+    assert java_reqs[0].args == ["case.json", "out"]
+    assert "out/.keep" in java_reqs[0].workdir_files
+
+
+def test_intcalc_stage3_bad_fixture_is_a_legacy_error_not_a_crash() -> None:
+    def fake_sdk(_m: str, _prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        return INTCALC_JAVA, 10, 10
+
+    def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        assert target == "java", "an unloadable fixture must never reach sandbox-cobol"
+        return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=1)
+
+    bad = CanonicalFixture(
+        case_id="INTCALC-BAD",
+        module="INTCALC",
+        split=FixtureSplit.REPAIR,
+        as_of_date="20260329",
+        origin=FixtureOrigin.MANUAL,
+        inputs={"accounts": [{"ACCT-NUMBER": "BNKA000100000011", "ACCT-CURRENT-BAL": "1000.00"}]},
+    )
+    changes, _ = translate_and_verify(
+        module="INTCALC",
+        run_id="run-intcalc-bad",
+        rules=[],
+        fixtures=[bad],
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+    )
+    result = changes[0].parity_results[0]
+    assert result.verdict == ParityVerdict.LEGACY_ERROR
+    assert result.diffs[0].field == "fixture_layout"
+    assert changes[0].evidence_valid is False

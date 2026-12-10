@@ -31,10 +31,16 @@ from backend.core.contracts import (
 from backend.core.gemini_client import GeminiClient
 from backend.core.prompt_guard import UNTRUSTED_DATA_SYSTEM_RULE, wrap_untrusted_sources
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
+from backend.sandboxes.gnucobol.intcalc_driver import build_intcalc_run_request
 from backend.sandboxes.gnucobol.valengn_driver import build_valengn_run_request
 from backend.stages.stage1_rules import load_module_sources
 
 _SAFE_RUN_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")
+
+# C16: Java writes declared channel files into args[1]. Every caller (Stage 3, repair loop,
+# B0/B1/B2 held-out scoring) uses this same directory, and it is created before the run.
+JAVA_OUTDIR = "out"
+_JAVA_OUTDIR_KEEP = f"{JAVA_OUTDIR}/.keep"
 
 
 class Stage3Error(Exception):
@@ -165,6 +171,93 @@ def compare_channel_outputs(
     return ParityResult(case_id=case_id, channel=channel, verdict=verdict, diffs=diffs)
 
 
+def java_collect_targets(module: str) -> list[str]:
+    """Output keys collected from a C16 Java run for a module's declared channels."""
+    targets = ["stdout", "stderr"]
+    if OutputChannel.INTEREST_RPT in declared_channels(module):
+        targets.extend([f"{JAVA_OUTDIR}/{OutputChannel.INTEREST_RPT.value}", OutputChannel.INTEREST_RPT.value])
+    return targets
+
+
+def build_java_run_request(
+    *,
+    module: str,
+    java_code: str,
+    case_json: str,
+    as_of_date: str,
+    job_id: str,
+    java_package: str | None = None,
+    java_class: str | None = None,
+) -> SandboxRunRequest:
+    """C1 request that compiles and runs a C16 Java translation on one case.
+
+    Shared by Stage 3, the repair loop and every benchmark arm, so all of them run Java
+    the same way: case.json at args[0], the pre-created output directory at args[1].
+    """
+    default_package, default_class = java_coords(module)
+    java_package = java_package or default_package
+    java_class = java_class or default_class
+    module_lower = module.strip().lower()
+    return SandboxRunRequest(
+        job_id=job_id,
+        kind=SandboxKind.RUN,
+        workdir_files={
+            f"src/com/codevouch/gen/{module_lower}/{java_class}.java": _b64_encode(java_code),
+            "case.json": _b64_encode(case_json),
+            _JAVA_OUTDIR_KEEP: "",
+        },
+        entrypoint=f"{java_package}.{java_class}",
+        args=["case.json", JAVA_OUTDIR],
+        env={"AS_OF_DATE": as_of_date},
+        timeout_s=SANDBOX_TIMEOUT_RUN_S,
+        collect=java_collect_targets(module),
+    )
+
+
+def build_legacy_run_request(module: str, fixture: CanonicalFixture, *, job_id: str) -> SandboxRunRequest:
+    """C1 request that runs the unmodified legacy COBOL on one fixture.
+
+    The single routing point for the legacy oracle: Stage 3 and held-out scoring both call it.
+    Raises ValueError when the fixture does not fit the module's input layout.
+    """
+    module_upper = module.strip().upper()
+    fx_json = fixture.model_dump(mode="json")
+    if module_upper == "VALENGN":
+        return build_valengn_run_request(fx_json, job_id=job_id)
+    if module_upper == "INTCALC":
+        return build_intcalc_run_request(fx_json, job_id=job_id)
+    cobol_collect = ["stdout", "stderr"]
+    if OutputChannel.INTEREST_RPT in declared_channels(module_upper):
+        cobol_collect.append(OutputChannel.INTEREST_RPT.value)
+    return SandboxRunRequest(
+        job_id=job_id,
+        kind=SandboxKind.RUN,
+        workdir_files={"case.json": _b64_encode(fixture.model_dump_json())},
+        entrypoint=module_upper,
+        env={"AS_OF_DATE": fixture.as_of_date},
+        timeout_s=SANDBOX_TIMEOUT_RUN_S,
+        collect=cobol_collect,
+    )
+
+
+def legacy_channel_text(outputs: dict[str, str], channel: OutputChannel) -> str:
+    """Decoded legacy COBOL output for the channel compared in parity."""
+    if channel == OutputChannel.INTEREST_RPT:
+        return _b64_decode(outputs.get(OutputChannel.INTEREST_RPT.value) or outputs.get("stdout"))
+    return _b64_decode(outputs.get("stdout"))
+
+
+def java_channel_text(outputs: dict[str, str], channel: OutputChannel) -> str:
+    """Decoded Java candidate output for the channel compared in parity."""
+    if channel == OutputChannel.INTEREST_RPT:
+        return _b64_decode(
+            outputs.get(f"{JAVA_OUTDIR}/{OutputChannel.INTEREST_RPT.value}")
+            or outputs.get(OutputChannel.INTEREST_RPT.value)
+            or outputs.get("stdout")
+        )
+    return _b64_decode(outputs.get("stdout"))
+
+
 def _validate_c16_structure(java_code: str, java_package: str, java_class: str) -> list[str]:
     issues: list[str] = []
     if f"package {java_package};" not in java_code:
@@ -273,28 +366,16 @@ def _compile_and_run_java(
 
     results: list[ParityResult] = []
     all_passed = True
-    cobol_collect_targets = ["stdout", "stderr"]
-    java_collect_targets = ["stdout", "stderr"]
-    if OutputChannel.INTEREST_RPT in channels:
-        cobol_collect_targets.append(OutputChannel.INTEREST_RPT.value)
-        java_collect_targets.extend(
-            [f"out/{OutputChannel.INTEREST_RPT.value}", OutputChannel.INTEREST_RPT.value]
-        )
 
     for idx, fx in enumerate(fixtures, start=1):
-        case_json_str = fx.model_dump_json()
-        run_req = SandboxRunRequest(
+        run_req = build_java_run_request(
+            module=module,
+            java_code=java_code,
+            case_json=fx.model_dump_json(),
+            as_of_date=fx.as_of_date,
             job_id=f"{run_id}-java-run-{idx}",
-            kind=SandboxKind.RUN,
-            workdir_files={
-                src_rel_path: _b64_encode(java_code),
-                "case.json": _b64_encode(case_json_str),
-            },
-            entrypoint=f"{java_package}.{java_class}",
-            args=["case.json", "out"],
-            env={"AS_OF_DATE": fx.as_of_date},
-            timeout_s=SANDBOX_TIMEOUT_RUN_S,
-            collect=java_collect_targets,
+            java_package=java_package,
+            java_class=java_class,
         )
         try:
             java_resp = sandbox_client.run_java(run_req)
@@ -353,21 +434,28 @@ def _compile_and_run_java(
             )
             continue
 
-        if module.strip().upper() == "VALENGN":
-            cobol_req = build_valengn_run_request(
-                fx.model_dump(mode="json"),
-                job_id=f"{run_id}-cobol-run-{idx}",
+        try:
+            cobol_req = build_legacy_run_request(module, fx, job_id=f"{run_id}-cobol-run-{idx}")
+        except (ValueError, TypeError) as exc:
+            all_passed = False
+            results.append(
+                ParityResult(
+                    case_id=fx.case_id,
+                    channel=primary_channel,
+                    verdict=ParityVerdict.LEGACY_ERROR,
+                    diffs=[
+                        FieldDiff(
+                            record=1,
+                            field="fixture_layout",
+                            pic="X",
+                            legacy=str(exc)[:300],
+                            candidate="not_run",
+                            kind=DiffKind.OTHER,
+                        )
+                    ],
+                )
             )
-        else:
-            cobol_req = SandboxRunRequest(
-                job_id=f"{run_id}-cobol-run-{idx}",
-                kind=SandboxKind.RUN,
-                workdir_files={"case.json": _b64_encode(case_json_str)},
-                entrypoint=module.strip().upper(),
-                env={"AS_OF_DATE": fx.as_of_date},
-                timeout_s=SANDBOX_TIMEOUT_RUN_S,
-                collect=cobol_collect_targets,
-            )
+            continue
         try:
             cobol_resp = sandbox_client.run_cobol(cobol_req)
         except SandboxClientError as exc:
@@ -402,24 +490,11 @@ def _compile_and_run_java(
             )
             continue
 
-        if primary_channel == OutputChannel.INTEREST_RPT:
-            leg_out = _b64_decode(
-                cobol_resp.outputs.get(OutputChannel.INTEREST_RPT.value)
-                or cobol_resp.outputs.get("stdout")
-            )
-            cand_out = _b64_decode(
-                java_resp.outputs.get(f"out/{OutputChannel.INTEREST_RPT.value}")
-                or java_resp.outputs.get(OutputChannel.INTEREST_RPT.value)
-                or java_resp.outputs.get("stdout")
-            )
-        else:
-            leg_out = _b64_decode(cobol_resp.outputs.get("stdout"))
-            cand_out = _b64_decode(java_resp.outputs.get("stdout"))
         parity = compare_channel_outputs(
             case_id=fx.case_id,
             channel=primary_channel,
-            legacy_text=leg_out,
-            candidate_text=cand_out,
+            legacy_text=legacy_channel_text(cobol_resp.outputs, primary_channel),
+            candidate_text=java_channel_text(java_resp.outputs, primary_channel),
         )
         if parity.verdict != ParityVerdict.MATCH:
             all_passed = False
