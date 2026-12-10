@@ -7,6 +7,7 @@ import type {
   ChangeReviewResponse,
   CreateRunRequest,
   ErrorEnvelope,
+  FaultMode,
   HTTPValidationError,
   RunExecuteRequest,
   RunExecuteResponse,
@@ -16,6 +17,11 @@ import type {
 export type GetRunAuditParams = NonNullable<
   ApiOperations['get_run_audit_api_runs__run_id__audit_get']['parameters']['query']
 >;
+
+export interface ApiRequestOptions {
+  /** Optional C12 fault injection mode sent via `X-CodeVouch-Fault` header. */
+  faultMode?: FaultMode | null;
+}
 
 /**
  * Structured error thrown by API client helpers for non-2xx or malformed responses.
@@ -145,11 +151,16 @@ async function requestJson<TResponse>(
     body?: unknown;
     hasBody?: boolean;
     query?: Record<string, string | number | null | undefined>;
+    faultMode?: FaultMode | null;
   },
 ): Promise<TResponse> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
   };
+
+  if (options.faultMode) {
+    headers['X-CodeVouch-Fault'] = options.faultMode;
+  }
 
   const init: RequestInit = {
     method: options.method,
@@ -190,11 +201,15 @@ async function requestJson<TResponse>(
 /**
  * Create a new modernization run for a pinned COBOL module (`POST /api/runs`).
  */
-export function createRun(payload: CreateRunRequest): Promise<RunResponse> {
+export function createRun(
+  payload: CreateRunRequest,
+  options?: ApiRequestOptions,
+): Promise<RunResponse> {
   return requestJson<RunResponse>('/api/runs', {
     method: 'POST',
     body: payload,
     hasBody: true,
+    faultMode: options?.faultMode,
   });
 }
 
@@ -204,20 +219,26 @@ export function createRun(payload: CreateRunRequest): Promise<RunResponse> {
 export function executeRun(
   runId: string,
   payload?: RunExecuteRequest | null,
+  options?: ApiRequestOptions,
 ): Promise<RunExecuteResponse> {
   return requestJson<RunExecuteResponse>(`/api/runs/${encodeURIComponent(runId)}/execute`, {
     method: 'POST',
     body: payload,
     hasBody: payload !== undefined,
+    faultMode: options?.faultMode,
   });
 }
 
 /**
  * List reviewable change units for a run (`GET /api/runs/{run_id}/changes`).
  */
-export function listRunChanges(runId: string): Promise<ChangeListResponse> {
+export function listRunChanges(
+  runId: string,
+  options?: ApiRequestOptions,
+): Promise<ChangeListResponse> {
   return requestJson<ChangeListResponse>(`/api/runs/${encodeURIComponent(runId)}/changes`, {
     method: 'GET',
+    faultMode: options?.faultMode,
   });
 }
 
@@ -228,6 +249,7 @@ export function reviewChange(
   runId: string,
   changeId: string,
   payload: ChangeReviewRequest,
+  options?: ApiRequestOptions,
 ): Promise<ChangeReviewResponse> {
   return requestJson<ChangeReviewResponse>(
     `/api/runs/${encodeURIComponent(runId)}/changes/${encodeURIComponent(changeId)}/review`,
@@ -235,6 +257,7 @@ export function reviewChange(
       method: 'POST',
       body: payload,
       hasBody: true,
+      faultMode: options?.faultMode,
     },
   );
 }
@@ -242,9 +265,27 @@ export function reviewChange(
 /**
  * Fetch and verify the cryptographic audit chain for a run (`GET /api/runs/{run_id}/audit`).
  */
-export function getRunAudit(runId: string, params?: GetRunAuditParams): Promise<AuditTrailResponse> {
+export function getRunAudit(
+  runId: string,
+  params?: GetRunAuditParams,
+  options?: ApiRequestOptions,
+): Promise<AuditTrailResponse> {
   return requestJson<AuditTrailResponse>(`/api/runs/${encodeURIComponent(runId)}/audit`, {
     method: 'GET',
     query: params,
+    faultMode: options?.faultMode,
+  });
+}
+
+/**
+ * Exercise C12 fault-recovery middleware in APP_ENV=dev|demo (`POST /api/runs/{run_id}/fault-probe`).
+ */
+export function probeFaultRecovery(
+  runId: string,
+  options?: ApiRequestOptions,
+): Promise<unknown> {
+  return requestJson<unknown>(`/api/runs/${encodeURIComponent(runId)}/fault-probe`, {
+    method: 'POST',
+    faultMode: options?.faultMode,
   });
 }
