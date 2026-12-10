@@ -1,0 +1,137 @@
+{
+  "module": "VALENGN",
+  "source_file": "samples/cobol-banking-masterclass/VALENGN.cbl",
+  "pre_reconciliation_agreement": null,
+  "rules": [
+    {
+      "rule_id": "GT-VALENGN-001",
+      "module": "VALENGN",
+      "statement": "Initialize LS-RESULT-CODE to 'Y' and clear LS-ERROR-CODE/LS-ERROR-MESSAGE, dispatch LS-FUNCTION-CODE across VACT, VDAT, VAMT, LUHN, FULL, and on any other code set LS-RESULT-CODE='N', LS-ERROR-CODE='9999', LS-ERROR-MESSAGE='Unknown validation function'.",
+      "lines": [{"file": "VALENGN.cbl", "start": 154, "end": 178}],
+      "category": "status",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": "Main dispatch and default status initialization."
+    },
+    {
+      "rule_id": "GT-VALENGN-002",
+      "module": "VALENGN",
+      "statement": "In VACT, extract bank code from LS-INPUT-DATA(1:4) and verify it matches one of BNKA, BNKB, BNKC, CRDU, or SAVL; otherwise set LS-RESULT-CODE='N', LS-ERROR-CODE=ERR-INVALID-ACCT-NUM, and exit.",
+      "lines": [{"file": "VALENGN.cbl", "start": 108, "end": 112}, {"file": "VALENGN.cbl", "start": 188, "end": 208}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": "Allowed bank routing prefixes defined in WS-VALID-BANK-CODES."
+    },
+    {
+      "rule_id": "GT-VALENGN-003",
+      "module": "VALENGN",
+      "statement": "In VACT, extract branch code from LS-INPUT-DATA(5:4) and reject with ERR-INVALID-ACCT-NUM if it contains any space characters.",
+      "lines": [{"file": "VALENGN.cbl", "start": 189, "end": 189}, {"file": "VALENGN.cbl", "start": 214, "end": 223}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": "Comment mentions alphanumeric check, but executable INSPECT TALLYING only rejects spaces."
+    },
+    {
+      "rule_id": "GT-VALENGN-004",
+      "module": "VALENGN",
+      "statement": "In VACT, extract sequence from LS-INPUT-DATA(9:7) and reject with ERR-INVALID-ACCT-NUM if it is not numeric.",
+      "lines": [{"file": "VALENGN.cbl", "start": 190, "end": 190}, {"file": "VALENGN.cbl", "start": 226, "end": 232}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-VALENGN-005",
+      "module": "VALENGN",
+      "statement": "In VACT, copy LS-INPUT-DATA(1:16) to WS-LUHN-INPUT and perform 4100-CALCULATE-LUHN.",
+      "lines": [{"file": "VALENGN.cbl", "start": 235, "end": 236}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": "Executable code does not reset WS-LUHN-LENGTH to 16 before calling 4100-CALCULATE-LUHN."
+    },
+    {
+      "rule_id": "GT-VALENGN-006",
+      "module": "VALENGN",
+      "statement": "In VDAT, extract LS-INPUT-DATA(1:8) as YYYYMMDD and reject with ERR-INVALID-DATE if it is not numeric.",
+      "lines": [{"file": "VALENGN.cbl", "start": 248, "end": 257}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-VALENGN-007",
+      "module": "VALENGN",
+      "statement": "In VDAT, require year WS-DV-YYYY to be between 1900 and 2099 inclusive; otherwise reject with ERR-INVALID-DATE.",
+      "lines": [{"file": "VALENGN.cbl", "start": 260, "end": 266}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-VALENGN-008",
+      "module": "VALENGN",
+      "statement": "In VDAT, require month WS-DV-MM to be between 01 and 12 inclusive; otherwise reject with ERR-INVALID-DATE.",
+      "lines": [{"file": "VALENGN.cbl", "start": 269, "end": 275}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-VALENGN-009",
+      "module": "VALENGN",
+      "statement": "In VDAT, compute Gregorian leap year (divisible by 4, except 100, except 400), set max days for February to 29 when leap year else month table value, and require day WS-DV-DD between 01 and WS-DV-MAX-DAYS; otherwise reject with ERR-INVALID-DATE.",
+      "lines": [{"file": "VALENGN.cbl", "start": 284, "end": 312}],
+      "category": "daycount",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-VALENGN-010",
+      "module": "VALENGN",
+      "statement": "In VAMT, require LS-INPUT-DATA(1:15) to be numeric; otherwise reject with ERR-INVALID-AMOUNT.",
+      "lines": [{"file": "VALENGN.cbl", "start": 324, "end": 330}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": "Comment mentions FUNCTION NUMVAL for commas/signs/decimals, but executable code checks IS NOT NUMERIC directly."
+    },
+    {
+      "rule_id": "GT-VALENGN-011",
+      "module": "VALENGN",
+      "statement": "In VAMT, reject with ERR-EXCEEDS-LIMIT if LS-INPUT-DATA(1:15) > '999999999999999'.",
+      "lines": [{"file": "VALENGN.cbl", "start": 333, "end": 338}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": "String comparison on PIC X(15) slice."
+    },
+    {
+      "rule_id": "GT-VALENGN-012",
+      "module": "VALENGN",
+      "statement": "In LUHN, strip trailing spaces from LS-INPUT-DATA(1:20), sum digits right-to-left skipping non-numeric characters while doubling every second digit (subtracting 9 if > 9), and reject with ERR-LUHN-CHECK-FAILED if sum mod 10 != 0.",
+      "lines": [{"file": "VALENGN.cbl", "start": 358, "end": 422}],
+      "category": "validation",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-VALENGN-013",
+      "module": "VALENGN",
+      "statement": "In FULL, set LS-FUNCTION-CODE='VACT' and run account validation; if valid, move LS-INPUT-DATA(21:8) into LS-INPUT-DATA and run date validation; if valid, display '  Full validation passed for ' followed by LS-INPUT-DATA(1:16).",
+      "lines": [{"file": "VALENGN.cbl", "start": 430, "end": 447}],
+      "category": "io",
+      "labeled_by": ["Suhas"],
+      "agreed": false,
+      "notes": "Note that MOVE LS-INPUT-DATA(21:8) TO LS-INPUT-DATA overwrites the account prefix before the final DISPLAY."
+    }
+  ]
+}

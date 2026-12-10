@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+from typing import Any, Literal
+from uuid import uuid4
+
 from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 
-from backend.audit._contracts import ErrorDetail, ErrorEnvelope
+from backend.audit._contracts import ContractModel, ErrorDetail, ErrorEnvelope
 from backend.core.contracts import AuditTrailResponse
 from backend.audit.faults import (
     FaultInjectionError,
@@ -20,6 +23,13 @@ from backend.audit.ledger import (
 )
 
 
+class BenchmarkRunRequest(ContractModel):
+    """Request schema for POST /api/benchmarks/run."""
+
+    arm: Literal["B0", "B1"]
+    module: str = "VALENGN"
+    run_id: str | None = None
+    cases: list[dict[str, Any]] | None = None
 router = APIRouter(prefix="/api", tags=["audit"])
 
 
@@ -99,6 +109,36 @@ def probe_fault_recovery(run_id: str) -> dict[str, object] | JSONResponse:
         "prompt_injection_flagged": result.prompt_injection_payload is not None,
         "audit_event_hash": ev.event_hash,
     }
+
+
+@router.post("/benchmarks/run", response_model=None)
+def run_benchmark_endpoint(req: BenchmarkRunRequest) -> dict[str, object] | JSONResponse:
+    """Execute a B0/B1 baseline run, write reports/runs/<run_id>.jsonl, and record an audit event."""
+    from eval.baselines import run_baseline
+
+    run_id = (req.run_id or f"bench-{req.arm.lower()}-{req.module.lower()}-{uuid4().hex[:8]}").strip()
+    if not run_id or len(run_id) > 128:
+        return _error_response(400, "INVALID_RUN_ID", "run_id must be 1..128 non-whitespace characters.")
+
+    try:
+        manifest = run_baseline(arm=req.arm, module=req.module, run_id=run_id, cases=req.cases)
+    except FileNotFoundError as exc:
+        return _error_response(404, "MODULE_NOT_FOUND", str(exc))
+    except RuntimeError as exc:
+        return _error_response(503, "GEMINI_CLIENT_UNAVAILABLE", str(exc), retryable=False)
+
+    ev = append_event(
+        run_id=run_id,
+        event_type="benchmark_run_completed",
+        payload={
+            "arm": manifest["arm"],
+            "module": manifest["module"],
+            "status": manifest["status"],
+            "retry_count": manifest["retry_count"],
+            "cost_usd": manifest["cost_usd"],
+        },
+    )
+    return {**manifest, "audit_event_hash": ev.event_hash}
 
 
 def register_audit_routes(app: FastAPI) -> None:
