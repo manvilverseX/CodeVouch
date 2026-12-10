@@ -10,6 +10,7 @@ import {
   Edit3,
   FileCheck2,
   Loader2,
+  LocateFixed,
   RefreshCw,
   ShieldAlert,
   ShieldCheck,
@@ -17,6 +18,7 @@ import {
   ThumbsUp,
 } from 'lucide-react';
 import CodeEditor from '@/components/CodeEditor';
+import RiskCard, { type SourceJumpTarget } from '@/components/RiskCard';
 import { EmptyState } from '@/components/WorkspaceStates';
 import type {
   AuditTrailResponse,
@@ -48,6 +50,8 @@ export interface PerChangeReviewUiState {
 export type ParityOverallStatus =
   | 'not_run'
   | 'unavailable'
+  | 'skipped'
+  | 'match_confirmed'
   | 'match_unconfirmed'
   | 'mismatch'
   | 'error';
@@ -55,37 +59,63 @@ export type ParityOverallStatus =
 export function summarizeParityResults(
   run: RunResponse | null,
   parityResults: ParityResult[],
+  compareLegacyEnabled = true,
 ): {
   status: ParityOverallStatus;
   matchCount: number;
   mismatchCount: number;
   errorCount: number;
+  skippedCount: number;
 } {
   if (!run) {
-    return { status: 'not_run', matchCount: 0, mismatchCount: 0, errorCount: 0 };
+    return {
+      status: 'not_run',
+      matchCount: 0,
+      mismatchCount: 0,
+      errorCount: 0,
+      skippedCount: 0,
+    };
   }
   if (parityResults.length === 0) {
-    return { status: 'unavailable', matchCount: 0, mismatchCount: 0, errorCount: 0 };
+    return {
+      status: 'unavailable',
+      matchCount: 0,
+      mismatchCount: 0,
+      errorCount: 0,
+      skippedCount: 0,
+    };
   }
   let matchCount = 0;
   let mismatchCount = 0;
   let errorCount = 0;
+  let skippedCount = 0;
   for (const item of parityResults) {
     if (item.verdict === 'match') {
       matchCount += 1;
     } else if (item.verdict === 'mismatch') {
       mismatchCount += 1;
+    } else if (item.verdict === 'skipped') {
+      skippedCount += 1;
     } else {
       errorCount += 1;
     }
   }
   if (errorCount > 0) {
-    return { status: 'error', matchCount, mismatchCount, errorCount };
+    return { status: 'error', matchCount, mismatchCount, errorCount, skippedCount };
   }
   if (mismatchCount > 0) {
-    return { status: 'mismatch', matchCount, mismatchCount, errorCount };
+    return { status: 'mismatch', matchCount, mismatchCount, errorCount, skippedCount };
   }
-  return { status: 'match_unconfirmed', matchCount, mismatchCount, errorCount };
+  if (skippedCount > 0) {
+    return { status: 'skipped', matchCount, mismatchCount, errorCount, skippedCount };
+  }
+  return {
+    status: compareLegacyEnabled ? 'match_confirmed' : 'match_unconfirmed',
+    matchCount,
+    mismatchCount,
+    errorCount,
+    skippedCount,
+  };
 }
 
 function formatLineRanges(lines: ExtractedRule['lines'] | ChangeUnit['legacy_lines']): string {
@@ -114,6 +144,8 @@ function verdictBadgeClasses(verdict: ParityResult['verdict']): string {
       return 'border-sky-500/40 bg-sky-500/10 text-sky-300';
     case 'mismatch':
       return 'border-amber-500/40 bg-amber-500/10 text-amber-300';
+    case 'skipped':
+      return 'border-slate-600 bg-slate-900 text-slate-300';
     case 'legacy_error':
     case 'candidate_error':
       return 'border-rose-500/40 bg-rose-500/10 text-rose-300';
@@ -137,9 +169,13 @@ function changeStateBadgeClasses(state: ChangeUnit['state']): string {
 
 function ParityResultList({
   results,
+  compareLegacyEnabled = true,
+  onJumpToSource,
   compact = false,
 }: {
   results: ParityResult[];
+  compareLegacyEnabled?: boolean;
+  onJumpToSource?: (target: SourceJumpTarget) => void;
   compact?: boolean;
 }) {
   if (results.length === 0) {
@@ -179,9 +215,9 @@ function ParityResultList({
                 >
                   verdict: {result.verdict}
                 </span>
-                {result.verdict === 'match' && (
+                {result.verdict === 'match' && !compareLegacyEnabled && (
                   <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
-                    Legacy Compare Unconfirmed
+                    Legacy Compare Disabled
                   </span>
                 )}
               </div>
@@ -189,9 +225,13 @@ function ParityResultList({
 
             {diffs.length === 0 ? (
               <p className="text-xs text-slate-400">
-                {result.verdict === 'match'
-                  ? '0 field diffs returned. Note: confirm legacy GnuCOBOL comparison is enabled before treating match as full COBOL-vs-Java parity.'
-                  : `0 field diffs attached (verdict: ${result.verdict}).`}
+                {result.verdict === 'skipped'
+                  ? 'Legacy comparison was skipped for this fixture.'
+                  : result.verdict === 'match'
+                    ? compareLegacyEnabled
+                      ? '0 field diffs observed with compare_legacy enabled.'
+                      : '0 field diffs returned (Java execution only; compare_legacy=false).'
+                    : `0 field diffs attached (verdict: ${result.verdict}).`}
               </p>
             ) : (
               <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
@@ -217,7 +257,30 @@ function ParityResultList({
                         <td className="px-3 py-2 text-slate-300">{diff.legacy}</td>
                         <td className="px-3 py-2 text-rose-300">{diff.candidate}</td>
                         <td className="px-3 py-2 text-[11px] text-slate-400">
-                          {diff.legacy_source ? `${diff.legacy_source.file}:${diff.legacy_source.line}` : '—'}
+                          {diff.legacy_source ? (
+                            onJumpToSource ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onJumpToSource({
+                                    file: diff.legacy_source!.file,
+                                    start: diff.legacy_source!.line,
+                                    end: diff.legacy_source!.line,
+                                    label: `${result.case_id} · ${diff.field}`,
+                                    tone: 'error',
+                                  })
+                                }
+                                className="inline-flex items-center gap-1 rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 text-rose-200 transition hover:bg-rose-500/20"
+                              >
+                                <LocateFixed className="h-3 w-3" />
+                                {diff.legacy_source.file}:{diff.legacy_source.line}
+                              </button>
+                            ) : (
+                              `${diff.legacy_source.file}:${diff.legacy_source.line}`
+                            )
+                          ) : (
+                            '—'
+                          )}
                           {' / '}
                           {diff.candidate_source
                             ? `${diff.candidate_source.file}:${diff.candidate_source.line}`
@@ -239,12 +302,20 @@ function ParityResultList({
 export interface Stage1RulesPanelProps {
   run: RunResponse | null;
   rules: ExtractedRule[];
+  audit: AuditTrailResponse | null;
+  onJumpToSource: (target: SourceJumpTarget) => void;
 }
 
 /**
- * Stage 1 panel displaying real ExtractedRule records returned by the backend.
+ * Stage 1 panel displaying real ExtractedRule records returned by the backend
+ * with clickable `file:line` references into `.cbl` and `.cpy` sources.
  */
-export function Stage1RulesPanel({ run, rules }: Stage1RulesPanelProps) {
+export function Stage1RulesPanel({
+  run,
+  rules,
+  audit,
+  onJumpToSource,
+}: Stage1RulesPanelProps) {
   if (!run) {
     return (
       <EmptyState
@@ -264,9 +335,35 @@ export function Stage1RulesPanel({ run, rules }: Stage1RulesPanelProps) {
   }
 
   const verifiedCount = rules.filter((rule) => rule.static_verified).length;
+  const injectionEvents = (audit?.events ?? []).filter((ev) => {
+    const payload = ev.payload;
+    if (!payload) {
+      return false;
+    }
+    return (
+      (Array.isArray(payload.injection_flags) && payload.injection_flags.length > 0) ||
+      payload.prompt_injection_flagged === true
+    );
+  });
 
   return (
     <div className="flex flex-col gap-4">
+      {injectionEvents.length > 0 && (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-rose-500/40 bg-rose-950/30 p-3.5 text-xs text-rose-200"
+        >
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+          <div>
+            <p className="font-semibold">Prompt-Injection Guard Triggered (C12)</p>
+            <p className="text-rose-200/85">
+              Untrusted comment directive detected in COBOL input and recorded in the audit ledger.
+              Rules below were extracted from executable statements only.
+            </p>
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold text-slate-100">
@@ -295,9 +392,25 @@ export function Stage1RulesPanel({ run, rules }: Stage1RulesPanelProps) {
                 <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] uppercase text-slate-300">
                   {rule.category}
                 </span>
-                <span className="font-mono text-xs text-slate-400">
-                  {formatLineRanges(rule.lines)}
-                </span>
+                {rule.lines.map((range, idx) => (
+                  <button
+                    key={`${rule.rule_id}-line-${idx}`}
+                    type="button"
+                    onClick={() =>
+                      onJumpToSource({
+                        file: range.file,
+                        start: range.start,
+                        end: range.end,
+                        label: rule.rule_id,
+                        tone: (rule.risk_flags?.length ?? 0) > 0 ? 'risk' : 'info',
+                      })
+                    }
+                    className="inline-flex items-center gap-1 rounded border border-sky-500/35 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-200 transition hover:bg-sky-500/20"
+                  >
+                    <LocateFixed className="h-3 w-3" />
+                    {range.file}:{range.start}-{range.end}
+                  </button>
+                ))}
               </div>
 
               <span
@@ -362,14 +475,21 @@ export function Stage1RulesPanel({ run, rules }: Stage1RulesPanelProps) {
 export interface Stage2ParityPanelProps {
   run: RunResponse | null;
   parityResults: ParityResult[];
+  compareLegacyEnabled: boolean;
+  onJumpToSource: (target: SourceJumpTarget) => void;
 }
 
 /**
  * Stage 2/3 Parity panel rendering actual backend verdicts (`match`, `mismatch`,
- * `legacy_error`, `candidate_error`) and diffs, or pending/unavailable states,
+ * `legacy_error`, `candidate_error`, `skipped`) and diffs, or pending/unavailable states,
  * without fabricating evidence or overclaiming COBOL-Java parity.
  */
-export function Stage2ParityPanel({ run, parityResults }: Stage2ParityPanelProps) {
+export function Stage2ParityPanel({
+  run,
+  parityResults,
+  compareLegacyEnabled,
+  onJumpToSource,
+}: Stage2ParityPanelProps) {
   if (!run) {
     return (
       <EmptyState
@@ -379,7 +499,7 @@ export function Stage2ParityPanel({ run, parityResults }: Stage2ParityPanelProps
     );
   }
 
-  const summary = summarizeParityResults(run, parityResults);
+  const summary = summarizeParityResults(run, parityResults, compareLegacyEnabled);
 
   const bannerConfig = (() => {
     switch (summary.status) {
@@ -392,12 +512,21 @@ export function Stage2ParityPanel({ run, parityResults }: Stage2ParityPanelProps
           statusLabel: 'Unavailable / Pending',
           statusColor: 'text-amber-300',
         };
+      case 'skipped':
+        return {
+          tone: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
+          icon: <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />,
+          title: `Legacy Comparison Skipped (${summary.skippedCount} of ${parityResults.length})`,
+          body: 'Backend reported ParityVerdict "skipped". Enable compare_legacy=true to execute COBOL-vs-Java comparison.',
+          statusLabel: `Skipped (${summary.skippedCount})`,
+          statusColor: 'text-amber-300',
+        };
       case 'error':
         return {
           tone: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
           icon: <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />,
           title: `Sandbox Execution Error (${summary.errorCount} result${summary.errorCount === 1 ? '' : 's'})`,
-          body: 'One or more fixtures returned legacy_error or candidate_error. Inspect diagnostics below before accepting changes.',
+          body: 'One or more fixtures returned legacy_error or candidate_error. Inspect diagnostics below and click any file:line link to jump to COBOL source.',
           statusLabel: `Execution Error (${summary.errorCount})`,
           statusColor: 'text-rose-300',
         };
@@ -406,17 +535,26 @@ export function Stage2ParityPanel({ run, parityResults }: Stage2ParityPanelProps
           tone: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
           icon: <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />,
           title: `Parity Mismatch Detected (${summary.mismatchCount} of ${parityResults.length})`,
-          body: 'The backend reported field differences between legacy COBOL and candidate Java outputs. Review the FieldDiff details below.',
+          body: 'The backend reported field differences between legacy COBOL and candidate Java outputs. Click any legacy_source link below to jump straight to that line.',
           statusLabel: `Mismatch (${summary.mismatchCount})`,
           statusColor: 'text-amber-300',
+        };
+      case 'match_confirmed':
+        return {
+          tone: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200',
+          icon: <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />,
+          title: `Observed Parity: ${summary.matchCount}/${parityResults.length} Match (compare_legacy=true)`,
+          body: 'Backend executed with compare_legacy=true and returned 0 field diffs on the reported fixtures.',
+          statusLabel: `Match (${summary.matchCount})`,
+          statusColor: 'text-emerald-300',
         };
       case 'match_unconfirmed':
       default:
         return {
           tone: 'border-sky-500/40 bg-sky-500/10 text-sky-200',
           icon: <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />,
-          title: `Backend Verdicts Returned: ${summary.matchCount}/${parityResults.length} Match (Legacy Comparison Unconfirmed)`,
-          body: 'The OpenAPI response does not expose whether compare_legacy ran GnuCOBOL or skipped legacy comparison. Treat match as Java execution verified unless legacy comparison is confirmed in your backend.',
+          title: `Java Execution Match (${summary.matchCount}/${parityResults.length}) · Legacy Compare Disabled`,
+          body: 'Run executed with compare_legacy=false; match reflects Java sandbox execution only and does not confirm COBOL-vs-Java parity.',
           statusLabel: `Match (${summary.matchCount}) · Unconfirmed`,
           statusColor: 'text-sky-300',
         };
@@ -466,7 +604,11 @@ export function Stage2ParityPanel({ run, parityResults }: Stage2ParityPanelProps
           description="No ParityResult entries were returned for this run."
         />
       ) : (
-        <ParityResultList results={parityResults} />
+        <ParityResultList
+          results={parityResults}
+          compareLegacyEnabled={compareLegacyEnabled}
+          onJumpToSource={onJumpToSource}
+        />
       )}
 
       {run.token_ledger && run.token_ledger.length > 0 && (
@@ -506,21 +648,29 @@ export function Stage2ParityPanel({ run, parityResults }: Stage2ParityPanelProps
 
 interface ChangeUnitReviewCardProps {
   change: ChangeUnit;
+  run: RunResponse;
   linkedRules: ExtractedRule[];
+  audit: AuditTrailResponse | null;
+  compareLegacyEnabled: boolean;
   reviewUiState?: PerChangeReviewUiState;
   disableActions: boolean;
+  onJumpToSource: (target: SourceJumpTarget) => void;
   onSubmitReview: (changeId: string, payload: ChangeReviewRequest) => Promise<boolean>;
 }
 
 /**
  * Independent review card for a single ChangeUnit with its own Java editor,
- * associated rule/parity evidence, client validation, and Accept/Edit/Reject controls.
+ * Per-Change Risk Card, associated parity evidence, and Accept/Edit/Reject controls.
  */
 function ChangeUnitReviewCard({
   change,
+  run,
   linkedRules,
+  audit,
+  compareLegacyEnabled,
   reviewUiState,
   disableActions,
+  onJumpToSource,
   onSubmitReview,
 }: ChangeUnitReviewCardProps) {
   const [isEditingJava, setIsEditingJava] = useState(false);
@@ -699,11 +849,24 @@ function ChangeUnitReviewCard({
             onChange={(nextValue) => setDraftJavaCode(nextValue ?? '')}
           />
 
+          <RiskCard
+            change={change}
+            run={run}
+            linkedRules={linkedRules}
+            audit={audit}
+            onJumpToSource={onJumpToSource}
+          />
+
           <div className="space-y-2">
             <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
               Associated Parity Evidence ({changeParity.length})
             </div>
-            <ParityResultList results={changeParity} compact />
+            <ParityResultList
+              results={changeParity}
+              compareLegacyEnabled={compareLegacyEnabled}
+              onJumpToSource={onJumpToSource}
+              compact
+            />
           </div>
         </div>
 
@@ -820,17 +983,19 @@ export interface Stage3TranslationPanelProps {
   changes: ChangeUnit[];
   audit: AuditTrailResponse | null;
   auditPending: boolean;
+  compareLegacyEnabled: boolean;
   reviewStates: Record<string, PerChangeReviewUiState>;
   isRefreshing: boolean;
   isExecuting: boolean;
+  onJumpToSource: (target: SourceJumpTarget) => void;
   onRefreshChanges: () => void;
   onRefreshAudit: () => void;
   onSubmitReview: (changeId: string, payload: ChangeReviewRequest) => Promise<boolean>;
 }
 
 /**
- * Stage 3 Per-Change Review Workspace displaying every ChangeUnit independently,
- * plus change-list refresh and cryptographic audit chain inspection.
+ * Stage 3 Per-Change Review Workspace displaying every ChangeUnit independently
+ * with Risk Cards, plus change-list refresh and cryptographic audit chain inspection.
  */
 export function Stage3TranslationPanel({
   run,
@@ -838,9 +1003,11 @@ export function Stage3TranslationPanel({
   changes,
   audit,
   auditPending,
+  compareLegacyEnabled,
   reviewStates,
   isRefreshing,
   isExecuting,
+  onJumpToSource,
   onRefreshChanges,
   onRefreshAudit,
   onSubmitReview,
@@ -920,9 +1087,13 @@ export function Stage3TranslationPanel({
               <ChangeUnitReviewCard
                 key={change.change_id}
                 change={change}
+                run={run}
                 linkedRules={linkedRules}
+                audit={audit}
+                compareLegacyEnabled={compareLegacyEnabled}
                 reviewUiState={reviewStates[change.change_id]}
                 disableActions={isExecuting}
+                onJumpToSource={onJumpToSource}
                 onSubmitReview={onSubmitReview}
               />
             );
