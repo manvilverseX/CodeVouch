@@ -437,16 +437,25 @@ def _format_stage3_prompt(
 ) -> str:
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
     channels = ", ".join(c.value for c in declared_channels(module))
+    c2_common = (
+        "Canonical C2 case.json schema at args[0]:\n"
+        "- Top-level fields: case_id (string), module (string), split (\"repair\"|\"heldout\"), "
+        "as_of_date (\"YYYYMMDD\" string, used to construct java.time.Clock), origin (\"gemini\"|\"boundary\"|\"manual\"), inputs (object).\n"
+    )
     module_notes = ""
     if module == "INTCALC":
         module_notes = (
+            "- INTCALC inputs layout: inputs.accounts is an array of account objects using exact ACCTREC.cpy field names "
+            "(e.g., \"ACCT-NUMBER\", \"ACCT-CURRENT-BAL\" as decimal strings, never binary floats).\n"
             "- Implement ACT/360 (MONEY-MARKET/CD), ACT/365 (CHECKING/SAVINGS/OTHER), and US 30/360 (LOAN/MORTGAGE: if D1=31 set D1=30; if D1=30 and D2=31 set D2=30; (Y2-Y1)*360+(M2-M1)*30+(D2-D1)).\n"
             "- Bare COBOL ROUNDED uses RoundingMode.HALF_UP (half away from zero), NOT banker's rounding (HALF_EVEN), even if comments say otherwise.\n"
             "- Unrounded COBOL COMPUTE statements use RoundingMode.DOWN.\n"
-            "- Write the declared INTEREST.RPT channel file inside args[1] (outdir).\n"
+            "- Write the declared INTEREST.RPT channel file inside args[1] (e.g. out/INTEREST.RPT).\n"
         )
     elif module == "VALENGN":
         module_notes = (
+            "- VALENGN inputs layout: inputs has exact keys {\"function_code\": \"<4-char code>\", \"input_data\": \"<80-char fixed-width string>\"}.\n"
+            "- Print stdout lines: RESULT=<Y|N>, ERROR_CODE=<4 chars>, ERROR_MESSAGE=<80 chars>, AS_OF_DATE=<YYYYMMDD>.\n"
             "- MUST explicitly `import java.math.BigDecimal;` and use `BigDecimal` for `VAMT` / numeric amount parsing and validation.\n"
             "- MUST explicitly `import java.time.Clock;` and use `Clock` (derived from `as_of_date`) for `VDAT` / date validation.\n"
             "- Compile cleanly with standard JDK 17+ (`javac`) with no external third-party JSON dependencies.\n"
@@ -461,6 +470,7 @@ def _format_stage3_prompt(
         f"- Write declared channel output(s): {channels}\n"
         f"- Use java.math.BigDecimal (RoundingMode.HALF_UP for COBOL ROUNDED, RoundingMode.DOWN for truncation)\n"
         f"- Use java.time.Clock derived from case.json as_of_date (YYYYMMDD)\n"
+        f"{c2_common}"
         f"{module_notes}"
         "Return ONLY valid Java source code (no commentary).\n\n"
         f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
