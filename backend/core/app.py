@@ -286,6 +286,7 @@ def create_app(
         run_id_str = str(run_id)
 
         enable_repair = bool(payload and payload.enable_repair)
+        compare_legacy = payload.compare_legacy if payload is not None else True
         try:
             stage1_outcome = extract_rules_detailed(
                 module=run.module,
@@ -303,6 +304,7 @@ def create_app(
                 gemini_client=active_gemini,
                 sandbox_client=active_sandbox,
                 samples_dir=SAMPLES_DIR,
+                compare_legacy=compare_legacy,
                 enable_repair=enable_repair,
             )
         except GeminiClientError as exc:
@@ -440,6 +442,7 @@ def create_app(
                     edited_code=payload.edited_code,
                     fixtures=fixtures,
                     sandbox_client=active_sandbox,
+                    compare_legacy=True,
                 )
             except SandboxClientError as exc:
                 raise APIError(
