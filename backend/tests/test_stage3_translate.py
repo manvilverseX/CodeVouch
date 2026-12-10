@@ -306,3 +306,60 @@ def test_valengn_stage3_prompt_mandates_bigdecimal_and_clock() -> None:
     assert "java.time.Clock" in prompts_seen[0]
     assert "VAMT" in prompts_seen[0]
     assert "VDAT" in prompts_seen[0]
+
+
+def test_intcalc_collects_out_interest_rpt_from_java_outdir() -> None:
+    java_collect_seen: list[list[str]] = []
+
+    def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if target == "java":
+            java_collect_seen.append(list(req.collect))
+            return SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.OK,
+                exit_code=0,
+                duration_ms=10,
+                outputs={"out/INTEREST.RPT": base64.b64encode(b"BNKA0001 10.50").decode("ascii")},
+            )
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=10,
+            outputs={"INTEREST.RPT": base64.b64encode(b"BNKA0001 10.50").decode("ascii")},
+        )
+
+    intcalc_java = (
+        "package com.codevouch.gen.intcalc;\n"
+        "import java.math.BigDecimal;\n"
+        "import java.time.Clock;\n"
+        "public class IntcalcTranslation {\n"
+        "  public static void main(String[] args) {}\n"
+        "}\n"
+    )
+    fixtures = [
+        CanonicalFixture(
+            case_id="INTCALC-0001",
+            module="INTCALC",
+            split=FixtureSplit.REPAIR,
+            as_of_date="20260329",
+            origin=FixtureOrigin.MANUAL,
+            inputs={"accounts": [{"ACCT-NUMBER": "BNKA0001", "ACCT-CURRENT-BAL": "100.00"}]},
+        )
+    ]
+    changes, _ = translate_and_verify(
+        module="INTCALC",
+        run_id="run-intcalc-outdir",
+        rules=[],
+        fixtures=fixtures,
+        gemini_client=GeminiClient(sdk_caller=lambda _m, _p, _t, _s: (intcalc_java, 100, 50), sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+        compare_legacy=True,
+    )
+
+    assert java_collect_seen and "out/INTEREST.RPT" in java_collect_seen[0]
+    assert changes[0].evidence_valid is True
+    assert changes[0].parity_results[0].channel == OutputChannel.INTEREST_RPT
+    assert changes[0].parity_results[0].verdict == ParityVerdict.MATCH

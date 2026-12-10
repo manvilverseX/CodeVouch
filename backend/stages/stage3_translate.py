@@ -273,9 +273,13 @@ def _compile_and_run_java(
 
     results: list[ParityResult] = []
     all_passed = True
-    collect_targets = ["stdout", "stderr"]
+    cobol_collect_targets = ["stdout", "stderr"]
+    java_collect_targets = ["stdout", "stderr"]
     if OutputChannel.INTEREST_RPT in channels:
-        collect_targets.append(OutputChannel.INTEREST_RPT.value)
+        cobol_collect_targets.append(OutputChannel.INTEREST_RPT.value)
+        java_collect_targets.extend(
+            [f"out/{OutputChannel.INTEREST_RPT.value}", OutputChannel.INTEREST_RPT.value]
+        )
 
     for idx, fx in enumerate(fixtures, start=1):
         case_json_str = fx.model_dump_json()
@@ -290,7 +294,7 @@ def _compile_and_run_java(
             args=["case.json", "out"],
             env={"AS_OF_DATE": fx.as_of_date},
             timeout_s=SANDBOX_TIMEOUT_RUN_S,
-            collect=collect_targets,
+            collect=java_collect_targets,
         )
         try:
             java_resp = sandbox_client.run_java(run_req)
@@ -362,7 +366,7 @@ def _compile_and_run_java(
                 entrypoint=module.strip().upper(),
                 env={"AS_OF_DATE": fx.as_of_date},
                 timeout_s=SANDBOX_TIMEOUT_RUN_S,
-                collect=collect_targets,
+                collect=cobol_collect_targets,
             )
         try:
             cobol_resp = sandbox_client.run_cobol(cobol_req)
@@ -398,13 +402,19 @@ def _compile_and_run_java(
             )
             continue
 
-        channel_key = (
-            OutputChannel.INTEREST_RPT.value
-            if primary_channel == OutputChannel.INTEREST_RPT
-            else "stdout"
-        )
-        leg_out = _b64_decode(cobol_resp.outputs.get(channel_key) or cobol_resp.outputs.get("stdout"))
-        cand_out = _b64_decode(java_resp.outputs.get(channel_key) or java_resp.outputs.get("stdout"))
+        if primary_channel == OutputChannel.INTEREST_RPT:
+            leg_out = _b64_decode(
+                cobol_resp.outputs.get(OutputChannel.INTEREST_RPT.value)
+                or cobol_resp.outputs.get("stdout")
+            )
+            cand_out = _b64_decode(
+                java_resp.outputs.get(f"out/{OutputChannel.INTEREST_RPT.value}")
+                or java_resp.outputs.get(OutputChannel.INTEREST_RPT.value)
+                or java_resp.outputs.get("stdout")
+            )
+        else:
+            leg_out = _b64_decode(cobol_resp.outputs.get("stdout"))
+            cand_out = _b64_decode(java_resp.outputs.get("stdout"))
         parity = compare_channel_outputs(
             case_id=fx.case_id,
             channel=primary_channel,
