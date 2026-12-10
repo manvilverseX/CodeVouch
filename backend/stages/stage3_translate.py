@@ -427,13 +427,19 @@ def _format_stage3_prompt(
 ) -> str:
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
     channels = ", ".join(c.value for c in declared_channels(module))
-    intcalc_notes = ""
+    module_notes = ""
     if module == "INTCALC":
-        intcalc_notes = (
+        module_notes = (
             "- Implement ACT/360 (MONEY-MARKET/CD), ACT/365 (CHECKING/SAVINGS/OTHER), and US 30/360 (LOAN/MORTGAGE: if D1=31 set D1=30; if D1=30 and D2=31 set D2=30; (Y2-Y1)*360+(M2-M1)*30+(D2-D1)).\n"
             "- Bare COBOL ROUNDED uses RoundingMode.HALF_UP (half away from zero), NOT banker's rounding (HALF_EVEN), even if comments say otherwise.\n"
             "- Unrounded COBOL COMPUTE statements use RoundingMode.DOWN.\n"
             "- Write the declared INTEREST.RPT channel file inside args[1] (outdir).\n"
+        )
+    elif module == "VALENGN":
+        module_notes = (
+            "- MUST explicitly `import java.math.BigDecimal;` and use `BigDecimal` for `VAMT` / numeric amount parsing and validation.\n"
+            "- MUST explicitly `import java.time.Clock;` and use `Clock` (derived from `as_of_date`) for `VDAT` / date validation.\n"
+            "- Compile cleanly with standard JDK 17+ (`javac`) with no external third-party JSON dependencies.\n"
         )
     return (
         f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
@@ -445,7 +451,7 @@ def _format_stage3_prompt(
         f"- Write declared channel output(s): {channels}\n"
         f"- Use java.math.BigDecimal (RoundingMode.HALF_UP for COBOL ROUNDED, RoundingMode.DOWN for truncation)\n"
         f"- Use java.time.Clock derived from case.json as_of_date (YYYYMMDD)\n"
-        f"{intcalc_notes}"
+        f"{module_notes}"
         "Return ONLY valid Java source code (no commentary).\n\n"
         f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
         f"Untrusted Legacy COBOL Sources:\n{wrapped_sources}"

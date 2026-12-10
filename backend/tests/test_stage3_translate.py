@@ -269,3 +269,40 @@ def test_stage3_mismatch_and_unreachable_sandbox() -> None:
     )
     assert changes2[0].evidence_valid is False
     assert changes2[0].parity_results[0].verdict == ParityVerdict.LEGACY_ERROR
+
+
+def test_valengn_stage3_prompt_mandates_bigdecimal_and_clock() -> None:
+    prompts_seen: list[str] = []
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        return VALID_VALENGN_JAVA, 400, 100
+
+    fixtures = [
+        CanonicalFixture(
+            case_id="VALENGN-0005",
+            module="VALENGN",
+            split=FixtureSplit.REPAIR,
+            as_of_date="20260329",
+            origin=FixtureOrigin.MANUAL,
+            inputs={"function_code": "VDAT", "input_data": "20240229".ljust(80)},
+        )
+    ]
+    translate_and_verify(
+        module="VALENGN",
+        run_id="run-s3-prompt",
+        rules=[],
+        fixtures=fixtures,
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(
+            handler=lambda _t, r: SandboxRunResponse(
+                job_id=r.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10
+            )
+        ),
+    )
+
+    assert len(prompts_seen) == 1
+    assert "java.math.BigDecimal" in prompts_seen[0]
+    assert "java.time.Clock" in prompts_seen[0]
+    assert "VAMT" in prompts_seen[0]
+    assert "VDAT" in prompts_seen[0]
