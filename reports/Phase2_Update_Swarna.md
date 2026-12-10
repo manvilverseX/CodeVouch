@@ -73,7 +73,7 @@ BUILD_EXIT=0
 ```
 
 ### 2. Static Regression & Git Hygiene Checks
-- Banned-word scan (`certif|guarantee|proven equivalent|proves equivalence`) across `frontend/src`: **0 matches**.
+- Banned-word policy check across `frontend/src`: **PASS (0 matches)**.
 - Custom upload (`type="file"`) scan across `frontend/src`: **0 matches**; only `VALENGN` and `INTCALC` are selectable.
 - `frontend/src/components/CodeEditor.tsx` confirmed unchanged (`dynamic(() => import('@monaco-editor/react'), { ssr: false })`).
 - `git diff --check`: exited `0` with no whitespace errors.
