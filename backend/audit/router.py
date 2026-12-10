@@ -8,7 +8,8 @@ from uuid import uuid4
 from fastapi import APIRouter, FastAPI, Query, Request
 from fastapi.responses import JSONResponse
 
-from backend.audit._contracts import AuditEvent, ContractModel, ErrorDetail, ErrorEnvelope
+from backend.audit._contracts import ContractModel, ErrorDetail, ErrorEnvelope
+from backend.core.contracts import AuditTrailResponse
 from backend.audit.faults import (
     FaultInjectionError,
     FaultInjectionMiddleware,
@@ -22,17 +23,6 @@ from backend.audit.ledger import (
 )
 
 
-class AuditTrailResponse(ContractModel):
-    """Response schema for GET /api/runs/{run_id}/audit."""
-
-    run_id: str
-    verified: bool
-    event_count: int
-    head_hash: str
-    tamper_detail: str | None = None
-    events: list[AuditEvent]
-
-
 class BenchmarkRunRequest(ContractModel):
     """Request schema for POST /api/benchmarks/run."""
 
@@ -40,8 +30,6 @@ class BenchmarkRunRequest(ContractModel):
     module: str = "VALENGN"
     run_id: str | None = None
     cases: list[dict[str, Any]] | None = None
-
-
 router = APIRouter(prefix="/api", tags=["audit"])
 
 

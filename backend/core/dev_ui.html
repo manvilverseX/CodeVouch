@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>CodeVouch Dev UI</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 820px; margin: 2rem auto; padding: 0 1rem; background: #0f172a; color: #e2e8f0; }
+    h1 { font-size: 1.4rem; margin-bottom: 0.25rem; }
+    .sub { color: #94a3b8; font-size: 0.9rem; margin-bottom: 1.5rem; }
+    .row { display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+    select, button { padding: 0.5rem 0.9rem; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; cursor: pointer; }
+    button.primary { background: #2563eb; border-color: #2563eb; font-weight: 600; }
+    pre { background: #020617; border: 1px solid #1e293b; border-radius: 8px; padding: 1rem; overflow-x: auto; font-size: 0.85rem; line-height: 1.45; }
+  </style>
+</head>
+<body>
+  <h1>CodeVouch Developer Console (<code>APP_ENV=dev</code>)</h1>
+  <p class="sub">Thin REST client for public API smoke checks. Zero business logic.</p>
+
+  <div class="row">
+    <label for="moduleSelect">Module:</label>
+    <select id="moduleSelect">
+      <option value="VALENGN" selected>VALENGN</option>
+      <option value="INTCALC">INTCALC</option>
+    </select>
+    <button class="primary" onclick="createRun()">Create v0 Run</button>
+    <button onclick="callGet('/api/health')">GET /api/health</button>
+    <button onclick="callGet('/api/runs')">GET /api/runs</button>
+    <button onclick="callGet('/openapi.json')">GET /openapi.json</button>
+  </div>
+
+  <pre id="output">Click an action above to inspect the API response...</pre>
+
+  <script>
+    const outputEl = document.getElementById("output");
+
+    async function callGet(path) {
+      outputEl.textContent = `Loading ${path}...`;
+      const res = await fetch(path);
+      const data = await res.json();
+      outputEl.textContent = JSON.stringify(data, null, 2);
+    }
+
+    async function createRun() {
+      const module = document.getElementById("moduleSelect").value;
+      outputEl.textContent = `Creating v0 run for ${module}...`;
+      const res = await fetch("/api/runs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ module, baseline: "B2" }),
+      });
+      const data = await res.json();
+      outputEl.textContent = JSON.stringify(data, null, 2);
+    }
+  </script>
+</body>
+</html>
