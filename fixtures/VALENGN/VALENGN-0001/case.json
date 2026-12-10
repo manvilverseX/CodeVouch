@@ -1,0 +1,11 @@
+{
+  "case_id": "VALENGN-0001",
+  "module": "VALENGN",
+  "split": "repair",
+  "as_of_date": "20260329",
+  "origin": "manual",
+  "inputs": {
+    "function_code": "VDAT",
+    "input_data": "20240229                                                                        "
+  }
+}
