@@ -1,0 +1,1000 @@
+'use client';
+
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  AlertTriangle,
+  CheckCircle2,
+  Clock,
+  Code2,
+  Edit3,
+  FileCheck2,
+  Loader2,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  ThumbsDown,
+  ThumbsUp,
+} from 'lucide-react';
+import CodeEditor from '@/components/CodeEditor';
+import { EmptyState } from '@/components/WorkspaceStates';
+import type {
+  AuditTrailResponse,
+  ChangeReviewRequest,
+  ChangeUnit,
+  ExtractedRule,
+  ParityResult,
+  RunResponse,
+} from '@/lib/api-types';
+
+export interface PerChangeReviewUiState {
+  isSubmitting: boolean;
+  success?: {
+    action: ChangeReviewRequest['action'];
+    state: ChangeUnit['state'];
+    reverifyTriggered: boolean;
+    auditHeadHash?: string | null;
+    auditEventCount: number;
+  };
+  error?: {
+    status?: number;
+    code: string;
+    message: string;
+    retryable: boolean;
+    attempt: number;
+  };
+}
+
+export type ParityOverallStatus =
+  | 'not_run'
+  | 'unavailable'
+  | 'match_unconfirmed'
+  | 'mismatch'
+  | 'error';
+
+export function summarizeParityResults(
+  run: RunResponse | null,
+  parityResults: ParityResult[],
+): {
+  status: ParityOverallStatus;
+  matchCount: number;
+  mismatchCount: number;
+  errorCount: number;
+} {
+  if (!run) {
+    return { status: 'not_run', matchCount: 0, mismatchCount: 0, errorCount: 0 };
+  }
+  if (parityResults.length === 0) {
+    return { status: 'unavailable', matchCount: 0, mismatchCount: 0, errorCount: 0 };
+  }
+  let matchCount = 0;
+  let mismatchCount = 0;
+  let errorCount = 0;
+  for (const item of parityResults) {
+    if (item.verdict === 'match') {
+      matchCount += 1;
+    } else if (item.verdict === 'mismatch') {
+      mismatchCount += 1;
+    } else {
+      errorCount += 1;
+    }
+  }
+  if (errorCount > 0) {
+    return { status: 'error', matchCount, mismatchCount, errorCount };
+  }
+  if (mismatchCount > 0) {
+    return { status: 'mismatch', matchCount, mismatchCount, errorCount };
+  }
+  return { status: 'match_unconfirmed', matchCount, mismatchCount, errorCount };
+}
+
+function formatLineRanges(lines: ExtractedRule['lines'] | ChangeUnit['legacy_lines']): string {
+  if (!lines || lines.length === 0) {
+    return 'None';
+  }
+  return lines.map((range) => `${range.file}:${range.start}-${range.end}`).join(', ');
+}
+
+function validateEditedJava(draft: string, original: string): string | null {
+  if (!draft.trim()) {
+    return 'Edited Java code cannot be empty.';
+  }
+  if (draft === original) {
+    return 'Modify the Java code before submitting for re-verification.';
+  }
+  if (!/\b(class|interface|enum|record)\s+[A-Za-z_][A-Za-z0-9_]*/.test(draft)) {
+    return 'Edited Java code must include a valid Java type declaration (e.g. class Name).';
+  }
+  return null;
+}
+
+function verdictBadgeClasses(verdict: ParityResult['verdict']): string {
+  switch (verdict) {
+    case 'match':
+      return 'border-sky-500/40 bg-sky-500/10 text-sky-300';
+    case 'mismatch':
+      return 'border-amber-500/40 bg-amber-500/10 text-amber-300';
+    case 'legacy_error':
+    case 'candidate_error':
+      return 'border-rose-500/40 bg-rose-500/10 text-rose-300';
+  }
+}
+
+function changeStateBadgeClasses(state: ChangeUnit['state']): string {
+  switch (state) {
+    case 'accepted':
+      return 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300';
+    case 'rejected':
+      return 'border-rose-500/40 bg-rose-500/10 text-rose-300';
+    case 'rechecked':
+    case 'checked':
+      return 'border-sky-500/40 bg-sky-500/10 text-sky-300';
+    case 'edited':
+    case 'proposed':
+      return 'border-amber-500/40 bg-amber-500/10 text-amber-300';
+  }
+}
+
+function ParityResultList({
+  results,
+  compact = false,
+}: {
+  results: ParityResult[];
+  compact?: boolean;
+}) {
+  if (results.length === 0) {
+    return (
+      <div className="rounded-lg border border-dashed border-slate-800 bg-slate-950/60 px-3 py-2 text-xs text-slate-400">
+        No ParityResult records returned yet (pending / unavailable).
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2.5">
+      {results.map((result, idx) => {
+        const diffs = result.diffs ?? [];
+        return (
+          <div
+            key={`${result.case_id}-${result.channel}-${idx}`}
+            className={`flex flex-col gap-2.5 rounded-lg border border-slate-800 bg-slate-950/80 ${
+              compact ? 'p-3' : 'p-4'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-slate-100">
+                  {result.case_id}
+                </span>
+                <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+                  channel: {result.channel}
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${verdictBadgeClasses(
+                    result.verdict,
+                  )}`}
+                >
+                  verdict: {result.verdict}
+                </span>
+                {result.verdict === 'match' && (
+                  <span className="rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] text-amber-200">
+                    Legacy Compare Unconfirmed
+                  </span>
+                )}
+              </div>
+            </div>
+
+            {diffs.length === 0 ? (
+              <p className="text-xs text-slate-400">
+                {result.verdict === 'match'
+                  ? '0 field diffs returned. Note: confirm legacy GnuCOBOL comparison is enabled before treating match as full COBOL-vs-Java parity.'
+                  : `0 field diffs attached (verdict: ${result.verdict}).`}
+              </p>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
+                <table className="w-full text-left font-mono text-xs">
+                  <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2">Rec</th>
+                      <th className="px-3 py-2">Field</th>
+                      <th className="px-3 py-2">PIC</th>
+                      <th className="px-3 py-2">Kind</th>
+                      <th className="px-3 py-2">Legacy</th>
+                      <th className="px-3 py-2">Candidate</th>
+                      <th className="px-3 py-2">Sources</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800/70 text-slate-200">
+                    {diffs.map((diff, diffIdx) => (
+                      <tr key={`${result.case_id}-diff-${diffIdx}`}>
+                        <td className="px-3 py-2">{diff.record}</td>
+                        <td className="px-3 py-2">{diff.field}</td>
+                        <td className="px-3 py-2 text-slate-400">{diff.pic}</td>
+                        <td className="px-3 py-2 text-amber-300">{diff.kind}</td>
+                        <td className="px-3 py-2 text-slate-300">{diff.legacy}</td>
+                        <td className="px-3 py-2 text-rose-300">{diff.candidate}</td>
+                        <td className="px-3 py-2 text-[11px] text-slate-400">
+                          {diff.legacy_source ? `${diff.legacy_source.file}:${diff.legacy_source.line}` : '—'}
+                          {' / '}
+                          {diff.candidate_source
+                            ? `${diff.candidate_source.file}:${diff.candidate_source.line}`
+                            : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export interface Stage1RulesPanelProps {
+  run: RunResponse | null;
+  rules: ExtractedRule[];
+}
+
+/**
+ * Stage 1 panel displaying real ExtractedRule records returned by the backend.
+ */
+export function Stage1RulesPanel({ run, rules }: Stage1RulesPanelProps) {
+  if (!run) {
+    return (
+      <EmptyState
+        title="Stage 1 pending — no run executed yet"
+        description="Click 'Create & Execute' to run Stage 1 business-rule extraction on the selected module."
+      />
+    );
+  }
+
+  if (rules.length === 0) {
+    return (
+      <EmptyState
+        title="No business rules returned"
+        description={`Run ${run.run_id} returned 0 ExtractedRule items for ${run.module}.`}
+      />
+    );
+  }
+
+  const verifiedCount = rules.filter((rule) => rule.static_verified).length;
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-100">
+            Stage 1: Extracted Business Rules ({rules.length})
+          </h3>
+          <p className="text-xs text-slate-400">
+            Static symbol verification passed for {verifiedCount} of {rules.length} rules
+          </p>
+        </div>
+        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/10 px-2.5 py-0.5 font-mono text-[11px] text-emerald-300">
+          {rules.length} rules · {verifiedCount} static_verified
+        </span>
+      </div>
+
+      <div className="space-y-3">
+        {rules.map((rule) => (
+          <article
+            key={rule.rule_id}
+            className="flex flex-col gap-2.5 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded border border-sky-500/40 bg-sky-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-sky-200">
+                  {rule.rule_id}
+                </span>
+                <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] uppercase text-slate-300">
+                  {rule.category}
+                </span>
+                <span className="font-mono text-xs text-slate-400">
+                  {formatLineRanges(rule.lines)}
+                </span>
+              </div>
+
+              <span
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                  rule.static_verified
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                }`}
+              >
+                {rule.static_verified ? (
+                  <>
+                    <CheckCircle2 className="h-3 w-3" />
+                    static_verified: true
+                  </>
+                ) : (
+                  <>
+                    <AlertCircle className="h-3 w-3" />
+                    static_verified: false
+                  </>
+                )}
+              </span>
+            </div>
+
+            <p className="text-sm leading-relaxed text-slate-200">{rule.statement}</p>
+
+            {rule.risk_flags && rule.risk_flags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-amber-300">
+                  Risk flags:
+                </span>
+                {rule.risk_flags.map((flag, idx) => (
+                  <span
+                    key={`${rule.rule_id}-flag-${idx}`}
+                    className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 font-mono text-[11px] text-amber-200"
+                  >
+                    {flag}
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {rule.verified_symbols && rule.verified_symbols.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-400">
+                <span className="font-mono uppercase tracking-wider text-slate-500">Symbols:</span>
+                {rule.verified_symbols.map((sym) => (
+                  <code
+                    key={`${rule.rule_id}-sym-${sym}`}
+                    className="rounded bg-slate-950 px-1.5 py-0.5 font-mono text-slate-300"
+                  >
+                    {sym}
+                  </code>
+                ))}
+              </div>
+            )}
+          </article>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export interface Stage2ParityPanelProps {
+  run: RunResponse | null;
+  parityResults: ParityResult[];
+}
+
+/**
+ * Stage 2/3 Parity panel rendering actual backend verdicts (`match`, `mismatch`,
+ * `legacy_error`, `candidate_error`) and diffs, or pending/unavailable states,
+ * without fabricating evidence or overclaiming COBOL-Java parity.
+ */
+export function Stage2ParityPanel({ run, parityResults }: Stage2ParityPanelProps) {
+  if (!run) {
+    return (
+      <EmptyState
+        title="Stage 2 pending — no run executed yet"
+        description="Execute a live run to inspect fixture verdicts, output channels, and execution telemetry."
+      />
+    );
+  }
+
+  const summary = summarizeParityResults(run, parityResults);
+
+  const bannerConfig = (() => {
+    switch (summary.status) {
+      case 'unavailable':
+        return {
+          tone: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
+          icon: <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />,
+          title: 'Stage 2 Parity Evidence Unavailable / Pending',
+          body: 'The backend has not returned any ParityResult records for this run yet.',
+          statusLabel: 'Unavailable / Pending',
+          statusColor: 'text-amber-300',
+        };
+      case 'error':
+        return {
+          tone: 'border-rose-500/40 bg-rose-500/10 text-rose-200',
+          icon: <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-300" />,
+          title: `Sandbox Execution Error (${summary.errorCount} result${summary.errorCount === 1 ? '' : 's'})`,
+          body: 'One or more fixtures returned legacy_error or candidate_error. Inspect diagnostics below before accepting changes.',
+          statusLabel: `Execution Error (${summary.errorCount})`,
+          statusColor: 'text-rose-300',
+        };
+      case 'mismatch':
+        return {
+          tone: 'border-amber-500/40 bg-amber-500/10 text-amber-200',
+          icon: <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-300" />,
+          title: `Parity Mismatch Detected (${summary.mismatchCount} of ${parityResults.length})`,
+          body: 'The backend reported field differences between legacy COBOL and candidate Java outputs. Review the FieldDiff details below.',
+          statusLabel: `Mismatch (${summary.mismatchCount})`,
+          statusColor: 'text-amber-300',
+        };
+      case 'match_unconfirmed':
+      default:
+        return {
+          tone: 'border-sky-500/40 bg-sky-500/10 text-sky-200',
+          icon: <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />,
+          title: `Backend Verdicts Returned: ${summary.matchCount}/${parityResults.length} Match (Legacy Comparison Unconfirmed)`,
+          body: 'The OpenAPI response does not expose whether compare_legacy ran GnuCOBOL or skipped legacy comparison. Treat match as Java execution verified unless legacy comparison is confirmed in your backend.',
+          statusLabel: `Match (${summary.matchCount}) · Unconfirmed`,
+          statusColor: 'text-sky-300',
+        };
+    }
+  })();
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div role="note" className={`flex items-start gap-3 rounded-xl border p-4 ${bannerConfig.tone}`}>
+        {bannerConfig.icon}
+        <div className="space-y-1 text-xs">
+          <p className="font-semibold">{bannerConfig.title}</p>
+          <p className="leading-relaxed opacity-90">{bannerConfig.body}</p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            Observed Verdict Summary
+          </div>
+          <div className={`mt-1 font-mono text-sm font-semibold ${bannerConfig.statusColor}`}>
+            {bannerConfig.statusLabel}
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            Repair Attempts
+          </div>
+          <div className="mt-1 font-mono text-sm font-semibold text-slate-100">
+            {run.repair_attempts ?? 0}
+          </div>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-3.5">
+          <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+            Returned Parity Records
+          </div>
+          <div className="mt-1 font-mono text-sm font-semibold text-slate-100">
+            {parityResults.length}
+          </div>
+        </div>
+      </div>
+
+      {parityResults.length === 0 ? (
+        <EmptyState
+          title="Stage 2 parity records pending"
+          description="No ParityResult entries were returned for this run."
+        />
+      ) : (
+        <ParityResultList results={parityResults} />
+      )}
+
+      {run.token_ledger && run.token_ledger.length > 0 && (
+        <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+          <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Execution Token Ledger
+          </h4>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left font-mono text-xs">
+              <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+                <tr>
+                  <th className="py-1.5 pr-3">Stage</th>
+                  <th className="py-1.5 pr-3">Model</th>
+                  <th className="py-1.5 pr-3">Total Tokens</th>
+                  <th className="py-1.5 pr-3">Cost (USD)</th>
+                  <th className="py-1.5">Latency</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/60 text-slate-200">
+                {run.token_ledger.map((entry, idx) => (
+                  <tr key={`${entry.stage}-${idx}`}>
+                    <td className="py-1.5 pr-3">{entry.stage}</td>
+                    <td className="py-1.5 pr-3 text-slate-400">{entry.model}</td>
+                    <td className="py-1.5 pr-3">{entry.total_tokens}</td>
+                    <td className="py-1.5 pr-3">${entry.estimated_cost_usd}</td>
+                    <td className="py-1.5">{entry.latency_ms} ms</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+interface ChangeUnitReviewCardProps {
+  change: ChangeUnit;
+  linkedRules: ExtractedRule[];
+  reviewUiState?: PerChangeReviewUiState;
+  disableActions: boolean;
+  onSubmitReview: (changeId: string, payload: ChangeReviewRequest) => Promise<boolean>;
+}
+
+/**
+ * Independent review card for a single ChangeUnit with its own Java editor,
+ * associated rule/parity evidence, client validation, and Accept/Edit/Reject controls.
+ */
+function ChangeUnitReviewCard({
+  change,
+  linkedRules,
+  reviewUiState,
+  disableActions,
+  onSubmitReview,
+}: ChangeUnitReviewCardProps) {
+  const [isEditingJava, setIsEditingJava] = useState(false);
+  const [draftJavaCode, setDraftJavaCode] = useState(change.java_code);
+  const [reason, setReason] = useState('');
+  const [validationError, setValidationError] = useState<string | null>(null);
+  const localSubmittingRef = useRef(false);
+
+  useEffect(() => {
+    setDraftJavaCode(change.java_code);
+    setIsEditingJava(false);
+    setValidationError(null);
+  }, [change.change_id, change.java_code]);
+
+  const isSubmitting = Boolean(reviewUiState?.isSubmitting);
+  const buttonsDisabled = isSubmitting || disableActions;
+
+  const handleAction = async (action: ChangeReviewRequest['action']) => {
+    if (localSubmittingRef.current || buttonsDisabled) {
+      return;
+    }
+    setValidationError(null);
+
+    if (action === 'accept' && !change.evidence_valid && !reason.trim()) {
+      setValidationError(
+        'Accepting a ChangeUnit when evidence_valid is false requires a non-empty typed reason.',
+      );
+      return;
+    }
+
+    if (action === 'edit') {
+      const javaError = validateEditedJava(draftJavaCode, change.java_code);
+      if (javaError) {
+        setValidationError(javaError);
+        return;
+      }
+    }
+
+    localSubmittingRef.current = true;
+    try {
+      const ok = await onSubmitReview(change.change_id, {
+        action,
+        edited_code: action === 'edit' ? draftJavaCode : null,
+        reason: reason.trim() ? reason.trim() : null,
+      });
+
+      if (ok) {
+        setIsEditingJava(false);
+        setReason('');
+      }
+    } finally {
+      localSubmittingRef.current = false;
+    }
+  };
+
+  const changeParity = change.parity_results ?? [];
+
+  return (
+    <article
+      aria-label={`ChangeUnit ${change.change_id}`}
+      className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <div className="flex flex-wrap items-center gap-2">
+          <Code2 className="h-4 w-4 text-sky-400" />
+          <span className="font-mono text-sm font-semibold text-slate-100">
+            {change.change_id}
+          </span>
+          <span
+            className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${changeStateBadgeClasses(
+              change.state,
+            )}`}
+          >
+            state: {change.state}
+          </span>
+          <span
+            className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] ${
+              change.evidence_valid
+                ? 'border-sky-500/40 bg-sky-500/10 text-sky-200'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+            }`}
+          >
+            evidence_valid: {String(change.evidence_valid)}
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2 font-mono text-[11px] text-slate-400">
+          {change.updated_at && <span>updated: {change.updated_at}</span>}
+        </div>
+      </div>
+
+      {isSubmitting && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-lg border border-sky-500/40 bg-sky-500/10 px-3 py-2 text-xs text-sky-200"
+        >
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          <span>
+            {isEditingJava
+              ? `Submitting edited Java code for ${change.change_id} and running sandbox re-verification…`
+              : `Submitting review decision for ${change.change_id}…`}
+          </span>
+        </div>
+      )}
+
+      {reviewUiState?.success && !isSubmitting && (
+        <div
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-200"
+        >
+          <span>
+            Saved <strong>{reviewUiState.success.action}</strong> → state:{' '}
+            <code className="font-mono">{reviewUiState.success.state}</code> ·
+            reverify_triggered:{' '}
+            <code className="font-mono">{String(reviewUiState.success.reverifyTriggered)}</code>
+          </span>
+          <span className="font-mono text-[11px] text-emerald-300/90">
+            audit events: {reviewUiState.success.auditEventCount}
+          </span>
+        </div>
+      )}
+
+      {reviewUiState?.error && !isSubmitting && (
+        <div
+          role="alert"
+          className="flex flex-col gap-1 rounded-lg border border-rose-500/40 bg-rose-950/30 px-3 py-2.5 text-xs text-rose-200"
+        >
+          <div className="flex flex-wrap items-center gap-2 font-mono">
+            <span className="rounded border border-rose-500/40 bg-rose-500/15 px-1.5 py-0.5 text-[10px]">
+              {reviewUiState.error.status && reviewUiState.error.status > 0
+                ? `HTTP ${reviewUiState.error.status}`
+                : 'NETWORK ERROR'}
+            </span>
+            <span className="font-semibold">{reviewUiState.error.code}</span>
+            <span className="text-[11px] text-rose-300/80">
+              retryable: {String(reviewUiState.error.retryable)} · attempt:{' '}
+              {reviewUiState.error.attempt}
+            </span>
+          </div>
+          <p>{reviewUiState.error.message}</p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+        <div className="flex flex-col gap-3 lg:col-span-8">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950/70 px-3.5 py-2 text-xs">
+            <div className="font-mono text-slate-300">
+              {change.java_package ? `${change.java_package}.` : ''}
+              {change.java_class || 'JavaTranslation'}
+            </div>
+            <button
+              type="button"
+              disabled={buttonsDisabled}
+              onClick={() => {
+                setIsEditingJava((prev) => !prev);
+                setDraftJavaCode(change.java_code);
+                setValidationError(null);
+              }}
+              className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
+                isEditingJava
+                  ? 'border-sky-500/50 bg-sky-500/15 text-sky-200'
+                  : 'border-slate-700 bg-slate-950 text-slate-300 hover:text-white'
+              }`}
+            >
+              <Edit3 className="h-3 w-3" />
+              {isEditingJava ? 'Cancel Edit Mode' : 'Edit Java Code'}
+            </button>
+          </div>
+
+          <CodeEditor
+            value={isEditingJava ? draftJavaCode : change.java_code}
+            language="java"
+            theme="vs-dark"
+            height="380px"
+            readOnly={!isEditingJava || buttonsDisabled}
+            onChange={(nextValue) => setDraftJavaCode(nextValue ?? '')}
+          />
+
+          <div className="space-y-2">
+            <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+              Associated Parity Evidence ({changeParity.length})
+            </div>
+            <ParityResultList results={changeParity} compact />
+          </div>
+        </div>
+
+        <aside className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/60 p-4 lg:col-span-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-slate-300">
+            Linked Evidence & Review
+          </div>
+
+          <dl className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950 p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <dt className="text-slate-400">Module</dt>
+              <dd className="font-mono text-slate-200">{change.module}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-2">
+              <dt className="text-slate-400">Rule IDs</dt>
+              <dd className="text-right font-mono text-slate-200">
+                {change.rule_ids && change.rule_ids.length > 0
+                  ? change.rule_ids.join(', ')
+                  : 'None'}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-2">
+              <dt className="text-slate-400">Legacy Lines</dt>
+              <dd className="text-right font-mono text-slate-200">
+                {formatLineRanges(change.legacy_lines)}
+              </dd>
+            </div>
+            {change.review_reason && (
+              <div className="flex items-start justify-between gap-2">
+                <dt className="text-slate-400">Last Reason</dt>
+                <dd className="text-right text-slate-200">{change.review_reason}</dd>
+              </div>
+            )}
+          </dl>
+
+          {linkedRules.length > 0 && (
+            <div className="space-y-1.5 rounded-lg border border-slate-800 bg-slate-950 p-3">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+                Referenced Rules ({linkedRules.length})
+              </div>
+              <ul className="space-y-1.5 text-xs text-slate-300">
+                {linkedRules.map((rule) => (
+                  <li key={rule.rule_id} className="leading-snug">
+                    <span className="font-mono text-sky-300">{rule.rule_id}</span>:{' '}
+                    {rule.statement}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="flex flex-col gap-1.5">
+            <label
+              htmlFor={`review-reason-${change.change_id}`}
+              className="text-xs font-medium text-slate-300"
+            >
+              Review Reason {!change.evidence_valid && '(Required for Accept)'}
+            </label>
+            <textarea
+              id={`review-reason-${change.change_id}`}
+              rows={2}
+              disabled={buttonsDisabled}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Optional rationale (required if accepting with evidence_valid=false)"
+              className="w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-sky-500 focus:outline-none disabled:opacity-50"
+            />
+          </div>
+
+          {validationError && (
+            <p className="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">
+              {validationError}
+            </p>
+          )}
+
+          <div className="mt-auto grid grid-cols-1 gap-2">
+            <button
+              type="button"
+              disabled={buttonsDisabled}
+              onClick={() => void handleAction('accept')}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-3 py-2 text-xs font-medium text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ThumbsUp className="h-3.5 w-3.5" />
+              {isSubmitting ? 'Submitting…' : 'Accept'}
+            </button>
+            <button
+              type="button"
+              disabled={buttonsDisabled || !isEditingJava}
+              onClick={() => void handleAction('edit')}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 px-3 py-2 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <FileCheck2 className="h-3.5 w-3.5" />
+              {isSubmitting && isEditingJava ? 'Re-verifying…' : 'Save Edit & Reverify'}
+            </button>
+            <button
+              type="button"
+              disabled={buttonsDisabled}
+              onClick={() => void handleAction('reject')}
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-2 text-xs font-medium text-rose-200 transition hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <ThumbsDown className="h-3.5 w-3.5" />
+              {isSubmitting ? 'Submitting…' : 'Reject'}
+            </button>
+          </div>
+        </aside>
+      </div>
+    </article>
+  );
+}
+
+export interface Stage3TranslationPanelProps {
+  run: RunResponse | null;
+  rules: ExtractedRule[];
+  changes: ChangeUnit[];
+  audit: AuditTrailResponse | null;
+  auditPending: boolean;
+  reviewStates: Record<string, PerChangeReviewUiState>;
+  isRefreshing: boolean;
+  isExecuting: boolean;
+  onRefreshChanges: () => void;
+  onRefreshAudit: () => void;
+  onSubmitReview: (changeId: string, payload: ChangeReviewRequest) => Promise<boolean>;
+}
+
+/**
+ * Stage 3 Per-Change Review Workspace displaying every ChangeUnit independently,
+ * plus change-list refresh and cryptographic audit chain inspection.
+ */
+export function Stage3TranslationPanel({
+  run,
+  rules,
+  changes,
+  audit,
+  auditPending,
+  reviewStates,
+  isRefreshing,
+  isExecuting,
+  onRefreshChanges,
+  onRefreshAudit,
+  onSubmitReview,
+}: Stage3TranslationPanelProps) {
+  const rulesById = useMemo(() => {
+    const map = new Map<string, ExtractedRule>();
+    for (const rule of rules) {
+      map.set(rule.rule_id, rule);
+    }
+    return map;
+  }, [rules]);
+
+  if (!run) {
+    return (
+      <EmptyState
+        title="Stage 3 pending — no run executed yet"
+        description="Execute a live run to inspect generated Java BigDecimal code and submit per-change reviews."
+      />
+    );
+  }
+
+  const stateCounts = changes.reduce<Record<string, number>>((acc, item) => {
+    acc[item.state] = (acc[item.state] ?? 0) + 1;
+    return acc;
+  }, {});
+
+  return (
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
+        <div>
+          <h3 className="text-sm font-semibold text-slate-100">
+            Stage 3: Per-Change Review Workspace ({changes.length})
+          </h3>
+          <p className="text-xs text-slate-400">
+            {changes.length === 0
+              ? 'No ChangeUnits returned yet.'
+              : Object.entries(stateCounts)
+                  .map(([state, count]) => `${count} ${state}`)
+                  .join(' · ')}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          disabled={isRefreshing || isExecuting}
+          onClick={onRefreshChanges}
+          className="inline-flex items-center gap-1.5 rounded border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-300 transition hover:border-slate-600 hover:text-white disabled:opacity-50"
+        >
+          <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
+          Refresh Changes
+        </button>
+      </div>
+
+      {changes.length === 0 ? (
+        <EmptyState
+          title="No Java ChangeUnits returned"
+          description={`Run ${run.run_id} has no ChangeUnit outputs yet.`}
+          action={
+            <button
+              type="button"
+              disabled={isRefreshing || isExecuting}
+              onClick={onRefreshChanges}
+              className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
+              Refresh Changes
+            </button>
+          }
+        />
+      ) : (
+        <div className="space-y-4">
+          {changes.map((change) => {
+            const linkedRules = (change.rule_ids ?? [])
+              .map((id) => rulesById.get(id))
+              .filter((r): r is ExtractedRule => Boolean(r));
+            return (
+              <ChangeUnitReviewCard
+                key={change.change_id}
+                change={change}
+                linkedRules={linkedRules}
+                reviewUiState={reviewStates[change.change_id]}
+                disableActions={isExecuting}
+                onSubmitReview={onSubmitReview}
+              />
+            );
+          })}
+        </div>
+      )}
+
+      <section className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            {audit?.verified ? (
+              <ShieldCheck className="h-4 w-4 text-emerald-400" />
+            ) : (
+              <ShieldAlert className="h-4 w-4 text-amber-400" />
+            )}
+            <h4 className="text-sm font-semibold text-slate-100">Cryptographic Audit Trail</h4>
+            {audit ? (
+              <span
+                className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${
+                  audit.verified
+                    ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                    : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                }`}
+              >
+                verified: {String(audit.verified)} · {audit.event_count} events
+              </span>
+            ) : (
+              <span className="rounded-full border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-400">
+                {auditPending ? 'Pending audit events' : 'Not loaded'}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            disabled={isExecuting}
+            onClick={onRefreshAudit}
+            className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2.5 py-1 text-xs text-slate-300 transition hover:border-slate-600 hover:text-white disabled:opacity-50"
+          >
+            <RefreshCw className="h-3 w-3" />
+            Refresh Audit
+          </button>
+        </div>
+
+        {audit ? (
+          <div className="space-y-2">
+            <div className="font-mono text-[11px] text-slate-400">
+              head_hash: <span className="text-slate-200">{audit.head_hash}</span>
+              {audit.tamper_detail && (
+                <span className="ml-2 text-rose-300">({audit.tamper_detail})</span>
+              )}
+            </div>
+            <div className="space-y-1.5">
+              {audit.events.map((event, idx) => (
+                <div
+                  key={`${event.event_hash}-${idx}`}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-800 bg-slate-950 px-3 py-2 font-mono text-xs"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-slate-500">#{event.seq ?? idx}</span>
+                    <span className="font-semibold text-sky-300">{event.event_type}</span>
+                  </div>
+                  <span className="text-[11px] text-slate-400">{event.timestamp}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-slate-400">
+            Audit chain events appear once execution completes (`GET /api/runs/{'{run_id}'}/audit`).
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}
