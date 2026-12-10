@@ -148,6 +148,23 @@ def test_execute_valengn_runs_stage1_stage2_canonical_fixtures_and_stage3(
         "stage3_completed",
     ]
     s2_payload = audit_body["events"][1]["payload"]
-    assert s2_payload["fixture_count"] == 9
+    # C15: Stage 2 characterizes the 7 repair cases; held-out VALENGN-0007/0009 never reach its prompt.
+    assert s2_payload["fixture_count"] == 7
+    assert "VALENGN-0007" not in s2_payload["case_ids"] and "VALENGN-0009" not in s2_payload["case_ids"]
+
+    # C8 evidence digests recompute from the returned artifacts.
+    from backend.core.evidence import parity_digest, rules_digest, sha256_text
+    from backend.core.contracts import ExtractedRule, ParityResult
+
+    s3_payload = audit_body["events"][2]["payload"]
+    rules = [ExtractedRule.model_validate(r) for r in body["rules"]]
+    assert s3_payload["rules_sha256"] == rules_digest(rules)
+    assert s3_payload["heldout_case_ids"] == ["VALENGN-0007", "VALENGN-0009"]
+    assert s3_payload["split_manifest_sha256"] == "4f5428b9b4230935b9a118b20d56d94d982d7168f4fa80f25bd63e68068a573d"
+    change = body["changes"][0]
+    assert s3_payload["changes"][0]["java_sha256"] == sha256_text(change["java_code"])
+    assert s3_payload["changes"][0]["parity_sha256"] == parity_digest(
+        [ParityResult.model_validate(p) for p in change["parity_results"]]
+    )
     assert "pass_rate" in s2_payload
     assert "statement_coverage" in s2_payload

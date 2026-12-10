@@ -15,19 +15,18 @@ from pathlib import Path
 
 from backend.core.contracts import (
     SANDBOX_TIMEOUT_MUTATE_S,
-    SANDBOX_TIMEOUT_RUN_S,
     CanonicalFixture,
     SandboxKind,
     SandboxRunRequest,
     SandboxStatus,
 )
 from backend.core.sandbox_client import SandboxClient
+from backend.sandboxes.gnucobol.intcalc_driver import build_intcalc_run_request
 from eval.baselines import _git_sha
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 SAMPLES_DIR = REPO_ROOT / "samples" / "cobol-banking-masterclass"
 MUTANTS_DIR = REPO_ROOT / "eval" / "mutants"
-DRIVER_PATH = REPO_ROOT / "eval" / "intcalc_driver.cbl"
 RUNS_DIR = REPO_ROOT / "reports" / "runs"
 REPORT = "INTEREST.RPT"
 PIT_XML = "pit-report/mutations.xml"
@@ -48,29 +47,6 @@ def _lf(path: Path) -> str:
 
 def load_cases(path: Path) -> list[CanonicalFixture]:
     return [CanonicalFixture.model_validate(c) for c in json.loads(path.read_text(encoding="utf-8"))]
-
-
-def account_lines(case: CanonicalFixture) -> str:
-    """Fixed-width records for intcalc_driver.cbl. Rejects values that would be cut off silently."""
-    widths = (
-        ("ACCT-NUMBER", 16),
-        ("ACCT-TYPE", 2),
-        ("ACCT-STATUS", 1),
-        ("ACCT-CURRENT-BAL", 20),
-        ("ACCT-INTEREST-RATE", 20),
-        ("ACCT-OPEN-DATE", 8),
-        ("ACCT-LAST-STMT-DATE", 8),
-    )
-    rows = []
-    for account in case.inputs["accounts"]:
-        row = ""
-        for field, width in widths:
-            value = str(account[field])
-            if len(value) > width or "\n" in value:
-                raise ValueError(f"{case.case_id}: {field}={value!r} does not fit {width} characters")
-            row += value.ljust(width)
-        rows.append(row)
-    return "\n".join(rows) + "\n"
 
 
 def apply_patch(source: str, patch: str) -> str:
@@ -94,19 +70,16 @@ def apply_patch(source: str, patch: str) -> str:
 
 
 def intcalc_request(intcalc: str, case: CanonicalFixture) -> SandboxRunRequest:
-    """C1 request that loads the case's accounts through the stand-in driver and runs INTCALC."""
-    files = {"INTCALCDRV.cbl": _b64(_lf(DRIVER_PATH)), "src/INTCALC.cbl": _b64(intcalc)}
-    for name in ("ACCTREC.cpy", "DATEUTIL.cpy"):
-        files[f"src/{name}"] = _b64(_lf(SAMPLES_DIR / name))
-    files["intcalc_accounts.txt"] = _b64(account_lines(case))
-    return SandboxRunRequest(
+    """C1 request that runs INTCALC source text (pinned or a mutated copy) on one case.
+
+    Uses the same ACCTREC-validated loader as Stage 3, held-out scoring and the R4 check
+    (backend/sandboxes/gnucobol/intcalc_driver.py), so every INTCALC number has one oracle.
+    """
+    return build_intcalc_run_request(
+        case.model_dump(mode="json"),
+        samples_dir=SAMPLES_DIR,
         job_id=f"intcalc-{case.case_id}",
-        kind=SandboxKind.RUN,
-        workdir_files=files,
-        entrypoint="INTCALCDRV.cbl",
-        env={"AS_OF_DATE": case.as_of_date},
-        timeout_s=SANDBOX_TIMEOUT_RUN_S,
-        collect=["stdout", "stderr", REPORT],
+        intcalc_source=intcalc,
     )
 
 
