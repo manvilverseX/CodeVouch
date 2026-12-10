@@ -1,9 +1,11 @@
 # Phase 2 Update — Bhuvan (Sandboxes & Verification)
 
 ## Commit SHA
-- Branch: `feat/bhuvan-phase2` (branched from `main` at `0359043`)
+- Branch: `feat/bhuvan-phase2` (original base `0359043`, reconciled with `main` at `8cc2f33` which includes `fd840df`)
 - Phase 2 implementation commit: `94445fd` (`feat(phase2): add copybook parser, semantic diff, stage 2 validation, and VALENGN fixtures`)
-- Report commit: committed on `feat/bhuvan-phase2` immediately after `94445fd`
+- Initial Phase 2 report commit: `f653a2b` (`docs(phase2): add Bhuvan Phase 2 completion report`)
+- Merge commit from `main`: `277663d` (`Merge branch 'main' into feat/bhuvan-phase2`, integrating `0359043..8cc2f33` with zero conflicts)
+- Report update commit: committed on `feat/bhuvan-phase2` immediately after `277663d`
 - Feature branch push status: Pushed to `origin/feat/bhuvan-phase2` (not merged to `main`; PR to `main` still needs to be opened)
 
 ## Files changed
@@ -38,19 +40,19 @@
 - **Copybook Parser (`test_copybook_parser.py`):** 4 tests passing covering `parse_pic`, all 4 standard copybooks (`ACCTREC.cpy`, `TXNREC.cpy`, `DATEUTIL.cpy`, `ERRCODES.cpy`), `COMP-3` pack/unpack, `DISPLAY` overpunch signs, `REDEFINES`/`OCCURS`, record decoding, and `TypeError` on `float`.
 - **Semantic Diff (`test_semantic_diff.py`):** 5 tests passing covering the `10.50` vs `10.49` (`0.01` seeded discrepancy -> `ParityVerdict.MISMATCH`, `DiffKind.ROUNDING`) regression across `INTEREST.RPT` text/report/records and real `javac`/`java` execution via `backend/sandboxes/java_jacoco/runner.py`, all 6 `DiffKind` values, `linkage`, and `stdout`.
 - **Stage 2 Rule Validation (`test_stage2_tests.py`):** 4 tests passing covering C2 fixture loading (`VALENGN-0001`..`VALENGN-0009`), Stage 1 `ExtractedRule` predictions, Rule-Validation Pass Rate (`7/9 = 0.7778` with 2 seeded prediction mismatches producing 4 individual field flags), `FULL` path `stdout` + `linkage` comparison, GnuCOBOL `-ftrace` statement & paragraph coverage (`7/7` paragraphs = `1.0`, zero branch coverage), and `SandboxClient` -> `gnucobol/runner.py` HTTP `POST /run` contract integration.
-- **Full Repository Suite & CI Guardrails:** All 53 tests (including existing Stage 3 tests in `backend/tests/test_stage3_translate.py`) and all `eval/ci_checks.py` and `verify_phase1_sandboxes.py` checks pass.
+- **Full Repository Suite & CI Guardrails:** All 64 tests (including existing Stage 3 tests in `backend/tests/test_stage3_translate.py` and updated `main` tests from `fd840df`..`8cc2f33`) and all `eval/ci_checks.py` and `verify_phase1_sandboxes.py` checks pass.
 
 ### Actual Commands Executed & Output
 1. `.\.venv311\Scripts\python.exe -m pytest -v` (exit code `0`):
 ```text
-53 passed in 7.69s
+64 passed in 6.96s
 ```
    Included:
    - `backend/tests/test_copybook_parser.py`: 4 passed
    - `backend/tests/test_semantic_diff.py`: 5 passed
    - `backend/tests/test_stage2_tests.py`: 4 passed
-   - `backend/tests/test_stage3_translate.py`: 3 passed
-   - Remaining backend, audit, contract, API, prompt guard, repair loop, INTCALC, and CI tests: 37 passed
+   - `backend/tests/test_stage3_translate.py`: 6 passed
+   - Remaining backend, audit, contract, API, prompt guard, repair loop, INTCALC, baseline, adjudication, and CI tests: 45 passed
 
 2. `.\.venv311\Scripts\python.exe eval\ci_checks.py` (exit code `0`):
 ```text
@@ -77,6 +79,6 @@ PASS: VALENGN driver AS_OF_DATE determinism and -I include paths verified
 None
 
 ## Entry state for next phase
-- `feat/bhuvan-phase2` implements the Phase 2 copybook parser, C3 semantic field diff, Stage 2 rule validation for `VALENGN.cbl`, and canonical `fixtures/VALENGN/*/case.json` fixtures, verified by 53 passing pytest cases and passing CI checks.
+- `feat/bhuvan-phase2` implements the Phase 2 copybook parser, C3 semantic field diff, Stage 2 rule validation for `VALENGN.cbl`, and canonical `fixtures/VALENGN/*/case.json` fixtures, reconciled onto latest `main` (`8cc2f33` / `fd840df`) and verified by 64 passing pytest cases and passing CI checks.
 - Remaining limitations before Phase 3: run live `docker compose --profile full up --build` verification on a host with Docker Desktop running to exercise live `cobc` `-ftrace` output end-to-end against `sandbox-cobol`.
 - Next phase (Phase 3 on `feat/bhuvan-phase3` from updated `main`): implement deterministic Repair vs. Held-Out split (`fixtures/<MODULE>/split.json`) + `PIC` boundary generator, `INTCALC` `ACCTMAST.DAT` loader harness + `.xx5` empirical rounding check, and C4 runtime `trace.jsonl` -> `file:line` mapper.
