@@ -14,6 +14,7 @@ from backend.core.contracts import (
     SandboxKind,
     SandboxRunRequest,
 )
+from backend.sandboxes.clock_pinning import validate_as_of_date
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_SAMPLES_DIR = REPO_ROOT / "samples" / "cobol-banking-masterclass"
@@ -90,15 +91,25 @@ def load_valengn_case(case_source: Path | dict[str, Any]) -> CanonicalFixture:
     fixture = CanonicalFixture.model_validate(data)
     if fixture.module.upper() != "VALENGN":
         raise ValueError(f"Expected VALENGN fixture, got module={fixture.module!r}")
+    validate_as_of_date(fixture.as_of_date)
     return fixture
 
 
 def format_valengn_input_line(fixture: CanonicalFixture) -> str:
     """Format fixed-width 84-char record (PIC X(4) function_code + PIC X(80) input_data)."""
-    function_code = str(fixture.inputs.get("function_code", "")).strip().upper()
+    raw_fn = fixture.inputs.get("function_code")
+    if raw_fn is None:
+        raise ValueError("VALENGN fixture inputs must include a non-empty 'function_code'.")
+    raw_fn_str = str(raw_fn)
+    if "\n" in raw_fn_str or "\r" in raw_fn_str:
+        raise ValueError("VALENGN function_code must not contain newlines.")
+    function_code = raw_fn_str.strip().upper()
     if not function_code:
         raise ValueError("VALENGN fixture inputs must include a non-empty 'function_code'.")
-    input_data = str(fixture.inputs.get("input_data", ""))
+    raw_data = fixture.inputs.get("input_data", "")
+    input_data = "" if raw_data is None else str(raw_data)
+    if "\n" in input_data or "\r" in input_data:
+        raise ValueError("VALENGN input_data must not contain newlines.")
     return f"{function_code:<4.4s}{input_data:<80.80s}"
 
 

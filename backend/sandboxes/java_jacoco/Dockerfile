@@ -91,6 +91,7 @@ RUN groupadd --system sandbox \
 WORKDIR /app
 
 COPY --chown=sandbox:sandbox backend/core/contracts.py /app/backend/core/contracts.py
+COPY --chown=sandbox:sandbox backend/sandboxes/clock_pinning.py /app/backend/sandboxes/clock_pinning.py
 COPY --chown=sandbox:sandbox backend/sandboxes/java_jacoco/runner.py /app/backend/sandboxes/java_jacoco/runner.py
 
 RUN chown -R sandbox:sandbox /app /opt/venv /opt/sandbox-jars

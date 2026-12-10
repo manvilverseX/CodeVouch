@@ -26,6 +26,8 @@ from backend.sandboxes.clock_pinning import format_cob_current_date, validate_as
 
 COBOL_EXTENSIONS = {".cbl", ".cob"}
 MAX_OUTPUT_BYTES = 2 * 1024 * 1024
+MAX_WORKDIR_BYTES = 16 * 1024 * 1024
+MAX_WORKDIR_FILES = 256
 DEFAULT_TRACE_FILENAME = ".cobol_trace.log"
 
 app = FastAPI(
@@ -52,18 +54,48 @@ def _safe_relative_path(raw_path: str) -> PurePosixPath:
     return posix_path
 
 
+def _is_dir_writable(path: Path) -> bool:
+    """Verify the sandbox working directory base exists and accepts writes."""
+    try:
+        if not path.is_dir():
+            return False
+        with tempfile.TemporaryFile(dir=path):
+            pass
+        return True
+    except OSError:
+        return False
+
+
 def _materialize_workdir(workdir: Path, workdir_files: dict[str, str]) -> None:
-    """Decode base64 workdir_files into the isolated temporary directory."""
+    """Decode base64 workdir_files into the isolated temporary directory within resource caps."""
+    if len(workdir_files) > MAX_WORKDIR_FILES:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Workdir file count {len(workdir_files)} exceeds cap {MAX_WORKDIR_FILES}.",
+        )
     resolved_root = workdir.resolve()
+    total_bytes = 0
     for raw_path, encoded in workdir_files.items():
         rel_path = _safe_relative_path(raw_path)
         target = (workdir / Path(*rel_path.parts)).resolve()
         if not target.is_relative_to(resolved_root):
             raise HTTPException(status_code=400, detail=f"Path escapes workdir: {raw_path!r}")
+        max_b64_len = ((MAX_WORKDIR_BYTES * 4) // 3) + 4
+        if len(encoded) > max_b64_len:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Encoded workdir entry for {raw_path!r} exceeds MAX_WORKDIR_BYTES ({MAX_WORKDIR_BYTES}).",
+            )
         try:
             content = base64.b64decode(encoded, validate=True)
         except (binascii.Error, ValueError) as exc:
             raise HTTPException(status_code=400, detail=f"Invalid base64 for {raw_path!r}") from exc
+        total_bytes += len(content)
+        if total_bytes > MAX_WORKDIR_BYTES:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Decoded workdir payload exceeds MAX_WORKDIR_BYTES ({MAX_WORKDIR_BYTES}).",
+            )
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(content)
 
@@ -176,7 +208,8 @@ def _classify_exit(exit_code: int, phase: str) -> SandboxStatus:
     """Map subprocess exit codes to C1 SandboxStatus."""
     if exit_code == 0:
         return SandboxStatus.OK
-    if exit_code in (-signal.SIGKILL, 137):
+    sigkill = getattr(signal, "SIGKILL", None)
+    if exit_code == 137 or (sigkill is not None and exit_code == -sigkill):
         return SandboxStatus.OOM
     if phase == "compile":
         return SandboxStatus.COMPILE_ERROR
@@ -210,6 +243,9 @@ def _run_subprocess(
         stdout_bytes = exc.stdout if isinstance(exc.stdout, bytes) else (exc.stdout or "").encode("utf-8")
         stderr_bytes = exc.stderr if isinstance(exc.stderr, bytes) else (exc.stderr or "").encode("utf-8")
         return SandboxStatus.TIMEOUT, -1, stdout_bytes, stderr_bytes
+    except OSError as exc:
+        err_status = SandboxStatus.COMPILE_ERROR if phase == "compile" else SandboxStatus.RUNTIME_ERROR
+        return err_status, 127, b"", str(exc).encode("utf-8")
 
 
 def _encode_bounded(data: bytes) -> tuple[str, bool]:
@@ -256,16 +292,26 @@ def _collect_outputs(
 @app.get("/health")
 async def get_health() -> dict[str, Any]:
     """Report sandbox runner readiness and GnuCOBOL compiler availability."""
+    cobc_ok = shutil.which("cobc") is not None
+    tmp_base = _tmp_base_dir()
+    writable = _is_dir_writable(tmp_base)
     return {
-        "status": "ok",
+        "status": "ok" if (cobc_ok and writable) else "degraded",
         "service": "sandbox-cobol",
-        "cobc_available": shutil.which("cobc") is not None,
+        "cobc_available": cobc_ok,
+        "workdir": str(tmp_base),
+        "workdir_writable": writable,
     }
 
 
 @app.post("/run", response_model=SandboxRunResponse)
 async def post_run(req: SandboxRunRequest) -> SandboxRunResponse:
     """Compile and/or execute COBOL artifacts inside an isolated /tmp directory."""
+    if req.kind == SandboxKind.MUTATE:
+        raise HTTPException(
+            status_code=400,
+            detail="SandboxKind.MUTATE is only supported by sandbox-java.",
+        )
     start = time.monotonic()
     timeout_s = _effective_timeout_s(req)
 
@@ -274,6 +320,8 @@ async def post_run(req: SandboxRunRequest) -> SandboxRunResponse:
         _materialize_workdir(workdir, req.workdir_files)
 
         trace_file = workdir / DEFAULT_TRACE_FILENAME if "trace" in req.collect else None
+        base_env = _build_runtime_env(req.env, trace_file=None)
+        run_env = _build_runtime_env(req.env, trace_file=trace_file) if req.kind == SandboxKind.RUN else base_env
         stdout_bytes = b""
         stderr_bytes = b""
         status = SandboxStatus.OK
@@ -292,7 +340,7 @@ async def post_run(req: SandboxRunRequest) -> SandboxRunResponse:
                 status, exit_code, stdout_bytes, stderr_bytes = _run_subprocess(
                     compile_cmd,
                     cwd=workdir,
-                    env=_build_runtime_env(req.env, trace_file=None),
+                    env=base_env,
                     timeout_s=timeout_s,
                     phase="compile",
                 )
@@ -308,7 +356,7 @@ async def post_run(req: SandboxRunRequest) -> SandboxRunResponse:
                     c_status, c_exit, c_out, c_err = _run_subprocess(
                         compile_cmd,
                         cwd=workdir,
-                        env=_build_runtime_env(req.env, trace_file=None),
+                        env=base_env,
                         timeout_s=SANDBOX_TIMEOUTS_S[SandboxKind.COMPILE.value],
                         phase="compile",
                     )
@@ -325,7 +373,7 @@ async def post_run(req: SandboxRunRequest) -> SandboxRunResponse:
                 run_status, exit_code, r_out, r_err = _run_subprocess(
                     [str(executable), *req.args],
                     cwd=workdir,
-                    env=_build_runtime_env(req.env, trace_file=trace_file),
+                    env=run_env,
                     timeout_s=timeout_s,
                     phase="run",
                 )
