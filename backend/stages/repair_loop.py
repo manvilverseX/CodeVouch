@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 from typing import Literal
 
 from pydantic import Field
@@ -19,6 +20,14 @@ from backend.core.contracts import (
 from backend.core.gemini_client import GeminiClient
 from backend.core.prompt_guard import UNTRUSTED_DATA_SYSTEM_RULE, wrap_untrusted_sources
 from backend.core.sandbox_client import SandboxClient
+from backend.sandboxes.fixture_split import (
+    DEFAULT_FIXTURES_DIR,
+    SplitGuardError,
+    SplitManifest,
+    assert_no_heldout_prompt_leakage,
+    enforce_repair_split_guard,
+    load_split_manifest,
+)
 from backend.stages.stage3_translate import (
     Stage3Error,
     _compile_and_run_java,
@@ -69,11 +78,44 @@ class RepairOutcome(ContractModel):
     ledger_entries: list[TokenLedgerEntry] = Field(default_factory=list)
 
 
+class SplitManifestGuardError(Stage3Error):
+    """Raised when repair fixtures do not match the frozen fixtures/<MODULE>/split.json (C15, fail closed)."""
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(code="C15_SPLIT_GUARD_FAILED", message=detail, retryable=False)
+
+
 def assert_repair_split_only(fixtures: list[CanonicalFixture]) -> None:
     """Enforce C15: repair loop may only inspect split == 'repair' fixtures."""
     bad = [fx.case_id for fx in fixtures if fx.split != FixtureSplit.REPAIR]
     if bad:
         raise HeldOutIsolationError(bad)
+
+
+def guard_repair_fixtures(
+    fixtures: list[CanonicalFixture],
+    *,
+    fixtures_dir: Path | None = None,
+) -> SplitManifest:
+    """C15 fail-closed guard: every repair fixture must be split=='repair' AND registered as repair
+    in the frozen, integrity-checked fixtures/<MODULE>/split.json. A held-out case_id relabelled
+    'repair' in a request, an unregistered case, or a missing/tampered manifest all stop the loop.
+    Returns the verified manifest for the prompt leakage scan.
+    """
+    assert_repair_split_only(fixtures)
+    base_dir = fixtures_dir or DEFAULT_FIXTURES_DIR
+    try:
+        enforce_repair_split_guard(fixtures, fixtures_dir=base_dir)
+        return load_split_manifest(base_dir / fixtures[0].module.upper() / "split.json")
+    except SplitGuardError as exc:
+        raise SplitManifestGuardError(str(exc)) from exc
+
+
+def _assert_prompt_has_no_heldout(prompt: str, manifest: SplitManifest) -> None:
+    try:
+        assert_no_heldout_prompt_leakage(prompt, manifest=manifest)
+    except SplitGuardError as exc:
+        raise SplitManifestGuardError(str(exc)) from exc
 
 
 def _passing_case_ids(results: list[ParityResult]) -> set[str]:
@@ -115,9 +157,10 @@ def run_bounded_repair(
     compare_legacy: bool = True,
     fault: str | FaultMode | None = None,
     max_attempts: int = MAX_REPAIR_ATTEMPTS,
+    fixtures_dir: Path | None = None,
 ) -> RepairOutcome:
     """Run bounded repair (max 3 attempts) on repair-split fixtures with snapshot rollback."""
-    assert_repair_split_only(fixtures)
+    manifest = guard_repair_fixtures(fixtures, fixtures_dir=fixtures_dir)
     if max_attempts > MAX_REPAIR_ATTEMPTS:
         max_attempts = MAX_REPAIR_ATTEMPTS
 
@@ -169,6 +212,7 @@ def run_bounded_repair(
             failing_results=failing,
             wrapped_sources=wrapped_sources,
         )
+        _assert_prompt_has_no_heldout(prompt, manifest)
 
         call_res = gemini_client.generate(
             run_id=run_id,

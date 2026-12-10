@@ -36,6 +36,15 @@ from backend.core.contracts import (
     RunResponse,
     RunStatus,
 )
+from backend.core.evidence import (
+    EVIDENCE_HASH_ALGORITHM,
+    change_evidence,
+    fixture_evidence,
+    module_source_digest,
+    rules_digest,
+    sha256_canonical,
+    sha256_text,
+)
 from backend.core.gemini_client import GeminiClient, GeminiClientError
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
 from backend.stages.stage1_rules import Stage1Error, extract_rules_detailed
@@ -110,6 +119,15 @@ def _ensure_sqlite_audit_table() -> None:
         engine = get_engine(url)
         if not inspect(engine).has_table("audit_events"):
             AuditBase.metadata.create_all(bind=engine)
+
+
+def _record_run_failure(run_id: str, module: str, code: str, message: str) -> None:
+    """Append a run_failed C8 event so failed runs leave evidence too. Never masks the original error."""
+    try:
+        _ensure_sqlite_audit_table()
+        append_event(run_id, "run_failed", {"module": module, "error_code": code, "message": message[:500]})
+    except Exception:
+        pass
 
 
 def _default_fixtures_for_module(module: str) -> list[CanonicalFixture]:
@@ -313,11 +331,19 @@ def create_app(
             rules = stage1_outcome.rules
             stage1_ledger = stage1_outcome.ledger_entry
 
-            if compare_legacy and run.module == "VALENGN" and (canonical_loaded or (payload and payload.fixtures)):
+            # C15: Stage 2 characterizes the repair split only; held-out inputs never reach a prompt
+            # before Stage 3 has finished.
+            stage2_fixtures = [fx for fx in fixtures if fx.split == FixtureSplit.REPAIR]
+            if (
+                compare_legacy
+                and run.module == "VALENGN"
+                and stage2_fixtures
+                and (canonical_loaded or (payload and payload.fixtures))
+            ):
                 stage2_outcome = validate_rules_against_cobol(
                     module=run.module,
                     rules=rules,
-                    fixtures=fixtures,
+                    fixtures=stage2_fixtures,
                     sandbox_client=active_sandbox,
                     gemini_client=active_gemini,
                     samples_dir=SAMPLES_DIR,
@@ -335,8 +361,10 @@ def create_app(
                 samples_dir=SAMPLES_DIR,
                 compare_legacy=compare_legacy,
                 enable_repair=enable_repair,
+                fixtures_dir=FIXTURES_DIR,
             )
         except GeminiClientError as exc:
+            _record_run_failure(run_id_str, run.module, exc.code, exc.message)
             raise APIError(
                 status_code=502,
                 code=exc.code,
@@ -345,6 +373,7 @@ def create_app(
                 attempt=exc.attempt,
             ) from exc
         except SandboxClientError as exc:
+            _record_run_failure(run_id_str, run.module, exc.code, exc.message)
             raise APIError(
                 status_code=502,
                 code=exc.code,
@@ -352,6 +381,7 @@ def create_app(
                 retryable=exc.retryable,
             ) from exc
         except (Stage1Error, Stage2Error, Stage3Error) as exc:
+            _record_run_failure(run_id_str, run.module, exc.code, exc.message)
             raise APIError(
                 status_code=422,
                 code=exc.code,
@@ -367,6 +397,10 @@ def create_app(
                 "module": run.module,
                 "rule_count": len(rules),
                 "injection_flags": [f.model_dump(mode="json") for f in stage1_outcome.injection_flags],
+                "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
+                "rules_sha256": rules_digest(rules),
+                "cobol_source_sha256": module_source_digest(run.module, SAMPLES_DIR),
+                "model": stage1_ledger.model,
             },
         )
         if stage2_outcome is not None:
@@ -382,6 +416,10 @@ def create_app(
                     "mismatch_count": stage2_outcome.mismatch_count,
                     "statement_coverage": str(stage2_outcome.coverage.statement_coverage),
                     "paragraph_coverage": str(stage2_outcome.coverage.paragraph_coverage),
+                    "case_ids": [c.case_id for c in stage2_outcome.case_results],
+                    "case_results_sha256": sha256_canonical(
+                        [c.model_dump(mode="json") for c in stage2_outcome.case_results]
+                    ),
                 },
             )
         ev_last = append_event(
@@ -391,6 +429,11 @@ def create_app(
                 "module": run.module,
                 "change_count": len(changes),
                 "evidence_valid": all(c.evidence_valid for c in changes),
+                "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
+                "rules_sha256": rules_digest(rules),
+                **fixture_evidence(fixtures, module=run.module, fixtures_dir=FIXTURES_DIR),
+                "changes": [change_evidence(c) for c in changes],
+                "model": stage3_ledger.model,
             },
         )
         all_parity = [p for ch in changes for p in ch.parity_results]
@@ -458,6 +501,8 @@ def create_app(
             )
 
         change = run.changes[idx]
+        # Taken before review: reverify_change edits the change object in place.
+        previous_java_sha256 = sha256_text(change.java_code)
         reverify_triggered = False
 
         if payload.action == ReviewAction.ACCEPT:
@@ -523,6 +568,9 @@ def create_app(
                 "evidence_valid": updated_change.evidence_valid,
                 "reverify_triggered": reverify_triggered,
                 "reason": updated_change.review_reason or "",
+                "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
+                "previous_java_sha256": previous_java_sha256,
+                **change_evidence(updated_change),
             },
         )
         new_head = ev.event_hash

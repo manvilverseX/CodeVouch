@@ -19,6 +19,7 @@ from backend.core.contracts import (
     ExtractedRule,
     FaultMode,
     FieldDiff,
+    FixtureSplit,
     OutputChannel,
     ParityResult,
     ParityVerdict,
@@ -31,10 +32,18 @@ from backend.core.contracts import (
 from backend.core.gemini_client import GeminiClient
 from backend.core.prompt_guard import UNTRUSTED_DATA_SYSTEM_RULE, wrap_untrusted_sources
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
+from backend.sandboxes.gnucobol.intcalc_driver import build_intcalc_run_request
 from backend.sandboxes.gnucobol.valengn_driver import build_valengn_run_request
+from backend.sandboxes.semantic_diff import compare_interest_rpt
+from backend.sandboxes.trace_mapper import annotate_parity_diffs_with_trace, normalize_trace_to_jsonl
 from backend.stages.stage1_rules import load_module_sources
 
 _SAFE_RUN_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")
+
+# C16: Java writes declared channel files into args[1]. Every caller (Stage 3, repair loop,
+# B0/B1/B2 held-out scoring) uses this same directory, and it is created before the run.
+JAVA_OUTDIR = "out"
+_JAVA_OUTDIR_KEEP = f"{JAVA_OUTDIR}/.keep"
 
 
 class Stage3Error(Exception):
@@ -165,6 +174,141 @@ def compare_channel_outputs(
     return ParityResult(case_id=case_id, channel=channel, verdict=verdict, diffs=diffs)
 
 
+def java_collect_targets(module: str) -> list[str]:
+    """Output keys collected from a C16 Java run for a module's declared channels."""
+    targets = ["stdout", "stderr"]
+    if OutputChannel.INTEREST_RPT in declared_channels(module):
+        targets.extend([f"{JAVA_OUTDIR}/{OutputChannel.INTEREST_RPT.value}", OutputChannel.INTEREST_RPT.value])
+    return targets
+
+
+def build_java_run_request(
+    *,
+    module: str,
+    java_code: str,
+    case_json: str,
+    as_of_date: str,
+    job_id: str,
+    java_package: str | None = None,
+    java_class: str | None = None,
+) -> SandboxRunRequest:
+    """C1 request that compiles and runs a C16 Java translation on one case.
+
+    Shared by Stage 3, the repair loop and every benchmark arm, so all of them run Java
+    the same way: case.json at args[0], the pre-created output directory at args[1].
+    """
+    default_package, default_class = java_coords(module)
+    java_package = java_package or default_package
+    java_class = java_class or default_class
+    module_lower = module.strip().lower()
+    return SandboxRunRequest(
+        job_id=job_id,
+        kind=SandboxKind.RUN,
+        workdir_files={
+            f"src/com/codevouch/gen/{module_lower}/{java_class}.java": _b64_encode(java_code),
+            "case.json": _b64_encode(case_json),
+            _JAVA_OUTDIR_KEEP: "",
+        },
+        entrypoint=f"{java_package}.{java_class}",
+        args=["case.json", JAVA_OUTDIR],
+        env={"AS_OF_DATE": as_of_date},
+        timeout_s=SANDBOX_TIMEOUT_RUN_S,
+        collect=java_collect_targets(module),
+    )
+
+
+def build_legacy_run_request(module: str, fixture: CanonicalFixture, *, job_id: str) -> SandboxRunRequest:
+    """C1 request that runs the unmodified legacy COBOL on one fixture.
+
+    The single routing point for the legacy oracle: Stage 3 and held-out scoring both call it.
+    Raises ValueError when the fixture does not fit the module's input layout.
+    """
+    module_upper = module.strip().upper()
+    fx_json = fixture.model_dump(mode="json")
+    if module_upper == "VALENGN":
+        return build_valengn_run_request(fx_json, job_id=job_id)
+    if module_upper == "INTCALC":
+        return build_intcalc_run_request(fx_json, job_id=job_id)
+    cobol_collect = ["stdout", "stderr"]
+    if OutputChannel.INTEREST_RPT in declared_channels(module_upper):
+        cobol_collect.append(OutputChannel.INTEREST_RPT.value)
+    return SandboxRunRequest(
+        job_id=job_id,
+        kind=SandboxKind.RUN,
+        workdir_files={"case.json": _b64_encode(fixture.model_dump_json())},
+        entrypoint=module_upper,
+        env={"AS_OF_DATE": fixture.as_of_date},
+        timeout_s=SANDBOX_TIMEOUT_RUN_S,
+        collect=cobol_collect,
+    )
+
+
+def legacy_channel_text(outputs: dict[str, str], channel: OutputChannel) -> str:
+    """Decoded legacy COBOL output for the channel compared in parity."""
+    if channel == OutputChannel.INTEREST_RPT:
+        return _b64_decode(outputs.get(OutputChannel.INTEREST_RPT.value) or outputs.get("stdout"))
+    return _b64_decode(outputs.get("stdout"))
+
+
+def java_channel_text(outputs: dict[str, str], channel: OutputChannel) -> str:
+    """Decoded Java candidate output for the channel compared in parity."""
+    if channel == OutputChannel.INTEREST_RPT:
+        return _b64_decode(
+            outputs.get(f"{JAVA_OUTDIR}/{OutputChannel.INTEREST_RPT.value}")
+            or outputs.get(OutputChannel.INTEREST_RPT.value)
+            or outputs.get("stdout")
+        )
+    return _b64_decode(outputs.get("stdout"))
+
+
+def _attribute_diffs_to_cobol_lines(
+    parity: ParityResult,
+    *,
+    module: str,
+    legacy_outputs: dict[str, str],
+) -> ParityResult:
+    """C4: attach the COBOL file:line of each divergent field's last write, from the legacy -ftrace.
+
+    Best effort: when the trace is missing or a field cannot be attributed, the diff keeps the
+    legacy_source the comparator gave it (usually None). It never changes the verdict.
+    """
+    raw_trace = _b64_decode(legacy_outputs.get("trace"))
+    if not parity.diffs or not raw_trace.strip():
+        return parity
+    try:
+        bundle = normalize_trace_to_jsonl(raw_trace, module=module, run_id="parity", case_id=parity.case_id)
+        return annotate_parity_diffs_with_trace(parity, trace_records=bundle.records, module=module)
+    except Exception:  # attribution is evidence enrichment only; parity must not fail because of it
+        return parity
+
+
+def compare_case_outputs(
+    *,
+    module: str,
+    case_id: str,
+    channel: OutputChannel,
+    legacy_outputs: dict[str, str],
+    candidate_outputs: dict[str, str],
+) -> ParityResult:
+    """C3 parity for one case, shared by Stage 3, the repair loop and held-out scoring of every arm.
+
+    INTEREST.RPT is compared with the copybook-aware semantic_diff.compare_interest_rpt (field-level
+    diffs with PIC and rounding/truncation/sign kind) and each diff is attributed to a COBOL line via
+    the trace mapper. Other channels keep the existing comparison.
+    """
+    legacy_text = legacy_channel_text(legacy_outputs, channel)
+    candidate_text = java_channel_text(candidate_outputs, channel)
+    if channel == OutputChannel.INTEREST_RPT:
+        parity = compare_interest_rpt(case_id=case_id, legacy=legacy_text, candidate=candidate_text)
+        return _attribute_diffs_to_cobol_lines(parity, module=module, legacy_outputs=legacy_outputs)
+    return compare_channel_outputs(
+        case_id=case_id,
+        channel=channel,
+        legacy_text=legacy_text,
+        candidate_text=candidate_text,
+    )
+
+
 def _validate_c16_structure(java_code: str, java_package: str, java_class: str) -> list[str]:
     issues: list[str] = []
     if f"package {java_package};" not in java_code:
@@ -273,28 +417,16 @@ def _compile_and_run_java(
 
     results: list[ParityResult] = []
     all_passed = True
-    cobol_collect_targets = ["stdout", "stderr"]
-    java_collect_targets = ["stdout", "stderr"]
-    if OutputChannel.INTEREST_RPT in channels:
-        cobol_collect_targets.append(OutputChannel.INTEREST_RPT.value)
-        java_collect_targets.extend(
-            [f"out/{OutputChannel.INTEREST_RPT.value}", OutputChannel.INTEREST_RPT.value]
-        )
 
     for idx, fx in enumerate(fixtures, start=1):
-        case_json_str = fx.model_dump_json()
-        run_req = SandboxRunRequest(
+        run_req = build_java_run_request(
+            module=module,
+            java_code=java_code,
+            case_json=fx.model_dump_json(),
+            as_of_date=fx.as_of_date,
             job_id=f"{run_id}-java-run-{idx}",
-            kind=SandboxKind.RUN,
-            workdir_files={
-                src_rel_path: _b64_encode(java_code),
-                "case.json": _b64_encode(case_json_str),
-            },
-            entrypoint=f"{java_package}.{java_class}",
-            args=["case.json", "out"],
-            env={"AS_OF_DATE": fx.as_of_date},
-            timeout_s=SANDBOX_TIMEOUT_RUN_S,
-            collect=java_collect_targets,
+            java_package=java_package,
+            java_class=java_class,
         )
         try:
             java_resp = sandbox_client.run_java(run_req)
@@ -353,21 +485,28 @@ def _compile_and_run_java(
             )
             continue
 
-        if module.strip().upper() == "VALENGN":
-            cobol_req = build_valengn_run_request(
-                fx.model_dump(mode="json"),
-                job_id=f"{run_id}-cobol-run-{idx}",
+        try:
+            cobol_req = build_legacy_run_request(module, fx, job_id=f"{run_id}-cobol-run-{idx}")
+        except (ValueError, TypeError) as exc:
+            all_passed = False
+            results.append(
+                ParityResult(
+                    case_id=fx.case_id,
+                    channel=primary_channel,
+                    verdict=ParityVerdict.LEGACY_ERROR,
+                    diffs=[
+                        FieldDiff(
+                            record=1,
+                            field="fixture_layout",
+                            pic="X",
+                            legacy=str(exc)[:300],
+                            candidate="not_run",
+                            kind=DiffKind.OTHER,
+                        )
+                    ],
+                )
             )
-        else:
-            cobol_req = SandboxRunRequest(
-                job_id=f"{run_id}-cobol-run-{idx}",
-                kind=SandboxKind.RUN,
-                workdir_files={"case.json": _b64_encode(case_json_str)},
-                entrypoint=module.strip().upper(),
-                env={"AS_OF_DATE": fx.as_of_date},
-                timeout_s=SANDBOX_TIMEOUT_RUN_S,
-                collect=cobol_collect_targets,
-            )
+            continue
         try:
             cobol_resp = sandbox_client.run_cobol(cobol_req)
         except SandboxClientError as exc:
@@ -402,30 +541,65 @@ def _compile_and_run_java(
             )
             continue
 
-        if primary_channel == OutputChannel.INTEREST_RPT:
-            leg_out = _b64_decode(
-                cobol_resp.outputs.get(OutputChannel.INTEREST_RPT.value)
-                or cobol_resp.outputs.get("stdout")
-            )
-            cand_out = _b64_decode(
-                java_resp.outputs.get(f"out/{OutputChannel.INTEREST_RPT.value}")
-                or java_resp.outputs.get(OutputChannel.INTEREST_RPT.value)
-                or java_resp.outputs.get("stdout")
-            )
-        else:
-            leg_out = _b64_decode(cobol_resp.outputs.get("stdout"))
-            cand_out = _b64_decode(java_resp.outputs.get("stdout"))
-        parity = compare_channel_outputs(
+        parity = compare_case_outputs(
+            module=module,
             case_id=fx.case_id,
             channel=primary_channel,
-            legacy_text=leg_out,
-            candidate_text=cand_out,
+            legacy_outputs=cobol_resp.outputs,
+            candidate_outputs=java_resp.outputs,
         )
         if parity.verdict != ParityVerdict.MATCH:
             all_passed = False
         results.append(parity)
 
     return results, all_passed
+
+
+def c16_translation_spec(module: str) -> str:
+    """Shared C16 packaging + C2 case.json I/O contract given verbatim to every benchmark arm (B0, B1, B2).
+
+    It states only interfaces and general COBOL language semantics that hold for any module
+    (ROUNDED/truncation, BigDecimal, Clock). It deliberately carries no module business logic
+    (day-count conventions, which comment is wrong, etc.): B2 may learn those only from its own
+    evidence (Stage 1 rules and oracle diffs), and B0/B1 from the COBOL source, so the arms
+    differ in feedback signal only (eval/PROTOCOL.md section 3).
+    """
+    module_upper = module.strip().upper()
+    java_package, java_class = java_coords(module_upper)
+    channels = ", ".join(c.value for c in declared_channels(module_upper))
+    spec = (
+        "Strict C16 packaging requirements:\n"
+        f"- package {java_package};\n"
+        f"- public class {java_class}\n"
+        "- public static void main(String[] args) where args[0] is the case.json path and args[1] is an "
+        "existing output directory\n"
+        f"- Declared output channel(s): {channels}\n"
+        "- Use java.math.BigDecimal for every monetary/numeric value (never float or double).\n"
+        "- COBOL language semantics: a COMPUTE with bare ROUNDED (no ROUNDED MODE clause) rounds half away "
+        "from zero (RoundingMode.HALF_UP); a COMPUTE/MOVE without ROUNDED truncates (RoundingMode.DOWN).\n"
+        "- Use a java.time.Clock pinned to case.json as_of_date (YYYYMMDD) wherever COBOL reads the current date.\n"
+        "- Compile with standard JDK 17 javac; no third-party libraries (parse JSON by hand).\n"
+        "Canonical C2 case.json schema at args[0]:\n"
+        "- Top-level fields: case_id (string), module (string), split (\"repair\"|\"heldout\"), "
+        "as_of_date (\"YYYYMMDD\" string), origin (\"gemini\"|\"boundary\"|\"manual\"), inputs (object).\n"
+    )
+    if module_upper == "INTCALC":
+        spec += (
+            "- INTCALC inputs: inputs.accounts is an array of objects keyed by exact ACCTREC.cpy field names "
+            "(\"ACCT-NUMBER\", \"ACCT-TYPE\", \"ACCT-STATUS\", \"ACCT-CURRENT-BAL\", \"ACCT-INTEREST-RATE\", "
+            "\"ACCT-OPEN-DATE\", \"ACCT-LAST-STMT-DATE\", ...). Numbers are decimal strings; dates are "
+            "\"YYYYMMDD\" strings (\"00000000\" when absent). Absent ACCTREC fields default as INITIALIZE would.\n"
+            "- The accounts stand in for the indexed ACCTMAST.DAT file, read in ascending ACCT-NUMBER order.\n"
+            "- Write INTEREST.RPT into args[1] (args[1]/INTEREST.RPT) with the same record layout COBOL writes.\n"
+        )
+    elif module_upper == "VALENGN":
+        spec += (
+            "- VALENGN inputs: exact keys {\"function_code\": \"<4-char code>\", \"input_data\": \"<80-char "
+            "fixed-width string>\"}, the LINKAGE parameters the subprogram receives.\n"
+            "- Print to stdout one line each: RESULT=<LS-RESULT-CODE>, ERROR_CODE=<LS-ERROR-CODE>, "
+            "ERROR_MESSAGE=<LS-ERROR-MESSAGE>, AS_OF_DATE=<YYYYMMDD>, preceded by any DISPLAY output COBOL produces.\n"
+        )
+    return spec
 
 
 def _format_stage3_prompt(
@@ -436,46 +610,23 @@ def _format_stage3_prompt(
     rules: list[ExtractedRule],
 ) -> str:
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
-    channels = ", ".join(c.value for c in declared_channels(module))
-    c2_common = (
-        "Canonical C2 case.json schema at args[0]:\n"
-        "- Top-level fields: case_id (string), module (string), split (\"repair\"|\"heldout\"), "
-        "as_of_date (\"YYYYMMDD\" string, used to construct java.time.Clock), origin (\"gemini\"|\"boundary\"|\"manual\"), inputs (object).\n"
-    )
-    module_notes = ""
-    if module == "INTCALC":
-        module_notes = (
-            "- INTCALC inputs layout: inputs.accounts is an array of account objects using exact ACCTREC.cpy field names "
-            "(e.g., \"ACCT-NUMBER\", \"ACCT-CURRENT-BAL\" as decimal strings, never binary floats).\n"
-            "- Implement ACT/360 (MONEY-MARKET/CD), ACT/365 (CHECKING/SAVINGS/OTHER), and US 30/360 (LOAN/MORTGAGE: if D1=31 set D1=30; if D1=30 and D2=31 set D2=30; (Y2-Y1)*360+(M2-M1)*30+(D2-D1)).\n"
-            "- Bare COBOL ROUNDED uses RoundingMode.HALF_UP (half away from zero), NOT banker's rounding (HALF_EVEN), even if comments say otherwise.\n"
-            "- Unrounded COBOL COMPUTE statements use RoundingMode.DOWN.\n"
-            "- Write the declared INTEREST.RPT channel file inside args[1] (e.g. out/INTEREST.RPT).\n"
-        )
-    elif module == "VALENGN":
-        module_notes = (
-            "- VALENGN inputs layout: inputs has exact keys {\"function_code\": \"<4-char code>\", \"input_data\": \"<80-char fixed-width string>\"}.\n"
-            "- Print stdout lines: RESULT=<Y|N>, ERROR_CODE=<4 chars>, ERROR_MESSAGE=<80 chars>, AS_OF_DATE=<YYYYMMDD>.\n"
-            "- MUST explicitly `import java.math.BigDecimal;` and use `BigDecimal` for `VAMT` / numeric amount parsing and validation.\n"
-            "- MUST explicitly `import java.time.Clock;` and use `Clock` (derived from `as_of_date`) for `VDAT` / date validation.\n"
-            "- Compile cleanly with standard JDK 17+ (`javac`) with no external third-party JSON dependencies.\n"
-        )
     return (
         f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
         f"Translate legacy COBOL module {module} into Java.\n"
-        f"Strict C16 packaging requirements:\n"
-        f"- package {java_package};\n"
-        f"- public class {java_class}\n"
-        f"- public static void main(String[] args) where args[0] is case.json path and args[1] is outdir\n"
-        f"- Write declared channel output(s): {channels}\n"
-        f"- Use java.math.BigDecimal (RoundingMode.HALF_UP for COBOL ROUNDED, RoundingMode.DOWN for truncation)\n"
-        f"- Use java.time.Clock derived from case.json as_of_date (YYYYMMDD)\n"
-        f"{c2_common}"
-        f"{module_notes}"
+        f"{c16_translation_spec(module)}"
         "Return ONLY valid Java source code (no commentary).\n\n"
         f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
         f"Untrusted Legacy COBOL Sources:\n{wrapped_sources}"
     )
+
+
+def partition_fixtures(
+    fixtures: list[CanonicalFixture],
+) -> tuple[list[CanonicalFixture], list[CanonicalFixture]]:
+    """C15: split fixtures into (repair, heldout) by their `split`, keeping input order."""
+    repair = [fx for fx in fixtures if fx.split == FixtureSplit.REPAIR]
+    heldout = [fx for fx in fixtures if fx.split == FixtureSplit.HELDOUT]
+    return repair, heldout
 
 
 def _mint_change_id(run_id: str, seq: int = 1) -> str:
@@ -495,8 +646,12 @@ def translate_and_verify(
     fault: str | FaultMode | None = None,
     compare_legacy: bool = True,
     enable_repair: bool = False,
+    fixtures_dir: Path | None = None,
 ) -> tuple[list[ChangeUnit], TokenLedgerEntry]:
-    """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and build C5 ChangeUnit."""
+    """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and build C5 ChangeUnit.
+
+    `fixtures_dir` locates the frozen fixtures/<MODULE>/split.json the repair loop checks (C15).
+    """
     module_upper = module.strip().upper()
     sources = load_module_sources(module_upper, samples_dir=samples_dir)
     wrapped_sources, _flags, fault_injected = wrap_untrusted_sources(sources, numbered=False, fault=fault)
@@ -512,34 +667,58 @@ def translate_and_verify(
     )
     java_code = _strip_code_fences(call_result.text)
 
-    parity_results, evidence_valid = _compile_and_run_java(
-        run_id=run_id,
-        module=module_upper,
-        java_package=java_package,
-        java_class=java_class,
-        java_code=java_code,
-        fixtures=fixtures,
-        sandbox_client=sandbox_client,
-        compare_legacy=compare_legacy,
-    )
+    # C15: repair-split cases drive verification and the bounded repair loop; held-out cases are
+    # run once, on the final Java, after repair has finished. They never reach a repair prompt.
+    repair_fixtures, heldout_fixtures = partition_fixtures(fixtures)
 
-    if enable_repair and not evidence_valid:
-        from backend.stages.repair_loop import run_bounded_repair
-
-        repair_outcome = run_bounded_repair(
+    parity_results: list[ParityResult] = []
+    repair_ok = True
+    if repair_fixtures:
+        parity_results, repair_ok = _compile_and_run_java(
             run_id=run_id,
             module=module_upper,
-            initial_java_code=java_code,
-            fixtures=fixtures,
-            sources=sources,
-            gemini_client=gemini_client,
+            java_package=java_package,
+            java_class=java_class,
+            java_code=java_code,
+            fixtures=repair_fixtures,
             sandbox_client=sandbox_client,
             compare_legacy=compare_legacy,
-            fault=fault,
         )
-        java_code = repair_outcome.final_java_code
-        parity_results = repair_outcome.final_parity_results
-        evidence_valid = repair_outcome.evidence_valid
+
+        if enable_repair and not repair_ok:
+            from backend.stages.repair_loop import run_bounded_repair
+
+            repair_outcome = run_bounded_repair(
+                run_id=run_id,
+                module=module_upper,
+                initial_java_code=java_code,
+                fixtures=repair_fixtures,
+                sources=sources,
+                gemini_client=gemini_client,
+                sandbox_client=sandbox_client,
+                compare_legacy=compare_legacy,
+                fault=fault,
+                fixtures_dir=fixtures_dir,
+            )
+            java_code = repair_outcome.final_java_code
+            parity_results = repair_outcome.final_parity_results
+            repair_ok = repair_outcome.evidence_valid
+
+    heldout_ok = True
+    if heldout_fixtures:
+        heldout_results, heldout_ok = _compile_and_run_java(
+            run_id=f"{run_id}-heldout",
+            module=module_upper,
+            java_package=java_package,
+            java_class=java_class,
+            java_code=java_code,
+            fixtures=heldout_fixtures,
+            sandbox_client=sandbox_client,
+            compare_legacy=compare_legacy,
+        )
+        parity_results = parity_results + heldout_results
+
+    evidence_valid = bool(fixtures) and repair_ok and heldout_ok
 
     legacy_lines: list[SourceLineRange] = []
     for r in rules:

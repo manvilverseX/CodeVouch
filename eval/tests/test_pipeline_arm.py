@@ -18,7 +18,7 @@ def _case(case_id, split):
     }
 
 
-CASES = [_case("R-1", "repair"), _case("H-1", "heldout"), _case("H-2", "heldout")]
+CASES = [_case("VALENGN-0001", "repair"), _case("VALENGN-0007", "heldout"), _case("VALENGN-0009", "heldout")]
 
 
 class FakeSandbox:
@@ -52,13 +52,15 @@ def test_heldout_cases_never_reach_the_arm_and_only_score_the_result(tmp_path):
     manifest = run_baseline(
         arm="B1", module="VALENGN", run_id="s1", cases=CASES, runs_dir=tmp_path,
         llm_fn=lambda *a: LLMResult(JAVA, "gemini-2.5-flash", 10, 20),
-        sandbox_fn=sandbox_fn, sandbox_client=FakeSandbox(wrong={"H-2"}),
+        sandbox_fn=sandbox_fn, sandbox_client=FakeSandbox(wrong={"VALENGN-0009"}),
     )
-    assert seen == ["R-1"]
+    assert seen == ["VALENGN-0001"]
     assert manifest["heldout"] == [
-        {"case_id": "H-1", "verdict": "match"},
-        {"case_id": "H-2", "verdict": "mismatch"},
+        {"case_id": "VALENGN-0007", "verdict": "match"},
+        {"case_id": "VALENGN-0009", "verdict": "mismatch", "mismatched_records": [1], "fields": ["line"]},
     ]
+    assert (manifest["heldout_total"], manifest["heldout_matched"]) == (2, 1)
+    assert manifest["generation"] == {"temperature": "0.0", "seed": 42}
 
 
 def test_no_runnable_java_counts_every_heldout_case_as_failed(tmp_path):
@@ -71,6 +73,38 @@ def test_no_runnable_java_counts_every_heldout_case_as_failed(tmp_path):
     assert [h["verdict"] for h in manifest["heldout"]] == ["candidate_error", "candidate_error"]
 
 
+def test_intcalc_heldout_scoring_uses_the_shared_loader_and_out_dir():
+    from eval.pipeline_arm import score_heldout
+
+    report = base64.b64encode(b" BNKA000100000013 SV  $10.00\n").decode()
+
+    class Recorder:
+        def __init__(self):
+            self.cobol, self.java = [], []
+
+        def run_cobol(self, req):
+            self.cobol.append(req)
+            return SimpleNamespace(status=SandboxStatus.OK, exit_code=0, outputs={"INTEREST.RPT": report})
+
+        def run_java(self, req):
+            self.java.append(req)
+            return SimpleNamespace(status=SandboxStatus.OK, exit_code=0, outputs={"out/INTEREST.RPT": report})
+
+    case = {
+        "case_id": "INTCALC-0010", "module": "INTCALC", "split": "heldout", "as_of_date": "20260302",
+        "origin": "manual",
+        "inputs": {"accounts": [{
+            "ACCT-NUMBER": "BNKA000100000013", "ACCT-TYPE": "SV", "ACCT-STATUS": "A",
+            "ACCT-CURRENT-BAL": "10000.00", "ACCT-INTEREST-RATE": "0.040000",
+            "ACCT-OPEN-DATE": "20260101", "ACCT-LAST-STMT-DATE": "00000000",
+        }]},
+    }
+    client = Recorder()
+    assert score_heldout("INTCALC", "class X {}", [case], client) == [{"case_id": "INTCALC-0010", "verdict": "match"}]
+    assert client.cobol[0].entrypoint == "INTCALC_LOADER.cbl"
+    assert client.java[0].args == ["case.json", "out"] and "out/.keep" in client.java[0].workdir_files
+
+
 def test_b2_repairs_on_repair_cases_only_and_counts_every_llm_call(tmp_path):
     calls = []
 
@@ -80,7 +114,7 @@ def test_b2_repairs_on_repair_cases_only_and_counts_every_llm_call(tmp_path):
             return "[]", 100, 10
         return JAVA, 100, 10
 
-    sandbox = FakeSandbox(wrong={"R-1"})  # never matches, so the bounded repair loop exhausts
+    sandbox = FakeSandbox(wrong={"VALENGN-0001"})  # never matches, so the bounded repair loop exhausts
     manifest = run_baseline(
         arm="B2", module="VALENGN", run_id="s3", cases=CASES, runs_dir=tmp_path,
         gemini_client=GeminiClient(sdk_caller=sdk), sandbox_client=sandbox,
@@ -89,4 +123,4 @@ def test_b2_repairs_on_repair_cases_only_and_counts_every_llm_call(tmp_path):
     assert manifest["retry_count"] == 3
     assert (manifest["prompt_tokens"], manifest["completion_tokens"]) == (500, 50)  # rules + translate + 3 repairs
     assert [h["verdict"] for h in manifest["heldout"]] == ["match", "match"]
-    assert all("H-1" not in c for c in sandbox.java_cases[:-2])  # held-out only in the final scoring
+    assert all("VALENGN-0007" not in c for c in sandbox.java_cases[:-2])  # held-out only in the final scoring

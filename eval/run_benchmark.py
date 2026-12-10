@@ -207,11 +207,23 @@ def _live_mode(
     runs: int,
     run_id: str,
     arms: list[str],
-    cases_path: Path,
+    cases_path: Path | None,
+    fixtures_dir: Path | None = None,
 ) -> int:
-    from eval.baselines import run_baseline
+    from eval.baselines import load_canonical_cases, run_baseline
 
-    cases = json.loads(cases_path.read_text(encoding="utf-8"))
+    if cases_path is None:
+        # Default: every canonical fixture, split by the frozen fixtures/<MODULE>/split.json, so each
+        # run scores all held-out cases (PROTOCOL.md section 5).
+        cases, split_sha = load_canonical_cases(module, fixtures_dir)
+    else:
+        cases, split_sha = json.loads(cases_path.read_text(encoding="utf-8")), None
+    heldout = [c for c in cases if c.get("split") == "heldout"]
+    if not heldout:
+        print(f"Refusing to run: no held-out cases for {module.upper()}, so no run would be scored.", file=sys.stderr)
+        return 2
+    print(f"{module.upper()}: {len(cases) - len(heldout)} repair cases, {len(heldout)} held-out cases scored per run.")
+
     for arm in arms:
         for i in range(1, runs + 1):
             rid = f"{run_id}-{arm}-{i}"
@@ -221,6 +233,7 @@ def _live_mode(
                 run_id=rid,
                 cases=cases,
                 runs_dir=runs_dir,
+                split_manifest_sha256=split_sha,
             )
 
     summary = summarize(runs_dir)
@@ -243,7 +256,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--runs", type=int, default=5, help="Number of runs per arm (live mode)")
     parser.add_argument("--run-id", help="Base run ID prefix (required for live mode)")
     parser.add_argument("--arms", default="B0,B1,B2", help="Comma-separated arms (live mode)")
-    parser.add_argument("--cases", type=Path, default=REPO_ROOT / "eval/mutants/INTCALC/cases.json", help="Path to cases JSON (live mode)")
+    parser.add_argument(
+        "--cases", type=Path, default=None,
+        help="Cases JSON override (live mode). Default: canonical fixtures/<MODULE> with split.json",
+    )
+    parser.add_argument("--fixtures-dir", type=Path, default=REPO_ROOT / "fixtures", help="Canonical fixtures root (live mode)")
 
     args = parser.parse_args(argv)
 
@@ -254,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
     if not args.run_id:
         parser.error("--run-id is required for --live mode")
     arms = [a.strip().upper() for a in args.arms.split(",") if a.strip()]
-    return _live_mode(args.runs_dir, args.module, args.runs, args.run_id, arms, args.cases)
+    return _live_mode(args.runs_dir, args.module, args.runs, args.run_id, arms, args.cases, args.fixtures_dir)
 
 
 if __name__ == "__main__":
