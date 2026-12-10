@@ -1,0 +1,21 @@
+{
+  "module": "VALENGN",
+  "seed": "codevouch-phase3-v1",
+  "algorithm": "frozen-existing-fixture-split-v1",
+  "heldout_ratio": "0.30",
+  "total_cases": 9,
+  "repair_case_ids": [
+    "VALENGN-0001",
+    "VALENGN-0002",
+    "VALENGN-0003",
+    "VALENGN-0004",
+    "VALENGN-0005",
+    "VALENGN-0006",
+    "VALENGN-0008"
+  ],
+  "heldout_case_ids": [
+    "VALENGN-0007",
+    "VALENGN-0009"
+  ],
+  "integrity_sha256": "4f5428b9b4230935b9a118b20d56d94d982d7168f4fa80f25bd63e68068a573d"
+}
