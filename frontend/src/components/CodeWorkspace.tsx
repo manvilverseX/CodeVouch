@@ -1,131 +1,534 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
-  CheckCircle2,
   Code2,
-  Eraser,
   Layers,
+  Play,
   RotateCcw,
 } from 'lucide-react';
 import CodeEditor from '@/components/CodeEditor';
-import SampleSelector, { type SampleSelectionKind } from '@/components/SampleSelector';
+import SampleSelector from '@/components/SampleSelector';
+import {
+  Stage1RulesPanel,
+  Stage2ParityPanel,
+  Stage3TranslationPanel,
+  summarizeParityResults,
+  type PerChangeReviewUiState,
+} from '@/components/StagePanels';
 import StageStepper from '@/components/StageStepper';
 import {
-  EmptyState,
   InvalidInputState,
   LoadingState,
   ReadyState,
 } from '@/components/WorkspaceStates';
 import {
+  BUNDLED_COBOL_SAMPLES,
   EVIDENCE_STAGES,
-  MOCK_COBOL_SAMPLES,
-  MOCK_INVALID_INPUT_C9_ENVELOPE,
+  type SampleModuleId,
 } from '@/data/mock-samples';
+import {
+  ApiClientError,
+  createRun,
+  executeRun,
+  getRunAudit,
+  listRunChanges,
+  reviewChange,
+} from '@/lib/api-client';
+import type {
+  AuditTrailResponse,
+  ChangeReviewRequest,
+  ChangeUnit,
+  ExtractedRule,
+  ParityResult,
+  RunResponse,
+} from '@/lib/api-types';
 
-type UiStateMode = 'ready' | 'loading' | 'empty' | 'invalid';
+interface WorkspaceErrorState {
+  source: 'run' | 'changes' | 'review' | 'audit';
+  status?: number;
+  code: string;
+  message: string;
+  retryable: boolean;
+  attempt: number;
+  rawDetail?: unknown;
+}
+
+function toWorkspaceError(
+  source: WorkspaceErrorState['source'],
+  err: unknown,
+): WorkspaceErrorState {
+  if (err instanceof ApiClientError) {
+    return {
+      source,
+      status: err.status,
+      code: err.code,
+      message: err.message,
+      retryable: err.retryable,
+      attempt: err.attempt,
+      rawDetail: err.envelope ?? err.validationDetail,
+    };
+  }
+  if (err instanceof Error) {
+    return {
+      source,
+      status: 0,
+      code: 'NETWORK_ERROR',
+      message: err.message,
+      retryable: true,
+      attempt: 1,
+    };
+  }
+  return {
+    source,
+    status: 0,
+    code: 'UNKNOWN_ERROR',
+    message: 'An unexpected error occurred while contacting the backend.',
+    retryable: false,
+    attempt: 1,
+  };
+}
 
 /**
- * Interactive Phase 1 frontend workspace combining the 3-Stage Evidence Chain
- * stepper, COBOL sample/upload selector, Monaco CodeEditor, and reusable UI states.
- *
- * Uses local mock state only; backend API integration is intentionally deferred.
+ * Live Phase 2 CodeVouch workspace connecting module selection (`VALENGN`, `INTCALC`),
+ * run creation/execution (`POST /api/runs`, `POST /api/runs/{id}/execute`), Stage 1–3
+ * evidence panels, independent per-change review, and audit chain verification.
  */
 export function CodeWorkspace() {
+  const [selectedModule, setSelectedModule] = useState<SampleModuleId>('VALENGN');
+  const [enableRepair, setEnableRepair] = useState<boolean>(false);
   const [currentStage, setCurrentStage] = useState<number>(1);
-  const [completedStages, setCompletedStages] = useState<number[]>([]);
 
-  const [selectedSampleId, setSelectedSampleId] = useState<SampleSelectionKind>('VALENGN');
-  const [selectedFilename, setSelectedFilename] = useState<string | null>(
-    MOCK_COBOL_SAMPLES.VALENGN.filename,
+  const [run, setRun] = useState<RunResponse | null>(null);
+  const [rules, setRules] = useState<ExtractedRule[]>([]);
+  const [changes, setChanges] = useState<ChangeUnit[]>([]);
+  const [audit, setAudit] = useState<AuditTrailResponse | null>(null);
+  const [auditPending, setAuditPending] = useState<boolean>(false);
+
+  const [isExecuting, setIsExecuting] = useState<boolean>(false);
+  const [executionPhaseLabel, setExecutionPhaseLabel] = useState<string>('');
+  const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
+  const [reviewStates, setReviewStates] = useState<Record<string, PerChangeReviewUiState>>({});
+  const [errorState, setErrorState] = useState<WorkspaceErrorState | null>(null);
+
+  const inFlightRef = useRef<boolean>(false);
+  const reviewInFlightIdsRef = useRef<Set<string>>(new Set());
+
+  const activeSample = BUNDLED_COBOL_SAMPLES[selectedModule];
+  const lineCount = useMemo(() => activeSample.source.split(/\r?\n/).length, [activeSample.source]);
+
+  const parityResults = useMemo<ParityResult[]>(() => {
+    const changeParity = changes.flatMap((change) => change.parity_results ?? []);
+    if (changeParity.length > 0) {
+      return changeParity;
+    }
+    return run?.parity_results ?? [];
+  }, [changes, run?.parity_results]);
+
+  const paritySummary = useMemo(
+    () => summarizeParityResults(run, parityResults),
+    [run, parityResults],
   );
-  const [sourceKind, setSourceKind] = useState<'mock' | 'upload' | null>('mock');
-  const [cobolSource, setCobolSource] = useState<string>(MOCK_COBOL_SAMPLES.VALENGN.source);
 
-  const [uiState, setUiState] = useState<UiStateMode>('ready');
-  const [invalidError, setInvalidError] = useState(MOCK_INVALID_INPUT_C9_ENVELOPE.error);
+  const completedStages = useMemo<number[]>(() => {
+    if (!run) {
+      return [];
+    }
+    const done: number[] = [];
+    if (rules.length > 0) {
+      done.push(1);
+    }
+    if (changes.length > 0 && changes.some((c) => Boolean(c.java_code.trim()))) {
+      done.push(3);
+    }
+    return done;
+  }, [run, rules.length, changes]);
+
+  const pendingStages = useMemo<number[]>(() => {
+    if (!run) {
+      return [];
+    }
+    if (paritySummary.status === 'unavailable' || paritySummary.status === 'match_unconfirmed') {
+      return [2];
+    }
+    return [];
+  }, [run, paritySummary.status]);
+
+  const errorStages = useMemo<number[]>(() => {
+    if (!run) {
+      return [];
+    }
+    if (paritySummary.status === 'mismatch' || paritySummary.status === 'error') {
+      return [2];
+    }
+    return [];
+  }, [run, paritySummary.status]);
+
+  const stageStatusLabels = useMemo<Record<number, string>>(() => {
+    if (!run) {
+      return { 1: 'Not Run', 2: 'Not Run', 3: 'Not Run' };
+    }
+    const stage2Label = (() => {
+      switch (paritySummary.status) {
+        case 'unavailable':
+          return 'Unavailable';
+        case 'error':
+          return `Exec Error (${paritySummary.errorCount})`;
+        case 'mismatch':
+          return `Mismatch (${paritySummary.mismatchCount})`;
+        case 'match_unconfirmed':
+          return `Match (${paritySummary.matchCount}) · Unconfirmed`;
+        default:
+          return 'Not Run';
+      }
+    })();
+
+    return {
+      1: rules.length > 0 ? `${rules.length} Rules` : 'Empty',
+      2: stage2Label,
+      3: changes.length > 0 ? `${changes.length} ChangeUnit${changes.length === 1 ? '' : 's'}` : 'Empty',
+    };
+  }, [run, rules.length, changes.length, paritySummary]);
 
   const activeStage = useMemo(
     () => EVIDENCE_STAGES.find((s) => s.step === currentStage) ?? EVIDENCE_STAGES[0],
     [currentStage],
   );
 
-  const lineCount = useMemo(
-    () => (cobolSource ? cobolSource.split(/\r?\n/).length : 0),
-    [cobolSource],
-  );
-
-  const activeCopybooks = useMemo(() => {
-    if (selectedSampleId === 'VALENGN' || selectedSampleId === 'INTCALC') {
-      return MOCK_COBOL_SAMPLES[selectedSampleId].copybooks;
+  const fetchAuditSafe = async (runId: string) => {
+    try {
+      const trail = await getRunAudit(runId);
+      setAudit(trail);
+      setAuditPending(false);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        setAudit(null);
+        setAuditPending(true);
+        return;
+      }
+      setErrorState(toWorkspaceError('audit', err));
     }
-    return [];
-  }, [selectedSampleId]);
-
-  const handleSelectStage = (step: number) => {
-    setCurrentStage(step);
-    setCompletedStages((prev) => {
-      const priorSteps = EVIDENCE_STAGES.filter((s) => s.step < step).map((s) => s.step);
-      return Array.from(new Set([...prev, ...priorSteps])).sort((a, b) => a - b);
-    });
   };
 
-  const handleToggleCurrentComplete = () => {
-    setCompletedStages((prev) =>
-      prev.includes(currentStage)
-        ? prev.filter((step) => step !== currentStage)
-        : [...prev, currentStage].sort((a, b) => a - b),
-    );
+  const resetRunState = () => {
+    setRun(null);
+    setRules([]);
+    setChanges([]);
+    setAudit(null);
+    setAuditPending(false);
+    setReviewStates({});
+    reviewInFlightIdsRef.current.clear();
+    setErrorState(null);
   };
 
-  const handleSelectSample = (sampleId: 'VALENGN' | 'INTCALC') => {
-    const sample = MOCK_COBOL_SAMPLES[sampleId];
-    setSelectedSampleId(sampleId);
-    setSelectedFilename(sample.filename);
-    setSourceKind('mock');
-    setCobolSource(sample.source);
-    setUiState('ready');
-  };
-
-  const handleUploadFile = (filename: string, content: string) => {
-    setSelectedSampleId('CUSTOM');
-    setSelectedFilename(filename);
-    setSourceKind('upload');
-    setCobolSource(content);
-    if (!content.trim()) {
-      setUiState('empty');
+  const handleSelectModule = (moduleId: SampleModuleId) => {
+    if (inFlightRef.current || isExecuting) {
       return;
     }
-    setUiState('ready');
+    setSelectedModule(moduleId);
+    setCurrentStage(1);
+    resetRunState();
   };
 
-  const handleInvalidUpload = (_filename: string, reason: string) => {
-    setInvalidError({
-      code: 'INVALID_COBOL_INPUT',
-      message: reason,
-      retryable: false,
-      attempt: 1,
-    });
-    setUiState('invalid');
+  const handleRunPipeline = async (reuseRunId?: string) => {
+    if (inFlightRef.current) {
+      return;
+    }
+    inFlightRef.current = true;
+    setIsExecuting(true);
+    setErrorState(null);
+    setReviewStates({});
+    reviewInFlightIdsRef.current.clear();
+
+    try {
+      let activeRunId = reuseRunId;
+      if (!activeRunId) {
+        setExecutionPhaseLabel(`Creating run for ${selectedModule} (baseline B2)…`);
+        const created = await createRun({
+          module: selectedModule,
+          baseline: 'B2',
+        });
+        activeRunId = created.run_id;
+        setRun(created);
+        setRules([]);
+        setChanges([]);
+        setAudit(null);
+        setAuditPending(true);
+      }
+
+      setExecutionPhaseLabel(
+        `Executing Stages 1–3 for ${activeRunId} (enable_repair=${String(enableRepair)})…`,
+      );
+      const executed = await executeRun(activeRunId, {
+        enable_repair: enableRepair,
+      });
+
+      const resolvedRules = executed.rules ?? executed.run.rules ?? [];
+      const resolvedChanges = executed.changes ?? executed.run.changes ?? [];
+      setRun(executed.run);
+      setRules(resolvedRules);
+      setChanges(resolvedChanges);
+
+      await fetchAuditSafe(executed.run.run_id);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.code === 'RUN_NOT_FOUND') {
+        setRun(null);
+      }
+      setErrorState(toWorkspaceError('run', err));
+    } finally {
+      inFlightRef.current = false;
+      setIsExecuting(false);
+      setExecutionPhaseLabel('');
+    }
   };
 
-  const handleClearWorkspace = () => {
-    setSelectedSampleId(null);
-    setSelectedFilename(null);
-    setSourceKind(null);
-    setCobolSource('');
-    setUiState('empty');
+  const refreshChangesForRun = async (runId: string) => {
+    setIsRefreshing(true);
+    try {
+      const response = await listRunChanges(runId);
+      const nextChanges = response.changes ?? [];
+      setChanges(nextChanges);
+      setRun((prev) => {
+        if (!prev || prev.run_id !== runId) {
+          return prev;
+        }
+        const nextParity = nextChanges.flatMap((c) => c.parity_results ?? []);
+        return {
+          ...prev,
+          changes: nextChanges,
+          parity_results: nextParity.length > 0 ? nextParity : prev.parity_results,
+        };
+      });
+    } catch (err) {
+      setErrorState(toWorkspaceError('changes', err));
+    } finally {
+      setIsRefreshing(false);
+    }
   };
 
-  const handleRestoreDefault = () => {
-    handleSelectSample('VALENGN');
-    setInvalidError(MOCK_INVALID_INPUT_C9_ENVELOPE.error);
+  const handleRefreshChanges = async () => {
+    if (!run || isRefreshing || isExecuting) {
+      return;
+    }
+    setErrorState(null);
+    await refreshChangesForRun(run.run_id);
   };
+
+  const handleSubmitReview = async (
+    changeId: string,
+    payload: ChangeReviewRequest,
+  ): Promise<boolean> => {
+    if (!run || isExecuting || reviewInFlightIdsRef.current.has(changeId)) {
+      return false;
+    }
+
+    const activeRunId = run.run_id;
+    reviewInFlightIdsRef.current.add(changeId);
+    setReviewStates((prev) => ({
+      ...prev,
+      [changeId]: {
+        isSubmitting: true,
+      },
+    }));
+
+    try {
+      const response = await reviewChange(activeRunId, changeId, payload);
+
+      setChanges((prev) =>
+        prev.map((item) => (item.change_id === changeId ? response.change : item)),
+      );
+      setRun((prev) => {
+        if (!prev || prev.run_id !== activeRunId) {
+          return prev;
+        }
+        const baseChanges = prev.changes && prev.changes.length > 0 ? prev.changes : changes;
+        const nextChanges = baseChanges.map((item) =>
+          item.change_id === changeId ? response.change : item,
+        );
+        return {
+          ...prev,
+          changes: nextChanges,
+          parity_results: nextChanges.flatMap((c) => c.parity_results ?? []),
+          audit_head_hash: response.audit_head_hash ?? prev.audit_head_hash,
+          audit_event_count: response.audit_event_count,
+        };
+      });
+
+      setReviewStates((prev) => ({
+        ...prev,
+        [changeId]: {
+          isSubmitting: false,
+          success: {
+            action: payload.action,
+            state: response.change.state,
+            reverifyTriggered: response.reverify_triggered,
+            auditHeadHash: response.audit_head_hash,
+            auditEventCount: response.audit_event_count,
+          },
+        },
+      }));
+
+      await Promise.all([refreshChangesForRun(activeRunId), fetchAuditSafe(activeRunId)]);
+      return true;
+    } catch (err) {
+      const mapped = toWorkspaceError('review', err);
+      setReviewStates((prev) => ({
+        ...prev,
+        [changeId]: {
+          isSubmitting: false,
+          error: {
+            status: mapped.status,
+            code: mapped.code,
+            message: mapped.message,
+            retryable: mapped.retryable,
+            attempt: mapped.attempt,
+          },
+        },
+      }));
+      return false;
+    } finally {
+      reviewInFlightIdsRef.current.delete(changeId);
+    }
+  };
+
+  const retryExistingRunId =
+    run && run.status === 'pending' && errorState?.code !== 'RUN_NOT_FOUND'
+      ? run.run_id
+      : undefined;
+
+  const retryAction = (() => {
+    if (!errorState) {
+      return undefined;
+    }
+    if (errorState.source === 'run') {
+      return {
+        label: retryExistingRunId ? 'Retry Execute' : 'Retry Run',
+        handler: () => void handleRunPipeline(retryExistingRunId),
+      };
+    }
+    if (errorState.source === 'changes' && run) {
+      return {
+        label: 'Retry Refresh Changes',
+        handler: () => void handleRefreshChanges(),
+      };
+    }
+    if (errorState.source === 'audit' && run) {
+      return {
+        label: 'Retry Load Audit',
+        handler: () => {
+          setErrorState(null);
+          void fetchAuditSafe(run.run_id);
+        },
+      };
+    }
+    return undefined;
+  })();
 
   return (
     <div className="flex flex-col gap-6">
+      <SampleSelector
+        selectedModule={selectedModule}
+        disabled={isExecuting}
+        onSelectModule={handleSelectModule}
+      />
+
+      <section
+        aria-label="Run Execution Controls"
+        className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold text-slate-100">Live Pipeline Execution</h2>
+            <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-300">
+              baseline: B2
+            </span>
+            {run && (
+              <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-200">
+                run_id: {run.run_id}
+              </span>
+            )}
+          </div>
+          <p className="text-xs text-slate-400">
+            Calls <code className="font-mono">POST /api/runs</code> then{' '}
+            <code className="font-mono">POST /api/runs/{'{run_id}'}/execute</code> for{' '}
+            <span className="font-mono text-slate-200">{selectedModule}</span>.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200">
+            <input
+              type="checkbox"
+              checked={enableRepair}
+              disabled={isExecuting}
+              onChange={(e) => setEnableRepair(e.target.checked)}
+              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
+            />
+            <span className="font-mono">enable_repair</span>
+          </label>
+
+          {run && (
+            <button
+              type="button"
+              disabled={isExecuting}
+              onClick={resetRunState}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:text-white disabled:opacity-50"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              Reset Run
+            </button>
+          )}
+
+          <button
+            type="button"
+            disabled={isExecuting}
+            onClick={() => void handleRunPipeline()}
+            className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Play className="h-3.5 w-3.5" />
+            {isExecuting ? 'Running…' : `Create & Execute ${selectedModule}`}
+          </button>
+        </div>
+      </section>
+
+      {errorState && (
+        <InvalidInputState
+          status={errorState.status}
+          code={errorState.code}
+          message={errorState.message}
+          retryable={errorState.retryable}
+          attempt={errorState.attempt}
+          rawDetail={errorState.rawDetail}
+          onRetry={retryAction?.handler}
+          retryLabel={retryAction?.label}
+          onReset={() => setErrorState(null)}
+          resetLabel="Dismiss Error"
+        />
+      )}
+
+      {isExecuting ? (
+        <LoadingState
+          title={executionPhaseLabel || `Executing ${selectedModule}…`}
+          description="Waiting for backend Stage 1 rule extraction and Stage 3 Java BigDecimal verification."
+        />
+      ) : (
+        <ReadyState
+          title={
+            run
+              ? `Run ${run.run_id} — ${run.status.toUpperCase()}`
+              : `Ready — ${activeSample.filename}`
+          }
+          description={
+            run
+              ? `Module ${run.module} · Stage ${activeStage.step} (${activeStage.title}) · ${rules.length} rules · ${changes.length} ChangeUnits`
+              : `Bundled read-only ${activeSample.filename} (${lineCount} lines) loaded. Click Create & Execute ${selectedModule} to run the live pipeline.`
+          }
+          badgeText={run ? `status: ${run.status}` : 'Ready'}
+        />
+      )}
+
       <section className="flex flex-col gap-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-sm font-medium text-slate-200">
@@ -136,7 +539,7 @@ export function CodeWorkspace() {
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => handleSelectStage(Math.max(1, currentStage - 1))}
+              onClick={() => setCurrentStage((prev) => Math.max(1, prev - 1))}
               disabled={currentStage === 1}
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -145,15 +548,9 @@ export function CodeWorkspace() {
             </button>
             <button
               type="button"
-              onClick={handleToggleCurrentComplete}
-              className="inline-flex items-center gap-1 rounded-md border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 transition hover:bg-emerald-500/20"
-            >
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              {completedStages.includes(currentStage) ? 'Marked Complete' : 'Mark Complete'}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSelectStage(Math.min(EVIDENCE_STAGES.length, currentStage + 1))}
+              onClick={() =>
+                setCurrentStage((prev) => Math.min(EVIDENCE_STAGES.length, prev + 1))
+              }
               disabled={currentStage === EVIDENCE_STAGES.length}
               className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
             >
@@ -167,216 +564,64 @@ export function CodeWorkspace() {
           stages={EVIDENCE_STAGES}
           currentStage={currentStage}
           completedStages={completedStages}
-          onSelectStage={handleSelectStage}
+          pendingStages={pendingStages}
+          errorStages={errorStages}
+          stageStatusLabels={stageStatusLabels}
+          onSelectStage={setCurrentStage}
         />
       </section>
 
-      <SampleSelector
-        selectedSampleId={selectedSampleId}
-        selectedFilename={selectedFilename}
-        sourceKind={sourceKind}
-        onSelectSample={handleSelectSample}
-        onUploadFile={handleUploadFile}
-        onInvalidUpload={handleInvalidUpload}
-      />
+      {currentStage === 1 && <Stage1RulesPanel run={run} rules={rules} />}
 
-      <section
-        aria-label="UI State Preview Controls"
-        className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/40 p-4 sm:flex-row sm:items-center sm:justify-between"
-      >
-        <div>
-          <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-300">
-            Workspace State Preview
-          </h2>
-          <p className="text-xs text-slate-400">
-            Inspect reusable UI states using local mock state (no API calls wired yet).
-          </p>
-        </div>
+      {currentStage === 2 && (
+        <Stage2ParityPanel run={run} parityResults={parityResults} />
+      )}
 
-        <div className="flex flex-wrap items-center gap-2">
-          {(
-            [
-              { id: 'ready', label: 'Ready' },
-              { id: 'loading', label: 'Loading' },
-              { id: 'empty', label: 'Empty' },
-              { id: 'invalid', label: 'Invalid Input (400)' },
-            ] as const
-          ).map((mode) => {
-            const active = uiState === mode.id;
-            return (
-              <button
-                key={mode.id}
-                type="button"
-                onClick={() => {
-                  if (mode.id === 'invalid') {
-                    setInvalidError(MOCK_INVALID_INPUT_C9_ENVELOPE.error);
-                  }
-                  if (mode.id === 'ready' && !cobolSource.trim()) {
-                    handleSelectSample('VALENGN');
-                    return;
-                  }
-                  setUiState(mode.id);
-                }}
-                aria-pressed={active}
-                className={`rounded-md border px-2.5 py-1 text-xs font-medium transition ${
-                  active
-                    ? mode.id === 'invalid'
-                      ? 'border-rose-500/60 bg-rose-500/15 text-rose-200'
-                      : 'border-sky-500/60 bg-sky-500/15 text-sky-200'
-                    : 'border-slate-700 bg-slate-950 text-slate-300 hover:border-slate-600 hover:text-white'
-                }`}
-              >
-                {mode.label}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {uiState === 'loading' && <LoadingState />}
-
-      {uiState === 'empty' && (
-        <EmptyState
-          action={
-            <>
-              <button
-                type="button"
-                onClick={() => handleSelectSample('VALENGN')}
-                className="rounded-md border border-sky-500/50 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25"
-              >
-                Load VALENGN.cbl
-              </button>
-              <button
-                type="button"
-                onClick={() => handleSelectSample('INTCALC')}
-                className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
-              >
-                Load INTCALC.cbl
-              </button>
-            </>
-          }
+      {currentStage === 3 && (
+        <Stage3TranslationPanel
+          run={run}
+          rules={rules}
+          changes={changes}
+          audit={audit}
+          auditPending={auditPending}
+          reviewStates={reviewStates}
+          isRefreshing={isRefreshing}
+          isExecuting={isExecuting}
+          onRefreshChanges={() => void handleRefreshChanges()}
+          onRefreshAudit={() => {
+            if (run) {
+              void fetchAuditSafe(run.run_id);
+            }
+          }}
+          onSubmitReview={handleSubmitReview}
         />
       )}
 
-      {uiState === 'invalid' && (
-        <InvalidInputState
-          code={invalidError.code}
-          message={invalidError.message}
-          retryable={invalidError.retryable}
-          attempt={invalidError.attempt}
-          onReset={handleRestoreDefault}
-        />
-      )}
-
-      {uiState === 'ready' && (
-        <section className="flex flex-col gap-4">
-          <ReadyState
-            title={`Ready — ${selectedFilename ?? 'COBOL Source'}`}
-            description={`Stage ${activeStage.step} (${activeStage.title}) preview active with local mock state.`}
-          />
-
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
-            <div className="flex flex-col gap-3 lg:col-span-8">
-              <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-200">
-                  <Code2 className="h-4 w-4 text-sky-400" />
-                  <span className="font-mono">{selectedFilename ?? 'Untitled.cbl'}</span>
-                  <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-mono text-slate-400">
-                    {lineCount} lines
-                  </span>
-                  <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300">
-                    {sourceKind === 'upload' ? 'Uploaded File' : 'Mock Content'}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  {selectedSampleId && selectedSampleId !== 'CUSTOM' && (
-                    <button
-                      type="button"
-                      onClick={() => handleSelectSample(selectedSampleId)}
-                      className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300 transition hover:border-slate-600 hover:text-white"
-                    >
-                      <RotateCcw className="h-3 w-3" />
-                      Reset
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleClearWorkspace}
-                    className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-950 px-2 py-1 text-xs text-slate-300 transition hover:border-slate-600 hover:text-white"
-                  >
-                    <Eraser className="h-3 w-3" />
-                    Clear
-                  </button>
-                </div>
-              </div>
-
-              <CodeEditor
-                value={cobolSource}
-                language="plaintext"
-                theme="vs-dark"
-                height="420px"
-                onChange={(nextValue) => {
-                  const updated = nextValue ?? '';
-                  setCobolSource(updated);
-                }}
-              />
-            </div>
-
-            <aside className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 lg:col-span-4">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
-                <div>
-                  <span className="font-mono text-[11px] uppercase tracking-wider text-sky-400">
-                    Stage {activeStage.step} of {EVIDENCE_STAGES.length}
-                  </span>
-                  <h3 className="text-base font-semibold text-slate-100">{activeStage.title}</h3>
-                </div>
-                <span className="rounded-full border border-slate-700 bg-slate-950 px-2.5 py-0.5 text-[11px] font-mono text-slate-300">
-                  Demo Mode
-                </span>
-              </div>
-
-              <p className="text-xs leading-relaxed text-slate-300">{activeStage.description}</p>
-
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                  Local Mock Output Preview
-                </div>
-                <p className="mt-1.5 text-xs text-slate-300">{activeStage.mockDeliverable}</p>
-              </div>
-
-              <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-                <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                  Active Source Context
-                </div>
-                <dl className="mt-2 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-slate-400">Filename</dt>
-                    <dd className="font-mono text-slate-200">{selectedFilename ?? 'None'}</dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-slate-400">Origin</dt>
-                    <dd className="text-slate-200">
-                      {sourceKind === 'upload' ? 'Browser Upload' : 'Local Mock Fixture'}
-                    </dd>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <dt className="text-slate-400">Copybooks</dt>
-                    <dd className="font-mono text-slate-200">
-                      {activeCopybooks.length > 0 ? activeCopybooks.join(', ') : 'None listed'}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="mt-auto rounded-lg border border-slate-800 bg-slate-950/70 p-3 text-[11px] text-slate-400">
-                Backend integration pending: run creation, stage execution, and generated OpenAPI
-                types will replace this mock panel once the backend is running.
-              </div>
-            </aside>
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-200">
+            <Code2 className="h-4 w-4 text-sky-400" />
+            <span className="font-mono">{activeSample.filename}</span>
+            <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-mono text-slate-400">
+              {lineCount} lines
+            </span>
+            <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
+              Read-Only Bundled Source
+            </span>
           </div>
-        </section>
-      )}
+          <span className="font-mono text-xs text-slate-400">
+            Copybooks: {activeSample.copybooks.join(', ')}
+          </span>
+        </div>
+
+        <CodeEditor
+          value={activeSample.source}
+          language="plaintext"
+          theme="vs-dark"
+          height="380px"
+          readOnly
+        />
+      </section>
     </div>
   );
 }

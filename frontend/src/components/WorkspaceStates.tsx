@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, FileCode2, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, FileCode2, Loader2, RefreshCw, RotateCcw } from 'lucide-react';
 
 export interface ReadyStateProps {
   title?: string;
@@ -10,13 +10,12 @@ export interface ReadyStateProps {
 }
 
 /**
- * Reusable Ready visual state banner indicating the workspace is loaded and
- * prepared for analysis or review.
+ * Reusable Ready status banner indicating the workspace state.
  */
 export function ReadyState({
   title = 'Workspace Ready',
-  description = 'COBOL source is loaded in local demo state. Ready for backend wiring.',
-  badgeText = 'Ready · Local Mock',
+  description = 'Bundled COBOL source loaded. Ready to create and execute a live backend run.',
+  badgeText = 'Ready',
 }: ReadyStateProps) {
   return (
     <div
@@ -43,18 +42,17 @@ export interface LoadingStateProps {
 }
 
 /**
- * Reusable Loading visual state for asynchronous stage execution or editor
- * initialization.
+ * Reusable Loading visual state for asynchronous API requests and stage execution.
  */
 export function LoadingState({
-  title = 'Preparing COBOL workspace…',
-  description = 'Loading local demo fixtures and evidence chain preview.',
+  title = 'Executing backend pipeline…',
+  description = 'Running COBOL analysis, Java translation, and sandbox verification.',
 }: LoadingStateProps) {
   return (
     <div
       role="status"
       aria-live="polite"
-      className="flex min-h-[320px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-8 text-center"
+      className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-8 text-center"
     >
       <div className="flex h-11 w-11 items-center justify-center rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-400">
         <Loader2 className="h-5 w-5 animate-spin" />
@@ -74,16 +72,16 @@ export interface EmptyStateProps {
 }
 
 /**
- * Reusable Empty visual state when no COBOL source or stage output is loaded.
+ * Reusable Empty visual state when no run or stage evidence is present yet.
  */
 export function EmptyState({
-  title = 'No COBOL source loaded',
-  description = 'Select VALENGN.cbl, INTCALC.cbl, or upload a .cbl file to inspect source code and step through the evidence stages.',
+  title = 'No evidence available yet',
+  description = 'Select VALENGN or INTCALC and run the live pipeline to inspect extracted rules, parity evidence, and generated Java.',
   action,
 }: EmptyStateProps) {
   return (
-    <div className="flex min-h-[320px] flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-8 text-center">
-      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-slate-700 bg-slate-950 text-slate-400">
+    <div className="flex min-h-[220px] flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-slate-800 bg-slate-900/40 p-6 text-center">
+      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-700 bg-slate-950 text-slate-400">
         <FileCode2 className="h-5 w-5" />
       </div>
       <div className="space-y-1">
@@ -96,34 +94,45 @@ export function EmptyState({
 }
 
 export interface InvalidInputStateProps {
+  status?: number;
   code: string;
   message: string;
   retryable?: boolean;
   attempt?: number;
+  rawDetail?: unknown;
+  onRetry?: () => void;
+  retryLabel?: string;
   onReset?: () => void;
   resetLabel?: string;
 }
 
 /**
- * Reusable HTTP 400 Invalid Input visual state formatted using CodeVouch's
- * C9 error envelope structure (`{ error: { code, message, retryable, attempt } }`).
+ * Reusable API Error visual state preserving HTTP status and backend C9
+ * ErrorEnvelope or FastAPI validation details.
  */
 export function InvalidInputState({
+  status,
   code,
   message,
   retryable = false,
   attempt = 1,
+  rawDetail,
+  onRetry,
+  retryLabel = 'Retry',
   onReset,
-  resetLabel = 'Restore sample source',
+  resetLabel = 'Dismiss',
 }: InvalidInputStateProps) {
-  const c9Payload = {
-    error: {
-      code,
-      message,
-      retryable,
-      attempt,
-    },
-  };
+  const payloadPreview =
+    rawDetail !== undefined
+      ? rawDetail
+      : {
+          error: {
+            code,
+            message,
+            retryable,
+            attempt,
+          },
+        };
 
   return (
     <div
@@ -138,37 +147,48 @@ export function InvalidInputState({
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               <span className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-300">
-                HTTP 400
+                {typeof status === 'number' && status > 0 ? `HTTP ${status}` : 'NETWORK ERROR'}
               </span>
               <span className="font-mono text-xs font-semibold text-rose-200">{code}</span>
             </div>
             <p className="text-sm text-slate-200">{message}</p>
             <p className="text-xs text-slate-400">
-              C9 Envelope · retryable:{' '}
-              <span className="font-mono text-slate-300">{String(retryable)}</span> · attempt:{' '}
-              <span className="font-mono text-slate-300">{attempt}</span>
+              retryable: <span className="font-mono text-slate-300">{String(retryable)}</span> ·
+              attempt: <span className="font-mono text-slate-300">{attempt}</span>
             </p>
           </div>
         </div>
 
-        {onReset && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
-          >
-            <RotateCcw className="h-3.5 w-3.5" />
-            {resetLabel}
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {onRetry && (
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md border border-sky-500/40 bg-sky-500/15 px-3 py-1.5 text-xs font-medium text-sky-200 transition hover:bg-sky-500/25"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {retryLabel}
+            </button>
+          )}
+          {onReset && (
+            <button
+              type="button"
+              onClick={onReset}
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:bg-slate-800"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              {resetLabel}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950 p-3">
         <div className="mb-1.5 text-[11px] font-mono uppercase tracking-wider text-slate-500">
-          C9 Error Envelope Preview
+          Backend Error Details
         </div>
         <pre className="font-mono text-xs text-rose-200">
-          {JSON.stringify(c9Payload, null, 2)}
+          {JSON.stringify(payloadPreview, null, 2)}
         </pre>
       </div>
     </div>
