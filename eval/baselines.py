@@ -56,6 +56,41 @@ def _git_sha() -> str:
         return "unknown"
 
 
+FIXTURES_DIR = REPO_ROOT / "fixtures"
+
+
+def load_canonical_cases(module: str, fixtures_dir: Path | None = None) -> tuple[list[dict[str, Any]], str]:
+    """All canonical C2 fixtures for a module, checked against its frozen split.json (C15).
+
+    Returns (cases, split manifest integrity hash). Fails if the manifest is missing or tampered,
+    if any case's split disagrees with the manifest, or if there is no held-out case to score:
+    a benchmark run without held-out cases would report nothing.
+    """
+    from backend.sandboxes.fixture_split import load_split_manifest
+    from backend.stages.stage2_tests import load_module_cases
+
+    base = fixtures_dir or FIXTURES_DIR
+    module_upper = module.strip().upper()
+    manifest = load_split_manifest(base / module_upper / "split.json")
+    fixtures = load_module_cases(module_upper, fixtures_dir=base)
+    expected = {cid: "repair" for cid in manifest.repair_case_ids}
+    expected.update({cid: "heldout" for cid in manifest.heldout_case_ids})
+    actual = {fx.case_id: fx.split.value for fx in fixtures}
+    if actual != expected:
+        raise ValueError(f"{module_upper} fixtures do not match split.json (case ids or splits differ).")
+    if not manifest.heldout_case_ids:
+        raise ValueError(f"{module_upper} split.json has no held-out cases to score.")
+    return [fx.model_dump(mode="json") for fx in fixtures], manifest.integrity_sha256
+
+
+def generation_settings(gemini_client: Any = None) -> dict[str, Any]:
+    """The C13 sampling settings every arm runs with (read from the shared GeminiClient)."""
+    from backend.core.gemini_client import GeminiClient
+
+    client = gemini_client if gemini_client is not None else GeminiClient()
+    return {"temperature": str(client._get_temperature()), "seed": client._get_seed()}
+
+
 def load_pricing(pricing_path: Path = PRICING_PATH) -> dict[str, Any]:
     return json.loads(pricing_path.read_text(encoding="utf-8"))
 
@@ -97,22 +132,19 @@ def strip_java_fences(text: str) -> str:
 
 
 def build_c16_prompt(module: str, cobol_source: str, copybooks: dict[str, str]) -> str:
-    """Build C16-compliant COBOL-to-Java BigDecimal translation prompt."""
+    """Build the B0/B1 translation prompt.
+
+    The packaging and case.json I/O contract is the same c16_translation_spec text B2's Stage 3
+    prompt uses, so the arms differ only in the feedback they get (eval/PROTOCOL.md section 3).
+    """
+    from backend.stages.stage3_translate import c16_translation_spec
+
     mod_upper = module.upper()
-    mod_lower = module.lower()
-    class_name = f"{mod_lower.capitalize()}Translation"
     copy_section = "\n\n".join(f"--- {name} ---\n{body}" for name, body in sorted(copybooks.items()))
     return (
         f"Translate the COBOL module {mod_upper}.cbl into a single Java 17 source file.\n"
-        f"Packaging requirements (C16):\n"
-        f"- Package: com.codevouch.gen.{mod_lower}\n"
-        f"- Public class: {class_name}\n"
-        f"- Entrypoint: public static void main(String[] args) where args[0] is path to case.json "
-        f"and args[1] is output directory.\n"
-        f"- Use java.math.BigDecimal for all monetary/numeric calculations (never float or double).\n"
-        f"- Use java.time.Clock pinned from case.json as_of_date when reading current date.\n"
-        f"- Write the same output channel files as COBOL into args[1].\n"
-        f"- Return ONLY valid Java source code.\n\n"
+        f"{c16_translation_spec(mod_upper)}"
+        "Return ONLY valid Java source code (no commentary).\n\n"
         f"--- {mod_upper}.cbl ---\n{cobol_source}\n\n"
         f"{copy_section}"
     ).strip()
@@ -128,7 +160,7 @@ def build_b1_retry_prompt(base_prompt: str, prior_java: str, error_text: str, at
     )
 
 
-def default_gemini_caller() -> LLMCallable:
+def default_gemini_caller(gemini_client: Any = None) -> LLMCallable:
     """Call Manvil's shared GeminiClient (C13) with C12 fault propagation."""
     try:
         from backend.core.gemini_client import GeminiClient  # type: ignore[import-not-found]
@@ -139,7 +171,7 @@ def default_gemini_caller() -> LLMCallable:
         ) from exc
     from backend.audit.faults import get_active_fault
 
-    client = GeminiClient()
+    client = gemini_client or GeminiClient()
 
     def _call(run_id: str, feature: str, prompt: str) -> LLMResult:
         # "stage3" so B0/B1 resolve the same model as B2's translation (PROTOCOL.md 2).
@@ -205,6 +237,7 @@ def run_baseline(
     max_b1_retries: int = 3,
     gemini_client: Any = None,
     sandbox_client: Any = None,
+    split_manifest_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Run one arm once and append its manifest to JSONL.
 
@@ -261,7 +294,7 @@ def run_baseline(
             total_cost += Decimal(compute_cost_usd(entry.model, entry.prompt_tokens, entry.completion_tokens, pricing))
             model_ids.add(entry.model)
     else:
-        llm = llm_fn or default_gemini_caller()
+        llm = llm_fn or (default_gemini_caller(gemini_client) if gemini_client is not None else default_gemini_caller())
         sandbox = sandbox_fn or default_sandbox_java_caller()
 
         try:
@@ -343,6 +376,11 @@ def run_baseline(
         "rollback_count": rollback_count,
         "repair_status": repair_status,
         "heldout": heldout_results,
+        "heldout_total": len(heldout_results),
+        "heldout_matched": sum(1 for h in heldout_results if h.get("verdict") == "match"),
+        "split_manifest_sha256": split_manifest_sha256,
+        "generation": generation_settings(gemini_client),
+        "cost_basis": "list_price_equivalent",
         "status": status,
         "cases": case_verdicts,
         "error": error_msg,

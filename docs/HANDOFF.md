@@ -35,7 +35,7 @@ Later: Java mutation kill rate, once a translated `INTCALC` exists.
 .venv/Scripts/python.exe -m pytest -v
 .venv/Scripts/python.exe eval/ci_checks.py
 .venv/Scripts/python.exe -m eval.run_benchmark --replay --out eval/RESULTS.md          # offline, no API key
-.venv/Scripts/python.exe -m eval.run_benchmark --live --run-id r1 --module INTCALC --cases <fixtures.json>   # costs money
+.venv/Scripts/python.exe -m eval.run_benchmark --live --run-id r1 --module INTCALC   # costs money; uses fixtures/INTCALC + split.json, scores all held-out cases
 .venv/Scripts/python.exe -m eval.mutation --run-id my-mutation                          # needs sandboxes on :9001/:9002
 .venv/Scripts/python.exe eval/adjudicate_stage1.py --gt eval/ground_truth/valengn_rules.json --extracted <rules.json> --adjudications <adj.json>
 ```

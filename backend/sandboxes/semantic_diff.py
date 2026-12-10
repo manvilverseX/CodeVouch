@@ -52,7 +52,7 @@ _INTCALC_DETAIL_RE = re.compile(
     r"(?P<acct>[A-Z0-9_-]{4,16})\s+"
     r"(?P<acct_type>[A-Z]{2,4})\s+"
     r"(?P<bal>[+\-$]*[\d,]+\.\d{2}-?)\s+"
-    r"(?P<rate>\d+\.\d+)%\s+"
+    r"(?P<rate>\d+\.\d+)%?\s+"  # GnuCOBOL INTCALC prints the rate without '%'
     r"(?P<conv>ACT/360|ACT/365|30/360)\s+"
     r"(?P<days>[\d,]+)\s+"
     r"(?P<int_amt>[+\-$]*[\d,]+\.\d{2}-?)\s+"

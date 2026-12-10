@@ -194,7 +194,11 @@ class GeminiClient:
         text = getattr(response, "text", "") or ""
         usage = getattr(response, "usage_metadata", None)
         prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
-        completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0)
+        # Gemini 2.5 bills thinking tokens at the output rate, so they count as completion tokens
+        # for FinOps and list-price-equivalent benchmark cost.
+        completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0) + int(
+            getattr(usage, "thoughts_token_count", 0) or 0
+        )
         return text, prompt_tokens, completion_tokens
 
     def _resolve_active_fault(self, fault: str | FaultMode | None) -> str | None:
