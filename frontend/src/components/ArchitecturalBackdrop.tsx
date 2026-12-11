@@ -8,9 +8,9 @@ export interface ArchitecturalBackdropProps {
 }
 
 /**
- * Shared fluted architectural glass/copper backdrop (`hero-ribbed-bg.jpg`) animated
- * in two slow counter-drifting GPU wave layers (`cv-backdrop-wave-a` & `-b`)
- * paired with gentle vertical scroll parallax and deep Bordo vignettes.
+ * Shared fluted architectural backdrop (`hero-ribbed-bg.jpg`) animated in two
+ * gentle wave layers with subdued brightness and rich Bordo overlays so the
+ * ribbed texture reads clearly without any harsh center glare.
  */
 export function ArchitecturalBackdrop({ variant = 'overview' }: ArchitecturalBackdropProps) {
   const scrollLayerRef = useRef<HTMLDivElement>(null);
@@ -67,51 +67,51 @@ export function ArchitecturalBackdrop({ variant = 'overview' }: ArchitecturalBac
     };
   }, []);
 
-  const primaryOpacity = variant === 'overview' ? 'opacity-85' : 'opacity-50';
-  const secondaryOpacity = variant === 'overview' ? 'opacity-35' : 'opacity-20';
+  const primaryOpacity = variant === 'overview' ? 'opacity-55' : 'opacity-35';
+  const secondaryOpacity = variant === 'overview' ? 'opacity-20' : 'opacity-10';
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#3B080D]"
     >
-      {/* Scroll parallax wrapper housing two out-of-phase flowing image wave layers */}
+      {/* Scroll parallax wrapper housing subdued flowing image wave layers */}
       <div
         ref={scrollLayerRef}
         className="absolute -inset-8"
         style={{ willChange: 'transform' }}
       >
         <div
-          className={`cv-backdrop-wave-a absolute inset-0 bg-cover bg-center bg-no-repeat ${primaryOpacity}`}
+          className={`cv-backdrop-wave-a absolute inset-0 bg-cover bg-center bg-no-repeat brightness-[0.68] contrast-[1.08] saturate-[1.15] ${primaryOpacity}`}
           style={{
             backgroundImage: "url('/images/hero-ribbed-bg.jpg')",
           }}
         />
         <div
-          className={`cv-backdrop-wave-b absolute inset-0 bg-cover bg-center bg-no-repeat mix-blend-soft-light ${secondaryOpacity}`}
+          className={`cv-backdrop-wave-b absolute inset-0 bg-cover bg-center bg-no-repeat brightness-[0.65] contrast-[1.05] mix-blend-multiply ${secondaryOpacity}`}
           style={{
             backgroundImage: "url('/images/hero-ribbed-bg.jpg')",
           }}
         />
       </div>
 
-      {/* Deep Bordo radial + vertical tint harmonizing silver/copper waves with #6C151E and #4A0D14 */}
+      {/* Rich Bordo vertical tint calming bright center highlights cleanly */}
       <div
         className="absolute inset-0"
         style={{
           background:
             variant === 'overview'
-              ? 'linear-gradient(180deg, rgba(42, 6, 10, 0.52) 0%, rgba(108, 21, 30, 0.38) 36%, rgba(74, 13, 20, 0.84) 74%, rgba(56, 8, 13, 0.96) 100%)'
-              : 'linear-gradient(180deg, rgba(42, 6, 10, 0.72) 0%, rgba(74, 13, 20, 0.78) 45%, rgba(56, 8, 13, 0.94) 100%)',
+              ? 'linear-gradient(180deg, rgba(44, 7, 11, 0.62) 0%, rgba(108, 21, 30, 0.56) 36%, rgba(74, 13, 20, 0.88) 74%, rgba(56, 8, 13, 0.97) 100%)'
+              : 'linear-gradient(180deg, rgba(44, 7, 11, 0.78) 0%, rgba(74, 13, 20, 0.84) 45%, rgba(56, 8, 13, 0.96) 100%)',
         }}
       />
 
-      {/* Side & center vignette for sharp typography legibility */}
+      {/* Balanced center-to-edge vignette so center text never sits on a bright hotspot */}
       <div
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 90% 75% at 50% 35%, rgba(74, 13, 20, 0.16) 0%, rgba(30, 4, 7, 0.6) 100%)',
+            'radial-gradient(ellipse 90% 75% at 50% 35%, rgba(74, 13, 20, 0.48) 0%, rgba(30, 4, 7, 0.72) 100%)',
         }}
       />
     </div>
