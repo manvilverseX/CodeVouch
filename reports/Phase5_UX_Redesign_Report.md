@@ -8,8 +8,8 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 
 ## 2. Final Four-View Architecture
 1. **View 1 — Overview** (`frontend/src/components/OverviewView.tsx`):
-   - Framed geometric Bordo hero (`#6C151E`, `"Modernize with confidence. Verify every change."`) with Cream pill badge, **Start New Verification →** (sliding arrow + glow) and **View Benchmark Results** CTAs.
-   - Scroll-triggered staggered **VALENGN** (`VALENGN.cbl`, `Walking Skeleton · 447 lines`) and **INTCALC** (`INTCALC.cbl`, `Hero Benchmark · Financial Math · 614 lines`) warm Cream `SpotlightCard`s (`#F5DABF` / `#560F16` buttons) with cursor-tracking radial highlights and physical hover lift.
+   - Seamless hero and module selection canvas over `ArchitecturalBackdrop.tsx` (`/images/hero-ribbed-bg.jpg` fluted copper/Bordo architectural glass texture tinted with `#6C151E` / `#4A0D14` gradients), displaying Cream pill badge, serif headline `"Modernize with confidence. Verify every change."`, **Start New Verification →** (shimmer + glow) and **View Benchmark Results** CTAs.
+   - Staggered symmetrical **VALENGN** (`VALENGN.cbl`, `Walking Skeleton · 447 lines`) and **INTCALC** (`INTCALC.cbl`, `Hero Benchmark · Financial Math · 614 lines`) warm Cream `SpotlightCard`s (`#F5DABF` / `#560F16` buttons) with 3D tilt, luminous borders, and left-to-right / right-to-left `ScrollReveal`.
    - Minimal footer strip (`GnuCOBOL Sandbox: Ready · Java Runtime: Ready · Audit Trail: Enforced (C1–C16 Contracts)`) and live **Recent Activity** from `GET /api/runs`.
 2. **View 2 — Verification Workspace** (`frontend/src/components/VerificationWorkspaceView.tsx`):
    - Focused workspace header with Back to Overview navigation, module pill, active run badge, and quick jump to Results & Evidence.
@@ -25,8 +25,8 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
    - Data provenance cards distinguishing live `GET /api/runs` data, the `eval/RESULTS.md` snapshot (`0 of 30` scored runs), and pending benchmark runs.
 
 ## 3. Design System Decisions
-- **Bordo, Cream & Forest Green Financial System:** Deep Bordo base (`#4A0D14`), architectural grid hero (`#6C151E` with `cv-hero-grid`), deep panel surfaces (`#560F16`), warm Cream (`#F5DABF`) module cards, primary CTAs, and active underlines, plus Forest Green (`#0F3D3A`) status pills with subtle emerald indicators.
-- **Interactive Craft & Unified Choreography (`--cv-ease`):** All views share `--cv-ease: cubic-bezier(0.22, 1, 0.36, 1)` across `@keyframes heroReveal` (`0/90/180/270ms`), `@keyframes viewEnter`, `@keyframes creamShimmer` (4.5s + hover sweep), `ScrollFlowLines.tsx` parallax arcs, 3D perspective-tilting `SpotlightCard.tsx`, directional `ScrollReveal.tsx` (`up` / `left` / `right` slides across all 4 views + symmetrical grids), `TopNavHeader.tsx` scroll compact + `2px` Cream progress bar + `animate-ping` beacon, and hero grid parallax + cursor flashlight.
+- **Bordo, Cream & Forest Green Fluted Architectural System:** Shared `ArchitecturalBackdrop.tsx` (`frontend/public/images/hero-ribbed-bg.jpg` ribbed architectural texture with GPU `translate3d` parallax + Bordo `#6C151E`/`#4A0D14` tint & obsidian vignettes), smoked translucent Bordo glass panels (`bg-[#560F16]/80 backdrop-blur-md`) across Views 2–4, warm Cream (`#F5DABF`) module cards & CTAs, and Forest Green (`#0F3D3A`) status pills.
+- **60/120fps GPU Motion & Unified Choreography (`--cv-ease`):** All views share `--cv-ease: cubic-bezier(0.22, 1, 0.36, 1)` across pure `transform/opacity` `@keyframes heroReveal` (`0/90/180/270ms`), `@keyframes viewEnter`, `@keyframes creamShimmer` (4.5s + hover sweep), rAF CSS-var driven `SpotlightCard.tsx` 3D tilt (zero pointermove React re-renders), GPU `ScrollReveal.tsx` (`up` / `left` / `right`), and `TopNavHeader.tsx` scroll compact + GPU `scaleX` progress bar + `animate-ping` beacon.
 - **Intentional Dark Editor Contrast:** `@monaco-editor/react` continues to use `theme="vs-dark"` inside hairline-bordered cards for high readability of COBOL, copybooks, and Java source.
 - **Zero External Network Font Dependency:** Uses system serif, sans-serif, and monospace stacks so `next build` succeeds cleanly in offline/sandboxed build environments.
 
@@ -55,7 +55,8 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
   - `frontend/src/components/ResultsEvidenceView.tsx`
   - `frontend/src/components/SpotlightCard.tsx`
   - `frontend/src/components/ScrollReveal.tsx`
-  - `frontend/src/components/ScrollFlowLines.tsx`
+  - `frontend/src/components/ArchitecturalBackdrop.tsx`
+  - `frontend/public/images/hero-ribbed-bg.jpg`
 - **Refactored to unified Bordo/Cream design system & 4-view state:**
   - `frontend/src/app/layout.tsx`, `frontend/src/app/globals.css`, `frontend/src/app/page.tsx`
   - `frontend/src/components/CodeWorkspace.tsx`
@@ -80,7 +81,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 ## 10. Verification Commands and Results
 - `npx tsc --noEmit` (from `frontend/`): `TSC_EXIT=0`
 - `npm run build` (from `frontend/`): `BUILD_EXIT=0`
-  - Static production build succeeded cleanly (`/` `50.4 kB`, `138 kB` First Load JS).
+  - Static production build succeeded cleanly (`/` `50.5 kB`, `138 kB` First Load JS).
 - `python eval/ci_checks.py` (from repo root): `CI_EXIT=0`
   - Banned-word policy check: PASS (0 matches)
   - Pinned samples SHA-256 check: PASS
@@ -101,3 +102,4 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 - Refined natural parallax arcs commit: `608e40cd2d822444f4d8112ad136bedeb81dce4e` (`feat(frontend): refine ScrollFlowLines into natural parallax arcs`)
 - Motion & 3D tilt upgrade commit: `19aa95d91ba25742813f027d1db4c6269718240e` (`feat(frontend): upgrade heroReveal, creamShimmer, 3D tilt, and scroll UX`)
 - Synchronized 4-view choreography commit: `66d7be1f21524097dc7f1b11315c5098bec614f6` (`feat(frontend): unify motion choreography across all 4 views`)
+- Fluted architectural backdrop & smoked glass across all views commit: `ad6e092859b1db96ac9d809068cae960e12d488f` (`feat(frontend): apply fluted architectural backdrop across all views`)
