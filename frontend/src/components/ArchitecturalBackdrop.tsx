@@ -8,12 +8,12 @@ export interface ArchitecturalBackdropProps {
 }
 
 /**
- * Shared fluted architectural glass/copper backdrop (`hero-ribbed-bg.jpg`) tinted
- * seamlessly with Bordo (`#4A0D14` / `#6C151E`) gradients and Obsidian edge
- * vignettes, tracking vertical scroll via pure GPU `translate3d` parallax.
+ * Shared fluted architectural glass/copper backdrop (`hero-ribbed-bg.jpg`) animated
+ * in two slow counter-drifting GPU wave layers (`cv-backdrop-wave-a` & `-b`)
+ * paired with gentle vertical scroll parallax and deep Bordo vignettes.
  */
 export function ArchitecturalBackdrop({ variant = 'overview' }: ArchitecturalBackdropProps) {
-  const textureRef = useRef<HTMLDivElement>(null);
+  const scrollLayerRef = useRef<HTMLDivElement>(null);
   const rafRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -30,9 +30,9 @@ export function ArchitecturalBackdrop({ variant = 'overview' }: ArchitecturalBac
     let targetY = window.scrollY;
 
     const applyShift = (yVal: number) => {
-      if (textureRef.current) {
+      if (scrollLayerRef.current) {
         const py = Math.min(0, -(yVal * 0.08));
-        textureRef.current.style.transform = `translate3d(0, ${py.toFixed(2)}px, 0) scale(1.06)`;
+        scrollLayerRef.current.style.transform = `translate3d(0, ${py.toFixed(2)}px, 0)`;
       }
     };
 
@@ -67,31 +67,41 @@ export function ArchitecturalBackdrop({ variant = 'overview' }: ArchitecturalBac
     };
   }, []);
 
-  const imageOpacity = variant === 'overview' ? 'opacity-90' : 'opacity-55';
+  const primaryOpacity = variant === 'overview' ? 'opacity-85' : 'opacity-50';
+  const secondaryOpacity = variant === 'overview' ? 'opacity-35' : 'opacity-20';
 
   return (
     <div
       aria-hidden="true"
       className="pointer-events-none fixed inset-0 z-0 overflow-hidden bg-[#3B080D]"
     >
-      {/* Fluted architectural glass/copper photograph */}
+      {/* Scroll parallax wrapper housing two out-of-phase flowing image wave layers */}
       <div
-        ref={textureRef}
-        className={`absolute -inset-x-6 -top-6 h-[115vh] bg-cover bg-center bg-no-repeat transition-opacity duration-500 ${imageOpacity}`}
-        style={{
-          backgroundImage: "url('/images/hero-ribbed-bg.jpg')",
-          transform: 'translate3d(0, 0, 0) scale(1.06)',
-          willChange: 'transform',
-        }}
-      />
+        ref={scrollLayerRef}
+        className="absolute -inset-8"
+        style={{ willChange: 'transform' }}
+      >
+        <div
+          className={`cv-backdrop-wave-a absolute inset-0 bg-cover bg-center bg-no-repeat ${primaryOpacity}`}
+          style={{
+            backgroundImage: "url('/images/hero-ribbed-bg.jpg')",
+          }}
+        />
+        <div
+          className={`cv-backdrop-wave-b absolute inset-0 bg-cover bg-center bg-no-repeat mix-blend-soft-light ${secondaryOpacity}`}
+          style={{
+            backgroundImage: "url('/images/hero-ribbed-bg.jpg')",
+          }}
+        />
+      </div>
 
-      {/* Deep Bordo radial + vertical tint harmonizing silver/copper ribs with #6C151E and #4A0D14 */}
+      {/* Deep Bordo radial + vertical tint harmonizing silver/copper waves with #6C151E and #4A0D14 */}
       <div
         className="absolute inset-0"
         style={{
           background:
             variant === 'overview'
-              ? 'linear-gradient(180deg, rgba(42, 6, 10, 0.56) 0%, rgba(108, 21, 30, 0.42) 34%, rgba(74, 13, 20, 0.86) 72%, rgba(56, 8, 13, 0.98) 100%)'
+              ? 'linear-gradient(180deg, rgba(42, 6, 10, 0.52) 0%, rgba(108, 21, 30, 0.38) 36%, rgba(74, 13, 20, 0.84) 74%, rgba(56, 8, 13, 0.96) 100%)'
               : 'linear-gradient(180deg, rgba(42, 6, 10, 0.72) 0%, rgba(74, 13, 20, 0.78) 45%, rgba(56, 8, 13, 0.94) 100%)',
         }}
       />
@@ -101,7 +111,7 @@ export function ArchitecturalBackdrop({ variant = 'overview' }: ArchitecturalBac
         className="absolute inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 90% 75% at 50% 35%, rgba(74, 13, 20, 0.18) 0%, rgba(30, 4, 7, 0.62) 100%)',
+            'radial-gradient(ellipse 90% 75% at 50% 35%, rgba(74, 13, 20, 0.16) 0%, rgba(30, 4, 7, 0.6) 100%)',
         }}
       />
     </div>
