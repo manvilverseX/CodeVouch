@@ -96,29 +96,18 @@ export function OverviewView({
 }: OverviewViewProps) {
   return (
     <div className="flex flex-col">
-      {/* Framed Bordo Hero Surface with geometric architectural grid lines */}
-      <section className="relative overflow-hidden border-b border-[#F5DABF]/15 bg-[#6C151E]/80 cv-hero-grid">
-        <svg
+      {/* Framed Bordo Hero Surface blending cleanly with flowing background lines */}
+      <section className="relative overflow-hidden border-b border-[#F5DABF]/15 bg-[#6C151E]/75">
+        <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
-          preserveAspectRatio="none"
-          viewBox="0 0 1200 440"
-        >
-          <line x1="0" y1="80" x2="260" y2="260" stroke="#F5DABF" strokeOpacity="0.28" strokeWidth="1" />
-          <line x1="220" y1="0" x2="0" y2="220" stroke="#F5DABF" strokeOpacity="0.22" strokeWidth="1" />
-          <line x1="1200" y1="70" x2="940" y2="260" stroke="#F5DABF" strokeOpacity="0.28" strokeWidth="1" />
-          <line x1="980" y1="0" x2="1200" y2="220" stroke="#F5DABF" strokeOpacity="0.22" strokeWidth="1" />
-          <rect
-            x="40"
-            y="24"
-            width="1120"
-            height="392"
-            fill="none"
-            stroke="#F5DABF"
-            strokeOpacity="0.16"
-            strokeWidth="1"
-          />
-        </svg>
+          className="pointer-events-none absolute inset-0 cv-hero-grid opacity-55"
+          style={{
+            maskImage:
+              'radial-gradient(ellipse 80% 70% at 50% 45%, rgba(0,0,0,1) 20%, rgba(0,0,0,0) 100%)',
+            WebkitMaskImage:
+              'radial-gradient(ellipse 80% 70% at 50% 45%, rgba(0,0,0,1) 20%, rgba(0,0,0,0) 100%)',
+          }}
+        />
 
         <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-20">
           <span className="inline-flex items-center rounded-full bg-[#F5DABF] px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4A0D14] shadow-sm">
