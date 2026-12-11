@@ -26,7 +26,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 
 ## 3. Design System Decisions
 - **Bordo, Cream & Forest Green Financial System:** Deep Bordo base (`#4A0D14`), architectural grid hero (`#6C151E` with `cv-hero-grid`), deep panel surfaces (`#560F16`), warm Cream (`#F5DABF`) module cards, primary CTAs, and active underlines, plus Forest Green (`#0F3D3A`) status pills with subtle emerald indicators.
-- **Interactive Craft (`SpotlightCard`, `ScrollReveal` & `ScrollFlowLines`):** `SpotlightCard.tsx` tracks pointer coordinates (`onMouseMove`) for dynamic radial spotlight highlights and smooth vertical hover lift (`hover:-translate-y-1.5`); `ScrollReveal.tsx` uses `IntersectionObserver` for viewport entry animations with 150ms card stagger; `ScrollFlowLines.tsx` layers smooth scroll-reactive SVG waves and dashed tracer streams behind page content via damped `requestAnimationFrame` interpolation.
+- **Interactive Craft (`SpotlightCard`, `ScrollReveal` & `ScrollFlowLines`):** `SpotlightCard.tsx` tracks pointer coordinates (`onMouseMove`) for dynamic radial spotlight highlights and smooth vertical hover lift (`hover:-translate-y-1.5`); `ScrollReveal.tsx` uses `IntersectionObserver` for viewport entry animations with 150ms card stagger; `ScrollFlowLines.tsx` layers wide, radially masked architectural parallax arcs (`translate3d` damped via `requestAnimationFrame`) behind page content.
 - **Intentional Dark Editor Contrast:** `@monaco-editor/react` continues to use `theme="vs-dark"` inside hairline-bordered cards for high readability of COBOL, copybooks, and Java source.
 - **Zero External Network Font Dependency:** Uses system serif, sans-serif, and monospace stacks so `next build` succeeds cleanly in offline/sandboxed build environments.
 
@@ -98,3 +98,4 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 - Design system commit (4-view palette alignment): `42a65cc0baf34e1b00710882a70863924364120b` (`feat(frontend): apply burgundy and champagne design system across all views`)
 - Interactive polish & exact palette commit: `67378e46bff3fed8633d397f7c0cf040deeec625` (`feat(frontend): add Bordo/Cream palette, SpotlightCard, and ScrollReveal`)
 - Scroll-reactive flow lines commit: `64ec2c813b11585ed50e646e306c36491125e588` (`feat(frontend): add scroll-reactive ScrollFlowLines backdrop`)
+- Refined natural parallax arcs commit: `608e40cd2d822444f4d8112ad136bedeb81dce4e` (`feat(frontend): refine ScrollFlowLines into natural parallax arcs`)
