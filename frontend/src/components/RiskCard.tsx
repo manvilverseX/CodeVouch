@@ -68,7 +68,13 @@ function classifyRiskFlag(raw: string): RiskCategoryBucket {
   ) {
     return 'dates';
   }
-  if (lower.includes('io') || lower.includes('file') || lower.includes('rpt') || lower.includes('read') || lower.includes('write')) {
+  if (
+    lower.includes('io') ||
+    lower.includes('file') ||
+    lower.includes('rpt') ||
+    lower.includes('read') ||
+    lower.includes('write')
+  ) {
     return 'io';
   }
   return 'other';
@@ -88,7 +94,10 @@ function sumTokenCost(ledger: TokenLedgerEntry[]): { totalTokens: number; totalC
 
   return {
     totalTokens,
-    totalCostUsd: (totalCentsScaled / 1_000_000).toFixed(6).replace(/0+$/, '').replace(/\.$/, '.00'),
+    totalCostUsd: (totalCentsScaled / 1_000_000)
+      .toFixed(6)
+      .replace(/0+$/, '')
+      .replace(/\.$/, '.00'),
   };
 }
 
@@ -115,16 +124,16 @@ function extractInjectionFlagCount(audit: AuditTrailResponse | null): number {
 function riskBucketClasses(bucket: RiskCategoryBucket): string {
   switch (bucket) {
     case 'money':
-      return 'border-amber-500/40 bg-amber-500/10 text-amber-200';
+      return 'border-amber-300/35 bg-amber-950/60 text-amber-200';
     case 'dates':
-      return 'border-sky-500/40 bg-sky-500/10 text-sky-200';
+      return 'border-sky-300/35 bg-sky-950/60 text-sky-200';
     case 'io':
-      return 'border-purple-500/40 bg-purple-500/10 text-purple-200';
+      return 'border-purple-300/35 bg-purple-950/60 text-purple-200';
     case 'injection':
-      return 'border-rose-500/50 bg-rose-500/15 text-rose-200';
+      return 'border-rose-300/45 bg-rose-950/75 text-rose-200';
     case 'other':
     default:
-      return 'border-slate-700 bg-slate-900 text-slate-300';
+      return 'border-[#F5DABF]/25 bg-[#4A0D14] text-[#F5DABF]';
   }
 }
 
@@ -145,7 +154,7 @@ function riskBucketIcon(bucket: RiskCategoryBucket) {
 }
 
 /**
- * Phase 3 Per-Change Risk Card surfacing rule linkage, clickable file:line
+ * Burgundy-enterprise Per-Change Risk Card surfacing rule linkage, clickable `file:line`
  * targets (including copybooks), covering tests, mutation/repair telemetry,
  * token/cost totals, and categorized risk flags.
  */
@@ -163,8 +172,6 @@ export function RiskCard({
     0,
   );
 
-  // Deduplicate clickable file:line references across ChangeUnit.legacy_lines,
-  // linked ExtractedRule.lines, and FieldDiff.legacy_source (including .cpy files).
   const sourceRefs: SourceJumpTarget[] = [];
   const seenRefKeys = new Set<string>();
 
@@ -212,7 +219,6 @@ export function RiskCard({
     }
   }
 
-  // Aggregate categorized risk flags without inventing unsupported metrics.
   const categorizedFlags: CategorizedRiskFlag[] = [];
   const seenFlagLabels = new Set<string>();
 
@@ -259,70 +265,70 @@ export function RiskCard({
   return (
     <section
       aria-label={`Risk Card for ${change.change_id}`}
-      className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-950/80 p-4"
+      className="flex flex-col gap-3 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <Activity className="h-4 w-4 text-amber-400" />
-          <h5 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+          <Activity className="h-4 w-4 text-amber-300" />
+          <h5 className="text-xs font-semibold uppercase tracking-wider text-[#FFF9F2]">
             Per-Change Risk Card
           </h5>
         </div>
-        <span className="font-mono text-[11px] text-slate-400">
+        <span className="font-mono text-[11px] text-[#CFA69F]">
           {change.rule_ids?.length ?? 0} linked rule(s) · {sourceRefs.length} source ref(s)
         </span>
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             Covering Tests
           </div>
-          <div className="mt-0.5 font-mono text-xs font-semibold text-slate-100">
+          <div className="mt-0.5 font-mono text-xs font-semibold text-[#FFF9F2]">
             {coveringCases.length > 0
               ? `${coveringCases.length} case${coveringCases.length === 1 ? '' : 's'} (${mismatchDiffCount} diffs)`
               : '0 (Pending)'}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             Mutants Killed
           </div>
           <div
-            className="mt-0.5 font-mono text-xs font-semibold text-slate-300"
+            className="mt-0.5 font-mono text-xs font-semibold text-[#DFBDBA]"
             title="Not reported in RunResponse / ChangeUnit OpenAPI schema"
           >
             N/A (Not in API)
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <div className="flex items-center gap-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
+          <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             <Wrench className="h-3 w-3" />
             Repair Attempts
           </div>
-          <div className="mt-0.5 font-mono text-xs font-semibold text-slate-100">
+          <div className="mt-0.5 font-mono text-xs font-semibold text-[#FFF9F2]">
             {repairAttempts === 0 ? '0 (Not run)' : `${repairAttempts}`}
           </div>
         </div>
 
-        <div className="rounded-lg border border-slate-800 bg-slate-900/70 p-2.5">
-          <div className="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
+          <div className="font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             Tokens / Est. Cost
           </div>
-          <div className="mt-0.5 font-mono text-xs font-semibold text-slate-100">
+          <div className="mt-0.5 font-mono text-xs font-semibold text-[#FFF9F2]">
             {ledger.length > 0 ? `${totalTokens.toLocaleString()} · $${totalCostUsd}` : 'N/A'}
           </div>
         </div>
       </div>
 
       <div className="space-y-1.5">
-        <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
           Risk Flags (Money/Rounding · Dates · I/O · Prompt Injection)
         </div>
         {categorizedFlags.length === 0 ? (
-          <p className="text-xs text-slate-500">No risk flags reported for this ChangeUnit.</p>
+          <p className="text-xs text-[#C89D95]">No risk flags reported for this ChangeUnit.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {categorizedFlags.map((flag) => (
@@ -341,11 +347,11 @@ export function RiskCard({
       </div>
 
       <div className="space-y-1.5">
-        <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+        <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
           Clickable Source References (.cbl &amp; .cpy)
         </div>
         {sourceRefs.length === 0 ? (
-          <p className="text-xs text-slate-500">No line ranges attached.</p>
+          <p className="text-xs text-[#C89D95]">No line ranges attached.</p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
             {sourceRefs.map((ref) => {
@@ -362,15 +368,15 @@ export function RiskCard({
                   title={`Jump to ${rangeLabel} in COBOL source viewer`}
                   className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 font-mono text-[11px] transition ${
                     ref.tone === 'error'
-                      ? 'border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20'
+                      ? 'border-rose-300/40 bg-[#5E111B] text-rose-200 hover:bg-[#761724]'
                       : isCopybook
-                        ? 'border-purple-500/40 bg-purple-500/10 text-purple-200 hover:bg-purple-500/20'
-                        : 'border-sky-500/40 bg-sky-500/10 text-sky-200 hover:bg-sky-500/20'
+                        ? 'border-purple-300/35 bg-purple-950/60 text-purple-200 hover:bg-purple-900/60'
+                        : 'border-[#F5DABF]/30 bg-[#560F16] text-[#F5DABF] hover:bg-[#6C151E]'
                   }`}
                 >
                   <LocateFixed className="h-3 w-3" />
                   <span>{rangeLabel}</span>
-                  {ref.label && <span className="text-[10px] opacity-75">({ref.label})</span>}
+                  {ref.label && <span className="text-[10px] opacity-80">({ref.label})</span>}
                 </button>
               );
             })}

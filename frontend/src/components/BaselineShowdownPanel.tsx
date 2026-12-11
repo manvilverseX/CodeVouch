@@ -3,15 +3,19 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowLeft,
   BarChart3,
   ChevronDown,
   ChevronUp,
   Clock,
   Coins,
+  Database,
   FlaskConical,
+  Play,
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
+import ScrollReveal from '@/components/ScrollReveal';
 import { EmptyState, InvalidInputState } from '@/components/WorkspaceStates';
 import { EVAL_SNAPSHOT } from '@/data/eval-snapshot';
 import type { RunResponse } from '@/lib/api-types';
@@ -23,19 +27,19 @@ const ARMS: Array<{ arm: BaselineArm; title: string; subtitle: string; barColor:
     arm: 'B0',
     title: 'B0 · One-Shot Baseline',
     subtitle: 'Single prompt + copybooks, zero retries',
-    barColor: 'bg-slate-400',
+    barColor: 'bg-[#C89D95]',
   },
   {
     arm: 'B1',
     title: 'B1 · Compiler Retry Baseline',
     subtitle: 'Same retry budget with javac error feedback only',
-    barColor: 'bg-amber-400',
+    barColor: 'bg-amber-300',
   },
   {
     arm: 'B2',
     title: 'B2 · CodeVouch Evidence Chain',
     subtitle: 'Stage 1 rules, semantic diff & bounded repair',
-    barColor: 'bg-emerald-400',
+    barColor: 'bg-[#F5DABF]',
   },
 ];
 
@@ -71,10 +75,7 @@ function formatScaledUsd(scaled: number): string {
 }
 
 function summarizeArms(runs: RunResponse[]): Record<BaselineArm, ArmSummary> {
-  const buckets: Record<
-    BaselineArm,
-    ArmSummary & { wallTimes: number[] }
-  > = {
+  const buckets: Record<BaselineArm, ArmSummary & { wallTimes: number[] }> = {
     B0: {
       arm: 'B0',
       totalRuns: 0,
@@ -198,7 +199,11 @@ function collectFailureLog(runs: RunResponse[]): FailureLogRow[] {
         ? run.parity_results
         : (run.changes ?? []).flatMap((c) => c.parity_results ?? []);
     for (const p of parityList) {
-      if (p.verdict === 'mismatch' || p.verdict === 'legacy_error' || p.verdict === 'candidate_error') {
+      if (
+        p.verdict === 'mismatch' ||
+        p.verdict === 'legacy_error' ||
+        p.verdict === 'candidate_error'
+      ) {
         const diffCount = p.diffs?.length ?? 0;
         rows.push({
           runId: run.run_id,
@@ -226,12 +231,14 @@ export interface BaselineShowdownPanelProps {
   } | null;
   onRefreshRuns: () => void;
   onDismissError: () => void;
+  onBackToOverview?: () => void;
+  onOpenWorkspaceForArm?: (arm: BaselineArm) => void;
 }
 
 /**
- * Phase 4 Baseline Showdown Dashboard comparing B0, B1, and B2 strictly from
- * live `GET /api/runs` data plus the verified `eval/RESULTS.md` & `mutation-intcalc-001`
- * snapshot, never fabricating benchmark scores.
+ * View 4 — Benchmark Analytics (Baseline Showdown B0 vs B1 vs B2) styled in
+ * the cohesive burgundy & warm-champagne design system while preserving honest
+ * evaluation snapshot distinction and live API run aggregation.
  */
 export function BaselineShowdownPanel({
   runs,
@@ -239,6 +246,8 @@ export function BaselineShowdownPanel({
   runsError,
   onRefreshRuns,
   onDismissError,
+  onBackToOverview,
+  onOpenWorkspaceForArm,
 }: BaselineShowdownPanelProps) {
   const [showMutants, setShowMutants] = useState(false);
 
@@ -269,20 +278,28 @@ export function BaselineShowdownPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <section className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-emerald-400" />
-            <h2 className="text-sm font-semibold text-slate-100">
-              Baseline Showdown Dashboard (B0 vs. B1 vs. B2)
-            </h2>
-            <span className="rounded-full border border-amber-500/40 bg-amber-500/10 px-2.5 py-0.5 font-mono text-[11px] text-amber-200">
-              eval/RESULTS.md: {EVAL_SNAPSHOT.scoredRunsRecorded}/{EVAL_SNAPSHOT.scoredRunsTarget} scored runs
-            </span>
+      {/* Analytics page header */}
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-1.5">
+          {onBackToOverview && (
+            <button
+              type="button"
+              onClick={onBackToOverview}
+              className="inline-flex items-center gap-1 text-xs font-medium text-[#E6C6BF] transition hover:text-[#FFF9F2]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Overview
+            </button>
+          )}
+          <div className="flex flex-wrap items-center gap-2.5">
+            <BarChart3 className="h-5 w-5 text-[#F5DABF]" />
+            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#FFF9F2]">
+              Benchmark Analytics — Baseline Showdown (B0 vs. B1 vs. B2)
+            </h1>
           </div>
-          <p className="text-xs text-slate-400">
-            Live arm metrics come directly from <code className="font-mono">GET /api/runs</code>;
-            protocol target is {EVAL_SNAPSHOT.protocolNote}
+          <p className="text-xs text-[#E6C6BF]">
+            Compares observed parity, token usage, USD cost, median wall time, mutation kill rate,
+            and failure logs across baseline arms.
           </p>
         </div>
 
@@ -290,12 +307,56 @@ export function BaselineShowdownPanel({
           type="button"
           disabled={isLoadingRuns}
           onClick={onRefreshRuns}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-200 transition hover:border-slate-600 hover:text-white disabled:opacity-50"
+          className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#F5DABF] px-3.5 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FFEBD6] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRuns ? 'animate-spin' : ''}`} />
           {isLoadingRuns ? 'Refreshing…' : 'Refresh Live Runs'}
         </button>
       </section>
+
+      {/* Data provenance strip distinguishing snapshot vs live API vs pending */}
+      <ScrollReveal direction="up" delayMs={80}>
+        <section aria-label="Benchmark Data Provenance" className="grid grid-cols-1 gap-3 md:grid-cols-3">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
+            <Database className="h-3.5 w-3.5 text-[#F5DABF]" />
+            Live Backend Runs
+          </div>
+          <div className="mt-1 font-mono text-lg font-semibold text-[#FFF9F2]">
+            {runs.length} run{runs.length === 1 ? '' : 's'}
+          </div>
+          <p className="mt-0.5 text-xs text-[#DFBDBA]">
+            Aggregated directly from <code className="font-mono text-[#F5DABF]">GET /api/runs</code>.
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
+            <Clock className="h-3.5 w-3.5 text-amber-200" />
+            Scored Benchmark Snapshot
+          </div>
+          <div className="mt-1 font-mono text-lg font-semibold text-amber-200">
+            {EVAL_SNAPSHOT.scoredRunsRecorded} / {EVAL_SNAPSHOT.scoredRunsTarget} recorded
+          </div>
+          <p className="mt-0.5 text-xs text-[#DFBDBA]">
+            From <code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> ({EVAL_SNAPSHOT.protocolNote})
+          </p>
+        </div>
+
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
+            <FlaskConical className="h-3.5 w-3.5 text-emerald-300" />
+            Verified Mutation Snapshot
+          </div>
+          <div className="mt-1 font-mono text-lg font-semibold text-emerald-200">
+            {mutationRun.cobolKilled}/{mutationRun.cobolTested} ({mutationRun.cobolKillRate})
+          </div>
+          <p className="mt-0.5 text-xs text-[#DFBDBA]">
+            From <code className="font-mono text-[#F5DABF]">reports/runs/mutation-intcalc-001.jsonl</code>.
+          </p>
+        </div>
+        </section>
+      </ScrollReveal>
 
       {runsError && (
         <InvalidInputState
@@ -314,116 +375,145 @@ export function BaselineShowdownPanel({
 
       <div
         role="note"
-        className="flex items-start gap-3 rounded-xl border border-sky-500/35 bg-sky-500/10 p-4 text-xs text-sky-200"
+        className="flex items-start gap-3 rounded-xl border border-[#F5DABF]/25 bg-[#6C151E]/70 p-4 text-xs text-[#FFF9F2]"
       >
-        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
+        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#F5DABF]" />
         <div className="space-y-1">
           <p className="font-semibold">
             {hasLiveRuns
-              ? `Showing ${runs.length} live session run(s) from GET /api/runs (eval/RESULTS.md records ${EVAL_SNAPSHOT.scoredRunsRecorded}/${EVAL_SNAPSHOT.scoredRunsTarget} scored runs)`
+              ? `Showing ${runs.length} live run(s) from GET /api/runs (eval/RESULTS.md snapshot: ${EVAL_SNAPSHOT.scoredRunsRecorded}/${EVAL_SNAPSHOT.scoredRunsTarget} scored runs)`
               : `Pending Phase 4B live N=5 runs (${EVAL_SNAPSHOT.scoredRunsRecorded} of ${EVAL_SNAPSHOT.scoredRunsTarget} scored runs recorded)`}
           </p>
-          <p className="text-sky-200/85">
-            No synthetic B0/B1/B2 scores are generated here. Execute B0, B1, or B2 runs in the
-            3-Stage Evidence Chain tab or run the live Phase 4B benchmark suite to populate charts.
+          <p className="text-[#E6C6BF]">
+            No synthetic B0/B1/B2 scores are shown here. Execute runs in Verification Workspace or
+            load live backend runs to populate baseline comparisons.
           </p>
         </div>
       </div>
 
+      {/* Arm Comparison Cards */}
       <section aria-label="Baseline Arm Summary Cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {ARMS.map(({ arm, title, subtitle }) => {
+        {ARMS.map(({ arm, title, subtitle }, idx) => {
           const s = armSummaries[arm];
+          const armDir = idx === 0 ? 'left' : idx === 2 ? 'right' : 'up';
           return (
-            <article
-              key={arm}
-              className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
-            >
-              <div className="flex items-start justify-between gap-2 border-b border-slate-800 pb-3">
-                <div>
-                  <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-                  <p className="text-xs text-slate-400">{subtitle}</p>
+            <ScrollReveal key={arm} direction={armDir} delayMs={idx * 100}>
+              <article
+                className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15 transition-all duration-300 hover:-translate-y-1 hover:border-[#F5DABF]/35"
+              >
+              <div className="space-y-3">
+                <div className="flex items-start justify-between gap-2 border-b border-[#F5DABF]/15 pb-3">
+                  <div>
+                    <h2 className="text-sm font-semibold text-[#FFF9F2]">{title}</h2>
+                    <p className="mt-0.5 text-xs text-[#DFBDBA]">{subtitle}</p>
+                  </div>
+                  <span
+                    className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
+                      s.totalRuns > 0
+                        ? 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200'
+                        : 'border-amber-300/35 bg-[#5C2511] text-amber-200'
+                    }`}
+                  >
+                    {s.totalRuns > 0 ? `${s.totalRuns} run${s.totalRuns === 1 ? '' : 's'}` : 'Pending'}
+                  </span>
                 </div>
-                <span
-                  className={`rounded-full border px-2 py-0.5 font-mono text-[11px] ${
-                    s.totalRuns > 0
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                      : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
-                  }`}
-                >
-                  {s.totalRuns > 0 ? `${s.totalRuns} run${s.totalRuns === 1 ? '' : 's'}` : 'Pending'}
-                </span>
+
+                <dl className="grid grid-cols-2 gap-2.5 text-xs">
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
+                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">Observed Parity</dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
+                      {s.parityPercent !== null
+                        ? `${s.parityPercent}% (${s.parityMatched}/${s.parityTotal})`
+                        : 'Unavailable'}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
+                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">
+                      Median Wall Time
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
+                      {s.medianWallMs !== null ? `${s.medianWallMs} ms` : 'Unavailable'}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
+                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">Total Tokens</dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
+                      {s.totalRuns > 0 ? s.totalTokens.toLocaleString() : '0'}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
+                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">
+                      Est. Cost (USD)
+                    </dt>
+                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
+                      ${s.totalCostUsd}
+                    </dd>
+                  </div>
+                </dl>
               </div>
 
-              <dl className="grid grid-cols-2 gap-2.5 text-xs">
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                  <dt className="text-[10px] font-mono uppercase text-slate-400">Observed Parity</dt>
-                  <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
-                    {s.parityPercent !== null
-                      ? `${s.parityPercent}% (${s.parityMatched}/${s.parityTotal})`
-                      : 'Pending'}
-                  </dd>
+              <div className="space-y-3 border-t border-[#F5DABF]/15 pt-3">
+                <div className="flex items-center justify-between font-mono text-[11px] text-[#CFA69F]">
+                  <span>Completed: {s.completedRuns}</span>
+                  <span>Failed: {s.failedRuns}</span>
+                  <span>Repairs: {s.totalRepairs}</span>
                 </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                  <dt className="text-[10px] font-mono uppercase text-slate-400">Median Wall Time</dt>
-                  <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
-                    {s.medianWallMs !== null ? `${s.medianWallMs} ms` : 'Pending'}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                  <dt className="text-[10px] font-mono uppercase text-slate-400">Total Tokens</dt>
-                  <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
-                    {s.totalRuns > 0 ? s.totalTokens.toLocaleString() : '0'}
-                  </dd>
-                </div>
-                <div className="rounded-lg border border-slate-800 bg-slate-950 p-2.5">
-                  <dt className="text-[10px] font-mono uppercase text-slate-400">Est. Cost (USD)</dt>
-                  <dd className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
-                    ${s.totalCostUsd}
-                  </dd>
-                </div>
-              </dl>
 
-              <div className="flex items-center justify-between text-[11px] font-mono text-slate-400">
-                <span>Completed: {s.completedRuns}</span>
-                <span>Failed: {s.failedRuns}</span>
-                <span>Repairs: {s.totalRepairs}</span>
+                {onOpenWorkspaceForArm && (
+                  <button
+                    type="button"
+                    onClick={() => onOpenWorkspaceForArm(arm)}
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#F5DABF] px-3 py-2 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FFEBD6]"
+                  >
+                    <Play className="h-3 w-3" />
+                    Configure {arm} in Workspace
+                  </button>
+                )}
               </div>
-            </article>
+              </article>
+            </ScrollReveal>
           );
         })}
       </section>
 
-      <section
-        aria-label="Baseline Comparison Charts"
-        className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
-      >
+      {/* Comparison Charts */}
+      <ScrollReveal direction="up" delayMs={80}>
+        <section
+          aria-label="Baseline Comparison Charts"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-slate-100">
-            Observed Arm Comparison Charts
-          </h3>
-          <span className="font-mono text-[11px] text-slate-400">
-            Source: live GET /api/runs ({runs.length} run{runs.length === 1 ? '' : 's'})
+          <div>
+            <h2 className="text-sm font-semibold text-[#FFF9F2]">
+              Observed Arm Comparison Charts
+            </h2>
+            <p className="text-xs text-[#DFBDBA]">
+              Computed strictly from live <code className="font-mono text-[#F5DABF]">GET /api/runs</code> responses.
+            </p>
+          </div>
+          <span className="rounded-full border border-[#F5DABF]/20 bg-[#3D0910] px-2.5 py-0.5 font-mono text-[11px] text-[#E6C6BF]">
+            Live dataset: {runs.length} run{runs.length === 1 ? '' : 's'}
           </span>
         </div>
 
         {!hasLiveRuns ? (
           <EmptyState
-            title="Pending Phase 4B live N=5 runs"
-            description="No live B0, B1, or B2 runs have been returned by GET /api/runs yet. Charts will populate automatically once runs are executed."
+            title="Live benchmark data unavailable (0 runs returned)"
+            description="No live B0, B1, or B2 runs have been returned by GET /api/runs yet. Charts populate automatically once verification runs are executed."
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950 p-4">
-              <div className="text-xs font-semibold text-slate-200">Observed Parity (%)</div>
+            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
+              <div className="text-xs font-semibold text-[#FFF9F2]">Observed Parity (%)</div>
               {ARMS.map(({ arm, barColor }) => {
                 const pct = armSummaries[arm].parityPercent;
                 return (
                   <div key={`parity-${arm}`} className="space-y-1">
-                    <div className="flex justify-between font-mono text-xs text-slate-300">
-                      <span>{arm}</span>
+                    <div className="flex justify-between font-mono text-xs text-[#E6C6BF]">
+                      <span className="font-semibold text-[#FFF9F2]">{arm}</span>
                       <span>{pct !== null ? `${pct}%` : 'N/A'}</span>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#2E070C]">
                       <div
                         className={`h-full rounded-full transition-all ${barColor}`}
                         style={{ width: `${pct ?? 0}%` }}
@@ -434,9 +524,9 @@ export function BaselineShowdownPanel({
               })}
             </div>
 
-            <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950 p-4">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                <Coins className="h-3.5 w-3.5 text-amber-400" />
+            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFF9F2]">
+                <Coins className="h-3.5 w-3.5 text-amber-200" />
                 <span>Tokens &amp; List-Price Cost (USD)</span>
               </div>
               {ARMS.map(({ arm, barColor }) => {
@@ -449,13 +539,13 @@ export function BaselineShowdownPanel({
                       : 0;
                 return (
                   <div key={`tokens-${arm}`} className="space-y-1">
-                    <div className="flex justify-between font-mono text-xs text-slate-300">
-                      <span>{arm}</span>
+                    <div className="flex justify-between font-mono text-xs text-[#E6C6BF]">
+                      <span className="font-semibold text-[#FFF9F2]">{arm}</span>
                       <span>
                         {s.totalTokens.toLocaleString()} tok · ${s.totalCostUsd}
                       </span>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#2E070C]">
                       <div
                         className={`h-full rounded-full transition-all ${barColor}`}
                         style={{ width: `${widthPct}%` }}
@@ -466,9 +556,9 @@ export function BaselineShowdownPanel({
               })}
             </div>
 
-            <div className="space-y-3 rounded-lg border border-slate-800 bg-slate-950 p-4">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-                <Clock className="h-3.5 w-3.5 text-sky-400" />
+            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFF9F2]">
+                <Clock className="h-3.5 w-3.5 text-[#F5DABF]" />
                 <span>Median Wall Time (ms)</span>
               </div>
               {ARMS.map(({ arm, barColor }) => {
@@ -477,11 +567,11 @@ export function BaselineShowdownPanel({
                   wall !== null && wall > 0 ? Math.max(4, Math.round((wall / maxWallMs) * 100)) : 0;
                 return (
                   <div key={`wall-${arm}`} className="space-y-1">
-                    <div className="flex justify-between font-mono text-xs text-slate-300">
-                      <span>{arm}</span>
+                    <div className="flex justify-between font-mono text-xs text-[#E6C6BF]">
+                      <span className="font-semibold text-[#FFF9F2]">{arm}</span>
                       <span>{wall !== null ? `${wall} ms` : 'N/A'}</span>
                     </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-800">
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#2E070C]">
                       <div
                         className={`h-full rounded-full transition-all ${barColor}`}
                         style={{ width: `${widthPct}%` }}
@@ -493,27 +583,30 @@ export function BaselineShowdownPanel({
             </div>
           </div>
         )}
-      </section>
+        </section>
+      </ScrollReveal>
 
-      <section
-        aria-label="Verified Mutation Testing Results"
-        className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
-      >
+      {/* Verified Mutation Testing Results */}
+      <ScrollReveal direction="up" delayMs={100}>
+        <section
+          aria-label="Verified Mutation Testing Results"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <FlaskConical className="h-4 w-4 text-purple-400" />
+          <div className="flex items-center gap-2.5">
+            <FlaskConical className="h-4 w-4 text-emerald-300" />
             <div>
-              <h3 className="text-sm font-semibold text-slate-100">
+              <h2 className="text-sm font-semibold text-[#FFF9F2]">
                 Mutation Testing Results ({mutationRun.runId})
-              </h3>
-              <p className="text-xs text-slate-400">
-                Verified from <code className="font-mono">eval/RESULTS.md</code> and{' '}
-                <code className="font-mono">reports/runs/mutation-intcalc-001.jsonl</code>
+              </h2>
+              <p className="text-xs text-[#DFBDBA]">
+                Repository snapshot from <code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> and{' '}
+                <code className="font-mono text-[#F5DABF]">reports/runs/mutation-intcalc-001.jsonl</code>
               </p>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/40 bg-emerald-500/10 px-3 py-1 font-mono text-xs font-semibold text-emerald-300">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-[#0F3D3A] px-3 py-1 font-mono text-xs font-semibold text-emerald-200">
             <ShieldCheck className="h-3.5 w-3.5" />
             COBOL Kill Rate: {mutationRun.cobolKilled}/{mutationRun.cobolTested} (
             {mutationRun.cobolKillRate})
@@ -521,30 +614,30 @@ export function BaselineShowdownPanel({
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-            <div className="text-[10px] font-mono uppercase text-slate-400">Module</div>
-            <div className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
+            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Module</div>
+            <div className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
               {mutationRun.module}
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-            <div className="text-[10px] font-mono uppercase text-slate-400">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
+            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">
               COBOL Killed / Tested
             </div>
-            <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-300">
+            <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-200">
               {mutationRun.cobolKilled} / {mutationRun.cobolTested} (invalid:{' '}
               {mutationRun.cobolInvalid})
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-            <div className="text-[10px] font-mono uppercase text-slate-400">Fixture Cases</div>
-            <div className="mt-0.5 font-mono text-sm font-semibold text-slate-100">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
+            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Fixture Cases</div>
+            <div className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
               {mutationRun.cases} cases
             </div>
           </div>
-          <div className="rounded-lg border border-slate-800 bg-slate-950 p-3">
-            <div className="text-[10px] font-mono uppercase text-slate-400">Java PIT Kill Rate</div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-300">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
+            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Java PIT Kill Rate</div>
+            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-200">
               {mutationRun.javaKillRateLabel}
             </div>
           </div>
@@ -554,7 +647,7 @@ export function BaselineShowdownPanel({
           <button
             type="button"
             onClick={() => setShowMutants((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs font-medium text-slate-200 transition hover:bg-slate-800"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6C151E]"
           >
             {showMutants ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             {showMutants ? 'Hide' : 'Show'} {mutationRun.mutants.length} COBOL Mutants (M-001..M-018)
@@ -565,42 +658,48 @@ export function BaselineShowdownPanel({
               {mutationRun.mutants.map((item) => (
                 <div
                   key={item.mutant}
-                  className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-2.5 py-2 font-mono text-[11px]"
+                  className="rounded-lg border border-emerald-400/30 bg-[#0F3D3A]/80 px-2.5 py-2 font-mono text-[11px]"
                 >
-                  <div className="flex items-center justify-between text-emerald-300">
+                  <div className="flex items-center justify-between text-emerald-200">
                     <span className="font-semibold">{item.mutant}</span>
                     <span>{item.outcome}</span>
                   </div>
-                  <div className="mt-0.5 truncate text-[10px] text-slate-400">{item.killedBy}</div>
+                  <div className="mt-0.5 truncate text-[10px] text-emerald-100/75">
+                    {item.killedBy}
+                  </div>
                 </div>
               ))}
             </div>
           )}
         </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
-      <section
-        aria-label="Honest Failure Log"
-        className="flex flex-col gap-3 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
-      >
+      {/* Honest Failure Log */}
+      <ScrollReveal direction="up" delayMs={120}>
+        <section
+          aria-label="Honest Failure Log"
+          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-rose-400" />
-            <h3 className="text-sm font-semibold text-slate-100">Honest Failure Log</h3>
+            <AlertTriangle className="h-4 w-4 text-rose-300" />
+            <h2 className="text-sm font-semibold text-[#FFF9F2]">Honest Failure Log</h2>
           </div>
-          <span className="font-mono text-xs text-slate-400">
+          <span className="font-mono text-xs text-[#CFA69F]">
             {failureRows.length} event{failureRows.length === 1 ? '' : 's'}
           </span>
         </div>
 
         {failureRows.length === 0 ? (
-          <p className="rounded-lg border border-slate-800 bg-slate-950 px-3.5 py-2.5 text-xs text-slate-400">
-            No live failures recorded yet (`eval/RESULTS.md` records 0 of 30 scored runs).
+          <p className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] px-3.5 py-2.5 text-xs text-[#DFBDBA]">
+            No live failures recorded yet (<code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> records
+            0 of 30 scored runs).
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-slate-800 bg-slate-950">
+          <div className="overflow-x-auto rounded-xl border border-[#F5DABF]/15 bg-[#33080D]">
             <table className="w-full text-left font-mono text-xs">
-              <thead className="border-b border-slate-800 text-[11px] uppercase text-slate-400">
+              <thead className="border-b border-[#F5DABF]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
                 <tr>
                   <th className="px-3 py-2">Arm</th>
                   <th className="px-3 py-2">Module</th>
@@ -609,21 +708,22 @@ export function BaselineShowdownPanel({
                   <th className="px-3 py-2">Detail</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 text-slate-200">
+              <tbody className="divide-y divide-[#F5DABF]/10 text-[#FFF9F2]">
                 {failureRows.map((row, idx) => (
                   <tr key={`${row.runId}-${row.kind}-${idx}`}>
                     <td className="px-3 py-2 font-semibold">{row.arm}</td>
                     <td className="px-3 py-2">{row.module}</td>
-                    <td className="px-3 py-2 text-slate-400">{row.runId}</td>
-                    <td className="px-3 py-2 text-rose-300">{row.kind}</td>
-                    <td className="px-3 py-2 text-slate-300">{row.detail}</td>
+                    <td className="px-3 py-2 text-[#CFA69F]">{row.runId}</td>
+                    <td className="px-3 py-2 font-medium text-rose-200">{row.kind}</td>
+                    <td className="px-3 py-2 text-[#E6C6BF]">{row.detail}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </section>
+        </section>
+      </ScrollReveal>
     </div>
   );
 }
