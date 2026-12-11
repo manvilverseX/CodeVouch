@@ -17,7 +17,7 @@ export interface ReadyStateProps {
 }
 
 /**
- * Light-enterprise status banner indicating workspace or run readiness.
+ * Burgundy & champagne status banner indicating workspace or run readiness.
  */
 export function ReadyState({
   title = 'Workspace Ready',
@@ -27,16 +27,16 @@ export function ReadyState({
   return (
     <div
       role="status"
-      className="flex flex-col gap-2 rounded-xl border border-teal-200 bg-teal-50/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      className="flex flex-col gap-2 rounded-xl border border-emerald-400/25 bg-[#0F352E]/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
     >
       <div className="flex items-start gap-2.5">
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
+        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
         <div>
-          <p className="text-sm font-medium text-slate-900">{title}</p>
-          <p className="text-xs text-slate-600">{description}</p>
+          <p className="text-sm font-medium text-[#FFF9F2]">{title}</p>
+          <p className="text-xs text-emerald-100/80">{description}</p>
         </div>
       </div>
-      <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-teal-200 bg-white px-2.5 py-0.5 font-mono text-[11px] font-medium text-teal-700">
+      <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-emerald-400/30 bg-[#08221D] px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-200">
         {badgeText}
       </span>
     </div>
@@ -49,7 +49,7 @@ export interface LoadingStateProps {
 }
 
 /**
- * Light-enterprise loading card for asynchronous API calls and pipeline runs.
+ * Loading card styled for the burgundy enterprise theme.
  */
 export function LoadingState({
   title = 'Executing verification pipeline…',
@@ -59,14 +59,14 @@ export function LoadingState({
     <div
       role="status"
       aria-live="polite"
-      className="flex min-h-[220px] flex-col items-center justify-center gap-3 rounded-xl border border-slate-200 bg-white p-8 text-center shadow-sm"
+      className="flex min-h-[210px] flex-col items-center justify-center gap-3 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-8 text-center shadow-lg shadow-black/15"
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-blue-200 bg-blue-50 text-blue-600">
+      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#F5E1C8]/30 bg-[#420B12] text-[#F5E1C8]">
         <Loader2 className="h-5 w-5 animate-spin" />
       </div>
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-        <p className="max-w-md text-xs text-slate-600">{description}</p>
+        <h3 className="text-sm font-semibold text-[#FFF9F2]">{title}</h3>
+        <p className="max-w-md text-xs text-[#DFBDBA]">{description}</p>
       </div>
     </div>
   );
@@ -79,7 +79,7 @@ export interface EmptyStateProps {
 }
 
 /**
- * Light-enterprise empty state when no run or stage evidence exists yet.
+ * Empty state styled cleanly on deep burgundy surfaces.
  */
 export function EmptyState({
   title = 'No evidence available yet',
@@ -87,13 +87,13 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className="flex min-h-[200px] flex-col items-center justify-center gap-4 rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center">
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-slate-200 bg-slate-50 text-slate-500">
+    <div className="flex min-h-[200px] flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-[#F5E1C8]/25 bg-[#5A131C]/70 p-6 text-center">
+      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F5E1C8]/25 bg-[#420B12] text-[#F5E1C8]">
         <FileCode2 className="h-5 w-5" />
       </div>
       <div className="space-y-1">
-        <h3 className="text-sm font-semibold text-slate-900">{title}</h3>
-        <p className="max-w-md text-xs leading-relaxed text-slate-600">{description}</p>
+        <h3 className="text-sm font-semibold text-[#FFF9F2]">{title}</h3>
+        <p className="max-w-md text-xs leading-relaxed text-[#DFBDBA]">{description}</p>
       </div>
       {action && <div className="flex flex-wrap items-center justify-center gap-2">{action}</div>}
     </div>
@@ -114,8 +114,7 @@ export interface InvalidInputStateProps {
 }
 
 /**
- * Light-enterprise API error card preserving HTTP status and C9 ErrorEnvelope
- * or FastAPI validation details.
+ * API error alert card preserving HTTP status and C9 ErrorEnvelope details.
  */
 export function InvalidInputState({
   status,
@@ -144,24 +143,24 @@ export function InvalidInputState({
   return (
     <div
       role="alert"
-      className="flex flex-col gap-4 rounded-xl border border-rose-200 bg-rose-50/70 p-5 shadow-sm"
+      className="flex flex-col gap-4 rounded-2xl border border-rose-300/35 bg-[#3D0910] p-5 shadow-lg shadow-black/20"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="flex items-start gap-3">
-          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-200 bg-white text-rose-600">
+          <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-rose-300/30 bg-[#5B141D] text-rose-200">
             <AlertTriangle className="h-4 w-4" />
           </div>
           <div className="space-y-1">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="rounded border border-rose-200 bg-white px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-700">
+              <span className="rounded border border-rose-300/35 bg-[#5B141D] px-2 py-0.5 font-mono text-[11px] font-semibold text-rose-100">
                 {typeof status === 'number' && status > 0 ? `HTTP ${status}` : 'NETWORK ERROR'}
               </span>
-              <span className="font-mono text-xs font-semibold text-rose-900">{code}</span>
+              <span className="font-mono text-xs font-semibold text-rose-200">{code}</span>
             </div>
-            <p className="text-sm text-slate-800">{message}</p>
-            <p className="text-xs text-slate-600">
-              retryable: <span className="font-mono font-medium text-slate-800">{String(retryable)}</span> ·
-              attempt: <span className="font-mono font-medium text-slate-800">{attempt}</span>
+            <p className="text-sm text-[#FFF9F2]">{message}</p>
+            <p className="text-xs text-[#DFBDBA]">
+              retryable: <span className="font-mono font-medium text-[#FFF9F2]">{String(retryable)}</span> ·
+              attempt: <span className="font-mono font-medium text-[#FFF9F2]">{attempt}</span>
             </p>
           </div>
         </div>
@@ -171,7 +170,7 @@ export function InvalidInputState({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg border border-blue-600 bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-blue-700"
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg bg-[#F5E1C8] px-3 py-1.5 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               {retryLabel}
@@ -181,7 +180,7 @@ export function InvalidInputState({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#5A131C] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               {resetLabel}
@@ -190,11 +189,11 @@ export function InvalidInputState({
         </div>
       </div>
 
-      <details className="rounded-lg border border-rose-200 bg-white p-3">
-        <summary className="cursor-pointer font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
+      <details className="rounded-xl border border-[#F5E1C8]/15 bg-[#2B060B] p-3">
+        <summary className="cursor-pointer font-mono text-[11px] font-medium uppercase tracking-wider text-[#CFA69F]">
           Backend Error Envelope Details
         </summary>
-        <pre className="mt-2 overflow-x-auto font-mono text-xs text-rose-800">
+        <pre className="mt-2 overflow-x-auto font-mono text-xs text-rose-200">
           {JSON.stringify(payloadPreview, null, 2)}
         </pre>
       </details>

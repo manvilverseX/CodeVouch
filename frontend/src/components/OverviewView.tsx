@@ -3,17 +3,12 @@
 import {
   Activity,
   ArrowRight,
-  BarChart3,
-  CheckCircle2,
   Clock,
-  FileCode2,
-  FolderGit2,
-  Play,
   RefreshCw,
-  ShieldCheck,
 } from 'lucide-react';
-import { EmptyState, InvalidInputState, LoadingState } from '@/components/WorkspaceStates';
+import ApiEndpointBadge from '@/components/ApiEndpointBadge';
 import type { WorkspaceView } from '@/components/TopNavHeader';
+import { EmptyState, InvalidInputState, LoadingState } from '@/components/WorkspaceStates';
 import { BUNDLED_COBOL_SAMPLES, type SampleModuleId } from '@/data/mock-samples';
 import type { RunResponse } from '@/lib/api-types';
 
@@ -41,45 +36,47 @@ export interface OverviewViewProps {
 
 const MODULE_ORDER: SampleModuleId[] = ['VALENGN', 'INTCALC'];
 
-const MODULE_CONTEXT: Record<
+const MODULE_DETAILS: Record<
   SampleModuleId,
   {
     badge: string;
-    summary: string;
-    focusAreas: string[];
+    bullets: string[];
   }
 > = {
   VALENGN: {
-    badge: 'Walking Skeleton · Validation',
-    summary:
-      'Callable banking validation subprogram for account numbers, dates, amounts, and Luhn checksum calculation using centralized ERRCODES.',
-    focusAreas: ['Account & date checks', 'Luhn digit validation', 'ERRCODES.cpy mappings'],
+    badge: 'Walking Skeleton',
+    bullets: [
+      'Pure callable LINKAGE subprogram',
+      'Copybook ERRCODES.cpy & Luhn validation',
+    ],
   },
   INTCALC: {
     badge: 'Hero Benchmark · Financial Math',
-    summary:
-      'Batch interest accrual calculator computing daily interest across checking, savings, CD, and loan accounts with ACT/360, ACT/365, and 30/360.',
-    focusAreas: ['ROUNDED financial math', 'Day-count conventions', 'ACCTREC.cpy & DATEUTIL.cpy'],
+    bullets: [
+      'COMP-3 packed decimals & ACT/360 · 365 math',
+      'Catch comment-vs-code rounding discrepancy',
+    ],
   },
 };
 
 function runStatusBadge(status: RunResponse['status']): string {
   switch (status) {
     case 'completed':
-      return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+      return 'border-emerald-400/35 bg-[#0D3B32] text-emerald-200';
     case 'failed':
-      return 'border-rose-200 bg-rose-50 text-rose-700';
+      return 'border-rose-300/35 bg-[#5E111B] text-rose-200';
     case 'running':
-      return 'border-blue-200 bg-blue-50 text-blue-700';
+      return 'border-sky-300/35 bg-sky-950/60 text-sky-200';
     case 'pending':
     default:
-      return 'border-amber-200 bg-amber-50 text-amber-700';
+      return 'border-amber-300/35 bg-amber-950/60 text-amber-200';
   }
 }
 
 /**
- * View 1 — Overview landing page introducing CodeVouch, highlighting VALENGN
- * and INTCALC bundled modules, and listing recent verification runs.
+ * View 1 — Overview styled directly after the burgundy & champagne reference
+ * architecture: framed geometric hero, VALENGN & INTCALC action cards, contract
+ * footer strip, and live Recent Activity backed by `GET /api/runs`.
  */
 export function OverviewView({
   selectedModule,
@@ -96,316 +93,292 @@ export function OverviewView({
   onNavigate,
 }: OverviewViewProps) {
   return (
-    <div className="flex flex-col gap-10">
-      {/* Hero section answering the core product question */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:p-10">
-        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12 lg:items-center">
-          <div className="space-y-5 lg:col-span-8">
-            <div className="inline-flex items-center gap-2 rounded-full border border-teal-200 bg-teal-50 px-3 py-1 text-xs font-medium text-teal-800">
-              <ShieldCheck className="h-3.5 w-3.5 text-teal-600" />
-              Does the modernized Java implementation behave like the original COBOL program?
-            </div>
+    <div className="flex flex-col">
+      {/* Framed Hero Band matching visual reference */}
+      <section className="relative overflow-hidden border-b border-[#F5E1C8]/15 bg-[#6E1821] cv-hero-grid">
+        {/* Subtle decorative corner architectural lines */}
+        <svg
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
+          preserveAspectRatio="none"
+          viewBox="0 0 1200 440"
+        >
+          <line x1="0" y1="80" x2="260" y2="260" stroke="#F5E1C8" strokeOpacity="0.28" strokeWidth="1" />
+          <line x1="220" y1="0" x2="0" y2="220" stroke="#F5E1C8" strokeOpacity="0.22" strokeWidth="1" />
+          <line x1="1200" y1="70" x2="940" y2="260" stroke="#F5E1C8" strokeOpacity="0.28" strokeWidth="1" />
+          <line x1="980" y1="0" x2="1200" y2="220" stroke="#F5E1C8" strokeOpacity="0.22" strokeWidth="1" />
+          <rect
+            x="40"
+            y="24"
+            width="1120"
+            height="392"
+            fill="none"
+            stroke="#F5E1C8"
+            strokeOpacity="0.16"
+            strokeWidth="1"
+          />
+        </svg>
 
-            <div className="space-y-3">
-              <h1 className="text-3xl font-semibold tracking-tight text-slate-900 sm:text-4xl">
-                Modernize with confidence. Verify every change.
-              </h1>
-              <p className="max-w-2xl text-base leading-relaxed text-slate-600">
-                CodeVouch helps developers understand legacy COBOL systems, verify Java behaviour
-                against original execution and review the evidence behind every change.
-              </p>
-            </div>
+        <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-20">
+          <span className="inline-flex items-center rounded-full bg-[#F5E1C8] px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4A0D15] shadow-sm">
+            Verified AI Modernization · Track 1 PS-01
+          </span>
 
-            <div className="flex flex-wrap items-center gap-3 pt-1">
-              <button
-                type="button"
-                onClick={onStartNewVerification}
-                className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-5 py-2.5 text-sm font-medium text-white shadow-sm transition hover:bg-blue-700"
-              >
-                <Play className="h-4 w-4" />
-                Start New Verification
-              </button>
+          <h1 className="mt-6 font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-[#FFF9F2] sm:text-5xl lg:text-[54px]">
+            Modernize with confidence.
+            <br />
+            Verify every change.
+          </h1>
 
-              <button
-                type="button"
-                onClick={() => onNavigate('analytics')}
-                className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-2.5 text-sm font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 hover:text-slate-900"
-              >
-                <BarChart3 className="h-4 w-4 text-slate-500" />
-                Explore Benchmarks
-              </button>
-            </div>
-          </div>
+          <p className="mt-5 max-w-2xl text-sm leading-relaxed text-[#E9C9C2] sm:text-base">
+            CodeVouch extracts business rules, tests Java behaviour against legacy execution, and
+            prepares verifiable evidence with cryptographic audit traceability.
+          </p>
 
-          {/* Minimal 3-step explanation card */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-5 lg:col-span-4">
-            <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Three-Stage Evidence Workflow
-            </h2>
-            <ol className="mt-4 space-y-3.5">
-              <li className="flex items-start gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-800 ring-1 ring-slate-200">
-                  1
-                </span>
-                <div>
-                  <p className="text-sm font-medium text-slate-900">Understand</p>
-                  <p className="text-xs text-slate-600">
-                    Extract executable rules mapped to 1-based COBOL and copybook lines.
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-800 ring-1 ring-slate-200">
-                  2
-                </span>
-                <div>
-                  <p className="text-sm font-medium text-slate-900">Verify</p>
-                  <p className="text-xs text-slate-600">
-                    Compare Java BigDecimal output against COBOL fixtures field-by-field.
-                  </p>
-                </div>
-              </li>
-              <li className="flex items-start gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-semibold text-slate-800 ring-1 ring-slate-200">
-                  3
-                </span>
-                <div>
-                  <p className="text-sm font-medium text-slate-900">Review</p>
-                  <p className="text-xs text-slate-600">
-                    Inspect risk flags, accept or edit Java changes, and seal an audit log.
-                  </p>
-                </div>
-              </li>
-            </ol>
+          <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
+            <button
+              type="button"
+              onClick={onStartNewVerification}
+              className="inline-flex items-center gap-2 rounded-lg bg-[#F5E1C8] px-5 py-2.5 text-sm font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF]"
+            >
+              <span>Start New Verification</span>
+              <ArrowRight className="h-4 w-4" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('analytics')}
+              className="inline-flex items-center gap-2 rounded-lg border border-[#F5E1C8]/35 bg-[#58131A]/75 px-5 py-2.5 text-sm font-medium text-[#FFF9F2] transition hover:bg-[#58131A]"
+            >
+              View Benchmark Results
+            </button>
           </div>
         </div>
       </section>
 
-      {/* Module selection */}
-      <section aria-label="Pinned COBOL Sample Modules" className="space-y-4">
-        <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900">
+      {/* Module Selection Band */}
+      <section aria-label="Pinned COBOL Sample Modules" className="bg-[#4B0E16] px-4 py-12 sm:px-6">
+        <div className="mx-auto max-w-4xl">
+          <div className="text-center">
+            <h2 className="text-xl font-semibold tracking-tight text-[#FFF9F2] sm:text-2xl">
               Choose a COBOL Module to Verify
             </h2>
-            <p className="text-sm text-slate-600">
-              Both modules include bundled, read-only COBOL source and copybook definitions ready for
-              one-click verification.
+            <p className="mt-1.5 text-sm text-[#CFA69F]">
+              Select a bundled module to analyze, test, and translate.
             </p>
           </div>
-        </div>
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
-          {MODULE_ORDER.map((moduleId) => {
-            const sample = BUNDLED_COBOL_SAMPLES[moduleId];
-            const info = MODULE_CONTEXT[moduleId];
-            const isSelected = selectedModule === moduleId;
-            const linesCount = sample.source.split(/\r?\n/).length;
+          <div className="mt-7 grid grid-cols-1 gap-5 md:grid-cols-2">
+            {MODULE_ORDER.map((moduleId) => {
+              const sample = BUNDLED_COBOL_SAMPLES[moduleId];
+              const meta = MODULE_DETAILS[moduleId];
+              const isSelected = selectedModule === moduleId;
+              const linesCount = sample.source.split(/\r?\n/).length;
 
-            return (
-              <article
-                key={moduleId}
-                className={`flex flex-col justify-between gap-5 rounded-2xl border bg-white p-6 shadow-sm transition ${
-                  isSelected ? 'border-blue-300 ring-1 ring-blue-100' : 'border-slate-200'
-                }`}
-              >
-                <div className="space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-[11px] font-medium text-slate-700">
-                      <FileCode2 className="h-3 w-3 text-blue-600" />
-                      {info.badge}
-                    </span>
-                    <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Bundled sample ready
-                    </span>
-                  </div>
-
-                  <div>
-                    <div className="flex items-baseline gap-2.5">
-                      <h3 className="font-mono text-lg font-semibold text-slate-900">
+              return (
+                <article
+                  key={moduleId}
+                  className={`flex flex-col justify-between gap-5 rounded-xl border bg-[#5A131C]/80 p-6 transition ${
+                    isSelected
+                      ? 'border-[#F5E1C8]/45 shadow-lg shadow-black/20'
+                      : 'border-[#F5E1C8]/20 hover:border-[#F5E1C8]/35'
+                  }`}
+                >
+                  <div className="space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="font-mono text-base font-semibold text-[#FFF9F2]">
                         {sample.filename}
                       </h3>
-                      <span className="font-mono text-xs text-slate-400">
-                        {linesCount} lines
-                      </span>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="rounded-full border border-[#F5E1C8]/20 bg-[#4B0E16] px-2.5 py-0.5 font-mono text-[11px] text-[#E6C6BF]">
+                          {linesCount} lines
+                        </span>
+                        <span className="rounded-full border border-[#F5E1C8]/20 bg-[#4B0E16] px-2.5 py-0.5 text-[11px] text-[#E6C6BF]">
+                          {meta.badge}
+                        </span>
+                      </div>
                     </div>
-                    <p className="mt-1 text-sm leading-relaxed text-slate-600">{info.summary}</p>
+
+                    <ul className="space-y-1.5 text-xs leading-relaxed text-[#E6C6BF]">
+                      {meta.bullets.map((bullet) => (
+                        <li key={bullet} className="flex items-start gap-2">
+                          <span className="text-[#F5E1C8]">•</span>
+                          <span>{bullet}</span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    {info.focusAreas.map((area) => (
-                      <span
-                        key={area}
-                        className="rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 text-xs text-slate-600"
-                      >
-                        {area}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
-                  <span className="inline-flex items-center gap-1.5 font-mono text-xs text-slate-500">
-                    <FolderGit2 className="h-3.5 w-3.5 text-slate-400" />
-                    {sample.copybooks.join(', ')}
-                  </span>
-
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      disabled={isExecuting}
-                      onClick={() => onOpenModuleWorkspace(moduleId)}
-                      className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
-                    >
-                      Inspect Source
-                    </button>
+                  <div className="space-y-2.5">
                     <button
                       type="button"
                       disabled={isExecuting}
                       onClick={() => onStartModuleVerification(moduleId)}
-                      className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      className="w-full rounded-lg bg-[#F5E1C8] px-4 py-2.5 text-center text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF] disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      <Play className="h-3.5 w-3.5" />
-                      Start Verification
+                      Verify {moduleId}
                     </button>
+                    <div className="flex items-center justify-between font-mono text-[11px] text-[#C89D95]">
+                      <span>Copybooks: {sample.copybooks.join(', ')}</span>
+                      <button
+                        type="button"
+                        disabled={isExecuting}
+                        onClick={() => onOpenModuleWorkspace(moduleId)}
+                        className="underline decoration-[#F5E1C8]/40 underline-offset-2 transition hover:text-[#FFF9F2]"
+                      >
+                        Inspect source
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </article>
-            );
-          })}
+                </article>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Recent activity backed by GET /api/runs */}
-      <section aria-label="Recent Verification Activity" className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold tracking-tight text-slate-900">Recent Activity</h2>
-            <p className="text-sm text-slate-600">
-              Live backend verification runs from <code className="font-mono text-xs">GET /api/runs</code>.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            disabled={isLoadingRuns}
-            onClick={onRefreshRuns}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 shadow-sm transition hover:bg-slate-50 disabled:opacity-50"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRuns ? 'animate-spin' : ''}`} />
-            {isLoadingRuns ? 'Refreshing…' : 'Refresh Runs'}
-          </button>
+      {/* Hairline System Telemetry Strip */}
+      <div className="border-y border-[#F5E1C8]/15 bg-[#440B12] px-4 py-3 sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-[11px] text-[#C89D95]">
+          <p>
+            GnuCOBOL Sandbox: Ready · Java Runtime: Ready · Audit Trail: SHA-256 (C1–C16 Contracts)
+          </p>
+          <ApiEndpointBadge />
         </div>
+      </div>
 
-        {runsError && (
-          <InvalidInputState
-            status={runsError.status}
-            code={runsError.code}
-            message={runsError.message}
-            retryable={runsError.retryable}
-            attempt={runsError.attempt}
-            rawDetail={runsError.rawDetail}
-            onRetry={onRefreshRuns}
-            retryLabel="Retry GET /api/runs"
-            onReset={onDismissRunsError}
-            resetLabel="Dismiss"
-          />
-        )}
-
-        {isLoadingRuns && runs.length === 0 ? (
-          <LoadingState
-            title="Loading recent runs…"
-            description="Fetching verification runs recorded by the backend API."
-          />
-        ) : runs.length === 0 ? (
-          <EmptyState
-            title="No verification runs recorded in this session yet"
-            description="Choose VALENGN or INTCALC above to create and execute your first verification run, or refresh once the backend has recorded runs."
-            action={
-              <button
-                type="button"
-                onClick={onStartNewVerification}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-3.5 py-2 text-xs font-medium text-white shadow-sm transition hover:bg-blue-700"
-              >
-                Open Verification Workspace
-                <ArrowRight className="h-3.5 w-3.5" />
-              </button>
-            }
-          />
-        ) : (
-          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead className="border-b border-slate-200 bg-slate-50/80 text-xs font-medium uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3">Module</th>
-                    <th className="px-4 py-3">Run ID</th>
-                    <th className="px-4 py-3">Baseline</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3">Evidence</th>
-                    <th className="px-4 py-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 text-slate-700">
-                  {runs.slice(0, 8).map((item) => {
-                    const rulesCount = item.rules?.length ?? 0;
-                    const changesCount = item.changes?.length ?? 0;
-                    const parityCount =
-                      item.parity_results?.length ??
-                      (item.changes ?? []).reduce(
-                        (sum, c) => sum + (c.parity_results?.length ?? 0),
-                        0,
-                      );
-
-                    return (
-                      <tr key={item.run_id} className="transition hover:bg-slate-50/70">
-                        <td className="px-4 py-3 font-mono text-xs font-semibold text-slate-900">
-                          {item.module}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-xs text-slate-500">
-                          {item.run_id}
-                        </td>
-                        <td className="px-4 py-3">
-                          <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-xs text-slate-700">
-                            {item.baseline}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${runStatusBadge(
-                              item.status,
-                            )}`}
-                          >
-                            {item.status === 'running' ? (
-                              <Activity className="h-3 w-3" />
-                            ) : (
-                              <Clock className="h-3 w-3" />
-                            )}
-                            {item.status}
-                          </span>
-                        </td>
-                        <td className="px-4 py-3 text-xs text-slate-600">
-                          {rulesCount} rules · {parityCount} parity · {changesCount} changes
-                        </td>
-                        <td className="px-4 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => onInspectRun(item)}
-                            className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
-                          >
-                            View Results
-                            <ArrowRight className="h-3 w-3" />
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+      {/* Live Recent Activity Section */}
+      <section aria-label="Recent Verification Activity" className="bg-[#4B0E16] px-4 py-10 sm:px-6">
+        <div className="mx-auto max-w-6xl space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-base font-semibold text-[#FFF9F2]">Recent Activity</h2>
+              <p className="text-xs text-[#CFA69F]">
+                Live backend verification runs from <code className="font-mono">GET /api/runs</code>.
+              </p>
             </div>
+
+            <button
+              type="button"
+              disabled={isLoadingRuns}
+              onClick={onRefreshRuns}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#5A131C] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRuns ? 'animate-spin' : ''}`} />
+              {isLoadingRuns ? 'Refreshing…' : 'Refresh Runs'}
+            </button>
           </div>
-        )}
+
+          {runsError && (
+            <InvalidInputState
+              status={runsError.status}
+              code={runsError.code}
+              message={runsError.message}
+              retryable={runsError.retryable}
+              attempt={runsError.attempt}
+              rawDetail={runsError.rawDetail}
+              onRetry={onRefreshRuns}
+              retryLabel="Retry GET /api/runs"
+              onReset={onDismissRunsError}
+              resetLabel="Dismiss"
+            />
+          )}
+
+          {isLoadingRuns && runs.length === 0 ? (
+            <LoadingState
+              title="Loading recent runs…"
+              description="Fetching verification runs recorded by the backend API."
+            />
+          ) : runs.length === 0 ? (
+            <EmptyState
+              title="No verification runs recorded in this session yet"
+              description="Select Verify VALENGN or Verify INTCALC above to create and run your first live verification."
+              action={
+                <button
+                  type="button"
+                  onClick={onStartNewVerification}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5E1C8] px-3.5 py-2 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FBF0DF]"
+                >
+                  Open Verification Workspace
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              }
+            />
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-[#F5E1C8]/20 bg-[#5A131C]/80">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-sm">
+                  <thead className="border-b border-[#F5E1C8]/15 bg-[#420B12] text-[11px] font-medium uppercase tracking-wider text-[#C89D95]">
+                    <tr>
+                      <th className="px-4 py-3">Module</th>
+                      <th className="px-4 py-3">Run ID</th>
+                      <th className="px-4 py-3">Baseline</th>
+                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">Evidence</th>
+                      <th className="px-4 py-3 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F5E1C8]/10 text-[#E6C6BF]">
+                    {runs.slice(0, 8).map((item) => {
+                      const rulesCount = item.rules?.length ?? 0;
+                      const changesCount = item.changes?.length ?? 0;
+                      const parityCount =
+                        item.parity_results?.length ??
+                        (item.changes ?? []).reduce(
+                          (sum, c) => sum + (c.parity_results?.length ?? 0),
+                          0,
+                        );
+
+                      return (
+                        <tr key={item.run_id} className="transition hover:bg-[#6A1822]/50">
+                          <td className="px-4 py-3 font-mono text-xs font-semibold text-[#FFF9F2]">
+                            {item.module}
+                          </td>
+                          <td className="px-4 py-3 font-mono text-xs text-[#C89D95]">
+                            {item.run_id}
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className="rounded border border-[#F5E1C8]/20 bg-[#4B0E16] px-2 py-0.5 font-mono text-xs text-[#F5E1C8]">
+                              {item.baseline}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-medium ${runStatusBadge(
+                                item.status,
+                              )}`}
+                            >
+                              {item.status === 'running' ? (
+                                <Activity className="h-3 w-3" />
+                              ) : (
+                                <Clock className="h-3 w-3" />
+                              )}
+                              {item.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 text-xs text-[#DFBDBA]">
+                            {rulesCount} rules · {parityCount} parity · {changesCount} changes
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => onInspectRun(item)}
+                              className="inline-flex items-center gap-1 rounded-lg border border-[#F5E1C8]/25 bg-[#4B0E16] px-2.5 py-1.5 text-xs font-medium text-[#F5E1C8] transition hover:bg-[#6E1821]"
+                            >
+                              View Results
+                              <ArrowRight className="h-3 w-3" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
       </section>
     </div>
   );

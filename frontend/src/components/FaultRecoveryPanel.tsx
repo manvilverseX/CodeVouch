@@ -49,9 +49,7 @@ function computeBackoffSeconds(attempt: number): number {
 }
 
 /**
- * Preserved C12 Fault-Trigger & Recovery controls in light-enterprise styling:
- * sends `X-CodeVouch-Fault` headers, triggers `POST /api/runs/{run_id}/fault-probe`,
- * and provides exponential backoff countdown + resumable recovery controls.
+ * C12 Fault-Trigger & Recovery controls in matching burgundy & warm-champagne theme.
  */
 export function FaultRecoveryPanel({
   selectedFaultMode,
@@ -101,22 +99,22 @@ export function FaultRecoveryPanel({
   return (
     <section
       aria-label="C12 Fault Injection & Recovery Controls"
-      className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4"
+      className="flex flex-col gap-3 rounded-xl border border-[#F5E1C8]/15 bg-[#460C14] p-4"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <Zap className="h-4 w-4 text-amber-600" />
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-800">
+            <Zap className="h-4 w-4 text-amber-300" />
+            <h3 className="text-xs font-semibold uppercase tracking-wider text-[#FFF9F2]">
               C12 Fault-Trigger &amp; Recovery
             </h3>
             {selectedFaultMode && (
-              <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-800">
+              <span className="rounded-full border border-amber-300/35 bg-amber-950/60 px-2 py-0.5 font-mono text-[11px] font-medium text-amber-200">
                 X-CodeVouch-Fault: {selectedFaultMode}
               </span>
             )}
           </div>
-          <p className="text-xs text-slate-600">{activeHint}</p>
+          <p className="text-xs text-[#DFBDBA]">{activeHint}</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -128,7 +126,7 @@ export function FaultRecoveryPanel({
               const val = e.target.value as FaultMode | '';
               onSelectFaultMode(val === '' ? null : val);
             }}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 font-mono text-xs text-slate-800 focus:border-blue-500 focus:outline-none disabled:opacity-50"
+            className="rounded-lg border border-[#F5E1C8]/25 bg-[#33080D] px-3 py-1.5 font-mono text-xs text-[#FFF9F2] focus:border-[#F5E1C8] focus:outline-none disabled:opacity-50"
           >
             {FAULT_OPTIONS.map((option) => (
               <option key={option.value || 'none'} value={option.value}>
@@ -141,7 +139,7 @@ export function FaultRecoveryPanel({
             type="button"
             disabled={isBusy || isProbing}
             onClick={onRunFaultProbe}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300/35 bg-amber-950/50 px-3 py-1.5 text-xs font-medium text-amber-200 transition hover:bg-amber-900/60 disabled:cursor-not-allowed disabled:opacity-50"
           >
             <Zap className="h-3.5 w-3.5" />
             {isProbing ? 'Probing…' : 'Probe Fault Recovery'}
@@ -152,23 +150,23 @@ export function FaultRecoveryPanel({
       {retryableError && (
         <div
           role="status"
-          className="flex flex-col gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3.5 sm:flex-row sm:items-center sm:justify-between"
+          className="flex flex-col gap-3 rounded-xl border border-amber-300/35 bg-[#5B220F]/70 p-3.5 sm:flex-row sm:items-center sm:justify-between"
         >
           <div className="flex items-start gap-2.5">
-            <Timer className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <Timer className="mt-0.5 h-4 w-4 shrink-0 text-amber-200" />
             <div className="space-y-1 text-xs">
               <div className="flex flex-wrap items-center gap-2 font-mono">
-                <span className="font-semibold text-amber-900">
+                <span className="font-semibold text-amber-100">
                   Resumable Failure ({retryableError.code})
                 </span>
-                <span className="rounded border border-amber-200 bg-white px-1.5 py-0.5 text-[10px] text-amber-800">
+                <span className="rounded border border-amber-300/30 bg-[#3B1508] px-1.5 py-0.5 text-[10px] text-amber-200">
                   attempt {retryableError.attempt}
                 </span>
                 {activeRunId && (
-                  <span className="text-[11px] text-slate-600">run_id: {activeRunId}</span>
+                  <span className="text-[11px] text-[#E6C6BF]">run_id: {activeRunId}</span>
                 )}
               </div>
-              <p className="text-slate-700">
+              <p className="text-[#FFF9F2]">
                 {autoCountdownEnabled && secondsLeft !== null
                   ? `Auto-retrying in ${secondsLeft}s…`
                   : 'Auto-retry paused. Ready to resume manually.'}
@@ -180,7 +178,7 @@ export function FaultRecoveryPanel({
             <button
               type="button"
               onClick={() => setAutoCountdownEnabled((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#F5E1C8]/25 bg-[#4B0E16] px-2.5 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#5E161E]"
             >
               {autoCountdownEnabled ? (
                 <>
@@ -199,7 +197,7 @@ export function FaultRecoveryPanel({
               type="button"
               disabled={isBusy}
               onClick={onResumeRetry}
-              className="inline-flex items-center gap-1 rounded-lg border border-blue-600 bg-blue-600 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700 disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#F5E1C8] px-2.5 py-1.5 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FBF0DF] disabled:opacity-50"
             >
               <RefreshCw className="h-3 w-3" />
               {retryableError.retryLabel}
@@ -210,7 +208,7 @@ export function FaultRecoveryPanel({
                 type="button"
                 disabled={isBusy}
                 onClick={onClearFaultAndResume}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-[#0D3B32] px-2.5 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-[#134D41] disabled:opacity-50"
               >
                 Clear Fault &amp; Resume
               </button>
@@ -220,23 +218,23 @@ export function FaultRecoveryPanel({
       )}
 
       {probeObj && (
-        <div className="rounded-lg border border-slate-200 bg-white p-3 text-xs">
+        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#2B060B] p-3 text-xs">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1.5 font-semibold text-slate-800">
+            <div className="flex items-center gap-1.5 font-semibold text-[#FFF9F2]">
               {probeObj.prompt_injection_flagged === true ? (
-                <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+                <ShieldAlert className="h-3.5 w-3.5 text-rose-300" />
               ) : (
-                <AlertTriangle className="h-3.5 w-3.5 text-blue-600" />
+                <AlertTriangle className="h-3.5 w-3.5 text-[#F5E1C8]" />
               )}
               <span>Fault Probe Result (`POST /api/runs/{'{run_id}'}/fault-probe`)</span>
             </div>
             {typeof probeObj.active_fault === 'string' && (
-              <span className="font-mono text-[11px] font-medium text-amber-700">
+              <span className="font-mono text-[11px] font-medium text-amber-200">
                 active_fault: {probeObj.active_fault}
               </span>
             )}
           </div>
-          <pre className="overflow-x-auto font-mono text-[11px] text-slate-700">
+          <pre className="overflow-x-auto font-mono text-[11px] text-[#E6C6BF]">
             {JSON.stringify(probeObj, null, 2)}
           </pre>
         </div>

@@ -717,7 +717,7 @@ export function CodeWorkspace() {
   };
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-[#4B0E16]">
       <TopNavHeader
         activeView={activeView}
         activeRun={run}
@@ -725,8 +725,8 @@ export function CodeWorkspace() {
         onNavigate={handleNavigate}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
-        {activeView === 'overview' && (
+      {activeView === 'overview' ? (
+        <main>
           <OverviewView
             selectedModule={selectedModule}
             runs={showdownRuns}
@@ -741,113 +741,115 @@ export function CodeWorkspace() {
             onDismissRunsError={() => setRunsError(null)}
             onNavigate={handleNavigate}
           />
-        )}
+        </main>
+      ) : (
+        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+          {activeView === 'workspace' && (
+            <VerificationWorkspaceView
+              selectedModule={selectedModule}
+              selectedBaseline={selectedBaseline}
+              enableRepair={enableRepair}
+              compareLegacy={compareLegacy}
+              selectedFaultMode={selectedFaultMode}
+              currentStage={currentStage}
+              run={run}
+              rules={rules}
+              changes={changes}
+              isExecuting={isExecuting}
+              isRefreshing={isRefreshing}
+              isProbing={isProbing}
+              executionPhaseLabel={executionPhaseLabel}
+              probeResult={probeResult}
+              errorState={errorState}
+              retryAction={retryAction}
+              retryableBannerPayload={retryableBannerPayload}
+              completedStages={completedStages}
+              pendingStages={pendingStages}
+              errorStages={errorStages}
+              stageStatusLabels={stageStatusLabels}
+              activeSourceFile={activeSourceFile}
+              highlightedTarget={highlightedTarget}
+              sourceJumpNotice={sourceJumpNotice}
+              sourceViewerRef={sourceViewerRef}
+              onNavigate={handleNavigate}
+              onSelectModule={handleSelectModule}
+              onSelectBaseline={setSelectedBaseline}
+              onToggleCompareLegacy={setCompareLegacy}
+              onToggleEnableRepair={setEnableRepair}
+              onSelectFaultMode={setSelectedFaultMode}
+              onSelectStage={setCurrentStage}
+              onRunPipeline={() => void handleRunPipeline()}
+              onResetRun={() => resetRunState()}
+              onRunFaultProbe={() => void handleRunFaultProbe()}
+              onResumeRetry={() => triggerRetry()}
+              onClearFaultAndResume={() => {
+                setSelectedFaultMode(null);
+                triggerRetry(null);
+              }}
+              onDismissError={() => setErrorState(null)}
+              onSelectSourceFile={(file) => {
+                setActiveSourceFile(file);
+                setSourceJumpNotice(null);
+                if (
+                  highlightedTarget &&
+                  highlightedTarget.file.toUpperCase() !== file.toUpperCase()
+                ) {
+                  setHighlightedTarget(null);
+                }
+              }}
+              onClearHighlight={() => setHighlightedTarget(null)}
+              onOpenEvidenceStage={handleOpenEvidenceStage}
+            />
+          )}
 
-        {activeView === 'workspace' && (
-          <VerificationWorkspaceView
-            selectedModule={selectedModule}
-            selectedBaseline={selectedBaseline}
-            enableRepair={enableRepair}
-            compareLegacy={compareLegacy}
-            selectedFaultMode={selectedFaultMode}
-            currentStage={currentStage}
-            run={run}
-            rules={rules}
-            changes={changes}
-            isExecuting={isExecuting}
-            isRefreshing={isRefreshing}
-            isProbing={isProbing}
-            executionPhaseLabel={executionPhaseLabel}
-            probeResult={probeResult}
-            errorState={errorState}
-            retryAction={retryAction}
-            retryableBannerPayload={retryableBannerPayload}
-            completedStages={completedStages}
-            pendingStages={pendingStages}
-            errorStages={errorStages}
-            stageStatusLabels={stageStatusLabels}
-            activeSourceFile={activeSourceFile}
-            highlightedTarget={highlightedTarget}
-            sourceJumpNotice={sourceJumpNotice}
-            sourceViewerRef={sourceViewerRef}
-            onNavigate={handleNavigate}
-            onSelectModule={handleSelectModule}
-            onSelectBaseline={setSelectedBaseline}
-            onToggleCompareLegacy={setCompareLegacy}
-            onToggleEnableRepair={setEnableRepair}
-            onSelectFaultMode={setSelectedFaultMode}
-            onSelectStage={setCurrentStage}
-            onRunPipeline={() => void handleRunPipeline()}
-            onResetRun={() => resetRunState()}
-            onRunFaultProbe={() => void handleRunFaultProbe()}
-            onResumeRetry={() => triggerRetry()}
-            onClearFaultAndResume={() => {
-              setSelectedFaultMode(null);
-              triggerRetry(null);
-            }}
-            onDismissError={() => setErrorState(null)}
-            onSelectSourceFile={(file) => {
-              setActiveSourceFile(file);
-              setSourceJumpNotice(null);
-              if (
-                highlightedTarget &&
-                highlightedTarget.file.toUpperCase() !== file.toUpperCase()
-              ) {
-                setHighlightedTarget(null);
-              }
-            }}
-            onClearHighlight={() => setHighlightedTarget(null)}
-            onOpenEvidenceStage={handleOpenEvidenceStage}
-          />
-        )}
+          {activeView === 'evidence' && (
+            <ResultsEvidenceView
+              selectedModule={selectedModule}
+              run={run}
+              rules={rules}
+              changes={changes}
+              parityResults={parityResults}
+              audit={audit}
+              auditPending={auditPending}
+              compareLegacyEnabled={compareLegacy}
+              reviewStates={reviewStates}
+              isRefreshing={isRefreshing}
+              isExecuting={isExecuting}
+              activeEvidenceTab={activeEvidenceTab}
+              highlightedTarget={highlightedTarget}
+              activeSourceFile={activeSourceFile}
+              sourceJumpNotice={sourceJumpNotice}
+              onChangeEvidenceTab={setActiveEvidenceTab}
+              onNavigate={handleNavigate}
+              onJumpToSource={handleJumpToSource}
+              onOpenInFullExplorer={handleOpenInFullExplorer}
+              onClearHighlight={() => setHighlightedTarget(null)}
+              onRefreshChanges={() => void handleRefreshChanges()}
+              onRefreshAudit={() => {
+                if (run) {
+                  void fetchAuditSafe(run.run_id);
+                }
+              }}
+              onSubmitReview={handleSubmitReview}
+            />
+          )}
 
-        {activeView === 'evidence' && (
-          <ResultsEvidenceView
-            selectedModule={selectedModule}
-            run={run}
-            rules={rules}
-            changes={changes}
-            parityResults={parityResults}
-            audit={audit}
-            auditPending={auditPending}
-            compareLegacyEnabled={compareLegacy}
-            reviewStates={reviewStates}
-            isRefreshing={isRefreshing}
-            isExecuting={isExecuting}
-            activeEvidenceTab={activeEvidenceTab}
-            highlightedTarget={highlightedTarget}
-            activeSourceFile={activeSourceFile}
-            sourceJumpNotice={sourceJumpNotice}
-            onChangeEvidenceTab={setActiveEvidenceTab}
-            onNavigate={handleNavigate}
-            onJumpToSource={handleJumpToSource}
-            onOpenInFullExplorer={handleOpenInFullExplorer}
-            onClearHighlight={() => setHighlightedTarget(null)}
-            onRefreshChanges={() => void handleRefreshChanges()}
-            onRefreshAudit={() => {
-              if (run) {
-                void fetchAuditSafe(run.run_id);
-              }
-            }}
-            onSubmitReview={handleSubmitReview}
-          />
-        )}
-
-        {activeView === 'analytics' && (
-          <BaselineShowdownPanel
-            runs={showdownRuns}
-            isLoadingRuns={isLoadingRuns}
-            runsError={runsError}
-            onRefreshRuns={() => void handleRefreshRuns()}
-            onDismissError={() => setRunsError(null)}
-            onBackToOverview={() => setActiveView('overview')}
-            onOpenWorkspaceForArm={(arm) => {
-              setSelectedBaseline(arm);
-              setActiveView('workspace');
-            }}
-          />
-        )}
-      </main>
+          {activeView === 'analytics' && (
+            <BaselineShowdownPanel
+              runs={showdownRuns}
+              isLoadingRuns={isLoadingRuns}
+              runsError={runsError}
+              onRefreshRuns={() => void handleRefreshRuns()}
+              onDismissError={() => setRunsError(null)}
+              onBackToOverview={() => setActiveView('overview')}
+              onOpenWorkspaceForArm={(arm) => {
+                setSelectedBaseline(arm);
+                setActiveView('workspace');
+              }}
+            />
+          )}
+        </main>
+      )}
     </div>
   );
 }
