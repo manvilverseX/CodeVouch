@@ -26,7 +26,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 
 ## 3. Design System Decisions
 - **Bordo, Cream & Forest Green Financial System:** Deep Bordo base (`#4A0D14`), architectural grid hero (`#6C151E` with `cv-hero-grid`), deep panel surfaces (`#560F16`), warm Cream (`#F5DABF`) module cards, primary CTAs, and active underlines, plus Forest Green (`#0F3D3A`) status pills with subtle emerald indicators.
-- **Interactive Craft (`SpotlightCard`, `ScrollReveal` & `ScrollFlowLines`):** `SpotlightCard.tsx` tracks pointer coordinates (`onMouseMove`) for dynamic radial spotlight highlights and smooth vertical hover lift (`hover:-translate-y-1.5`); `ScrollReveal.tsx` uses `IntersectionObserver` for viewport entry animations with 150ms card stagger; `ScrollFlowLines.tsx` layers wide, radially masked architectural parallax arcs (`translate3d` damped via `requestAnimationFrame`) behind page content.
+- **Interactive Craft (`heroReveal`, `creamShimmer`, `SpotlightCard`, `ScrollReveal` & `ScrollFlowLines`):** `globals.css` adds `@keyframes heroReveal` (staggered blur-in at `0/120/240/360ms`) and `@keyframes creamShimmer` (4s periodic + hover sheen sweep); `SpotlightCard.tsx` applies 3D perspective tilt (`perspective(1000px) rotateX(...) rotateY(...) scale3d(1.015, 1.015, 1.015)`) with `rgba(245,218,191,0.28)` border spotlight + `rgba(108,21,30,0.12)` inner sheen; `ScrollReveal.tsx` glides cards from `translate-y-12 scale-[0.97]` over 700ms `cubic-bezier(0.16, 1, 0.3, 1)` (`180ms` card stagger); `TopNavHeader.tsx` compacts on scroll (`>40px`), pins a `2px` Cream scroll-progress bar, and pulses the emerald beacon (`animate-ping`); hero grid adds `scrollY * 0.15` parallax + cursor flashlight (`rgba(245,218,191,0.12)`).
 - **Intentional Dark Editor Contrast:** `@monaco-editor/react` continues to use `theme="vs-dark"` inside hairline-bordered cards for high readability of COBOL, copybooks, and Java source.
 - **Zero External Network Font Dependency:** Uses system serif, sans-serif, and monospace stacks so `next build` succeeds cleanly in offline/sandboxed build environments.
 
@@ -80,7 +80,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 ## 10. Verification Commands and Results
 - `npx tsc --noEmit` (from `frontend/`): `TSC_EXIT=0`
 - `npm run build` (from `frontend/`): `BUILD_EXIT=0`
-  - Static production build succeeded cleanly (`/` `49.1 kB`, `136 kB` First Load JS).
+  - Static production build succeeded cleanly (`/` `50.1 kB`, `137 kB` First Load JS).
 - `python eval/ci_checks.py` (from repo root): `CI_EXIT=0`
   - Banned-word policy check: PASS (0 matches)
   - Pinned samples SHA-256 check: PASS
@@ -99,3 +99,4 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 - Interactive polish & exact palette commit: `67378e46bff3fed8633d397f7c0cf040deeec625` (`feat(frontend): add Bordo/Cream palette, SpotlightCard, and ScrollReveal`)
 - Scroll-reactive flow lines commit: `64ec2c813b11585ed50e646e306c36491125e588` (`feat(frontend): add scroll-reactive ScrollFlowLines backdrop`)
 - Refined natural parallax arcs commit: `608e40cd2d822444f4d8112ad136bedeb81dce4e` (`feat(frontend): refine ScrollFlowLines into natural parallax arcs`)
+- Motion & 3D tilt upgrade commit: `19aa95d91ba25742813f027d1db4c6269718240e` (`feat(frontend): upgrade heroReveal, creamShimmer, 3D tilt, and scroll UX`)
