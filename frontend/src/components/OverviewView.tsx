@@ -100,16 +100,9 @@ export function OverviewView({
       <section className="relative overflow-hidden">
 
         <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 pt-16 pb-10 text-center sm:px-6 sm:pt-20 sm:pb-12">
-          <span
-            style={{ animationDelay: '0ms' }}
-            className="cv-hero-reveal inline-flex items-center rounded-full bg-[#F5DABF] px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4A0D14] shadow-sm"
-          >
-            Verified AI Modernization · Track 1 PS-01
-          </span>
-
           <h1
-            style={{ animationDelay: '90ms' }}
-            className="cv-hero-reveal mt-6 font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-[#F5DABF] drop-shadow-sm sm:text-5xl lg:text-[54px]"
+            style={{ animationDelay: '0ms' }}
+            className="cv-hero-reveal font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-[#F5DABF] drop-shadow-sm sm:text-5xl lg:text-[54px]"
           >
             Modernize with confidence.
             <br />
@@ -117,7 +110,7 @@ export function OverviewView({
           </h1>
 
           <p
-            style={{ animationDelay: '180ms' }}
+            style={{ animationDelay: '90ms' }}
             className="cv-hero-reveal mt-5 max-w-2xl text-sm leading-relaxed text-[#F5DABF]/85 sm:text-base"
           >
             CodeVouch extracts business rules, tests Java behaviour against legacy execution, and
@@ -125,7 +118,7 @@ export function OverviewView({
           </p>
 
           <div
-            style={{ animationDelay: '270ms' }}
+            style={{ animationDelay: '180ms' }}
             className="cv-hero-reveal mt-8 flex flex-wrap items-center justify-center gap-3.5"
           >
             <button
