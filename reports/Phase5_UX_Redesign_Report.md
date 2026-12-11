@@ -1,16 +1,16 @@
 # Phase 5 UX Redesign Report — Swarna
 
 ## 1. Phase 5 Objective
-Transform the CodeVouch frontend from a single-screen developer console into an intuitive, light-enterprise application organized around the core verification question:
+Transform the CodeVouch frontend from a dense single-screen console into a refined four-view application styled with a deep burgundy and warm-champagne editorial palette (`#4B0E16` / `#6E1821` surfaces, `#F5E1C8` accents, serif display hero), organized around the core verification question:
 > *"Does the modernized Java implementation behave like the original COBOL program?"*
 
 while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI types, and API integrations without touching backend files or contracts.
 
 ## 2. Final Four-View Architecture
 1. **View 1 — Overview** (`frontend/src/components/OverviewView.tsx`):
-   - Introduces CodeVouch (`"Modernize with confidence. Verify every change."`) with primary **Start New Verification** and secondary **Explore Benchmarks** actions plus a 3-step summary card.
-   - Displays prominent **VALENGN** (`VALENGN.cbl` + `ERRCODES.cpy`) and **INTCALC** (`INTCALC.cbl` + `ACCTREC.cpy`, `DATEUTIL.cpy`) module cards with one-click **Start Verification** and **Inspect Source**.
-   - Displays live **Recent Activity** from `GET /api/runs` with loading, empty, and error states.
+   - Framed geometric burgundy hero (`"Modernize with confidence. Verify every change."`) with **Start New Verification** and **View Benchmark Results** CTAs.
+   - Prominent **VALENGN** (`VALENGN.cbl`, `447 lines`) and **INTCALC** (`INTCALC.cbl`, `614 lines`) cards with one-click **Verify VALENGN** / **Verify INTCALC** and **Inspect source** links.
+   - Telemetry footer strip and live **Recent Activity** from `GET /api/runs` with loading, empty, and error states.
 2. **View 2 — Verification Workspace** (`frontend/src/components/VerificationWorkspaceView.tsx`):
    - Focused workspace header with Back to Overview navigation, module pill, active run badge, and quick jump to Results & Evidence.
    - Prominent **Create & Execute** action and **Reset Run** control.
@@ -25,10 +25,10 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
    - Data provenance cards distinguishing live `GET /api/runs` data, the `eval/RESULTS.md` snapshot (`0 of 30` scored runs), and pending benchmark runs.
 
 ## 3. Design System Decisions
-- **Light Enterprise Surface System:** Warm off-white application canvas (`#f8fafc`), crisp `#ffffff` cards with subtle `slate-200` borders and `shadow-sm`, deep navy/charcoal typography (`#0f172a` / `#475569`).
-- **Restrained Semantic Accents:** Blue primary actions (`blue-600`), muted teal verification accents (`teal-600`/`teal-50`), and clear emerald/amber/rose status indicators without neon or heavy gradients.
-- **Intentional Dark Editor Contrast:** `@monaco-editor/react` continues to use `theme="vs-dark"` inside clean light frames for high readability of COBOL, copybooks, and Java source.
-- **Zero External Network Font Dependency:** Uses system sans-serif and monospace stacks so `next build` succeeds cleanly in offline/sandboxed build environments.
+- **Burgundy & Champagne Enterprise System:** Deep oxblood-burgundy base (`#4b0e16`), geometric crimson hero (`#6e1821` with `cv-hero-grid` texture), subtle translucent wine cards (`#5a131c` with `#f5e1c8/15` hairline borders), warm off-white text (`#fff9f2` / `#e6c6bf`), and warm champagne CTAs (`#f5e1c8` with `#4a0d15` ink).
+- **Editorial Hierarchy & Semantic Status:** Serif display headline on Overview paired with crisp sans-serif UI copy, monospace code/ID metadata, and clear emerald/amber/rose status pills.
+- **Intentional Dark Editor Contrast:** `@monaco-editor/react` continues to use `theme="vs-dark"` inside hairline-bordered cards for high readability of COBOL, copybooks, and Java source.
+- **Zero External Network Font Dependency:** Uses system serif, sans-serif, and monospace stacks so `next build` succeeds cleanly in offline/sandboxed build environments.
 
 ## 4. New Navigation Structure
 - Added sticky `TopNavHeader` (`frontend/src/components/TopNavHeader.tsx`) switching smoothly across **Overview**, **Verification Workspace**, **Results & Evidence**, and **Benchmark Analytics**.
@@ -53,7 +53,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
   - `frontend/src/components/OverviewView.tsx`
   - `frontend/src/components/VerificationWorkspaceView.tsx`
   - `frontend/src/components/ResultsEvidenceView.tsx`
-- **Refactored to light enterprise design & unified state:**
+- **Refactored to unified burgundy design system & 4-view state:**
   - `frontend/src/app/layout.tsx`, `frontend/src/app/globals.css`, `frontend/src/app/page.tsx`
   - `frontend/src/components/CodeWorkspace.tsx`
   - `frontend/src/components/BaselineShowdownPanel.tsx`, `frontend/src/components/StagePanels.tsx`, `frontend/src/components/RiskCard.tsx`, `frontend/src/components/FaultRecoveryPanel.tsx`, `frontend/src/components/SampleSelector.tsx`, `frontend/src/components/StageStepper.tsx`, `frontend/src/components/WorkspaceStates.tsx`, `frontend/src/components/ApiEndpointBadge.tsx`, `frontend/src/components/CodeEditor.tsx`
@@ -77,7 +77,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 ## 10. Verification Commands and Results
 - `npx tsc --noEmit` (from `frontend/`): `TSC_EXIT=0`
 - `npm run build` (from `frontend/`): `BUILD_EXIT=0`
-  - Static production build succeeded cleanly (`/` `46.5 kB`, `134 kB` First Load JS).
+  - Static production build succeeded cleanly (`/` `47 kB`, `134 kB` First Load JS).
 - `python eval/ci_checks.py` (from repo root): `CI_EXIT=0`
   - Banned-word policy check: PASS (0 matches)
   - Pinned samples SHA-256 check: PASS
@@ -91,4 +91,5 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 ## 12. Git Commit Hash
 - Base `main`: `91a6baf`
 - Branch: `feat/swarna-ux-redesign`
-- Implementation commit: `5cc5ead7640d0055f9230ef2f49c9dc077cb623c` (`feat(frontend): redesign CodeVouch UX for Phase 5`)
+- Implementation commit (4-view architecture): `5cc5ead7640d0055f9230ef2f49c9dc077cb623c` (`feat(frontend): redesign CodeVouch UX for Phase 5`)
+- Design system commit (burgundy & champagne palette across all 4 views): `42a65cc0baf34e1b00710882a70863924364120b` (`feat(frontend): apply burgundy and champagne design system across all views`)
