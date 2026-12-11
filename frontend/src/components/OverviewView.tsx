@@ -95,9 +95,9 @@ export function OverviewView({
   onNavigate,
 }: OverviewViewProps) {
   return (
-    <div className="flex flex-col bg-[#4A0D14]">
+    <div className="flex flex-col">
       {/* Framed Bordo Hero Surface with geometric architectural grid lines */}
-      <section className="relative overflow-hidden border-b border-[#F5DABF]/15 bg-[#6C151E] cv-hero-grid">
+      <section className="relative overflow-hidden border-b border-[#F5DABF]/15 bg-[#6C151E]/80 cv-hero-grid">
         <svg
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 h-full w-full opacity-25"
@@ -158,7 +158,7 @@ export function OverviewView({
       </section>
 
       {/* Module Selection Section with ScrollReveal + Cream SpotlightCards */}
-      <section aria-label="Pinned COBOL Sample Modules" className="bg-[#4A0D14] px-4 py-14 sm:px-6">
+      <section aria-label="Pinned COBOL Sample Modules" className="bg-transparent px-4 py-14 sm:px-6">
         <div className="mx-auto max-w-4xl">
           <ScrollReveal className="text-center">
             <h2 className="font-serif text-2xl font-semibold tracking-tight text-[#F5DABF] sm:text-3xl">
@@ -246,7 +246,7 @@ export function OverviewView({
       <ScrollReveal delayMs={100}>
         <section
           aria-label="Recent Verification Activity"
-          className="border-t border-[#F5DABF]/15 bg-[#4A0D14] px-4 py-10 sm:px-6"
+          className="border-t border-[#F5DABF]/15 bg-transparent px-4 py-10 sm:px-6"
         >
           <div className="mx-auto max-w-6xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -381,7 +381,7 @@ export function OverviewView({
       </ScrollReveal>
 
       {/* Minimal Bottom Footer Strip */}
-      <footer className="border-t border-[#F5DABF]/15 bg-[#410B11] px-4 py-3.5 sm:px-6">
+      <footer className="border-t border-[#F5DABF]/15 bg-[#410B11]/85 px-4 py-3.5 sm:px-6">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-[11px] text-[#F5DABF]/70">
           <p>
             GnuCOBOL Sandbox: Ready · Java Runtime: Ready · Audit Trail: Enforced (C1–C16 Contracts)
