@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Server } from 'lucide-react';
 import { getApiBaseUrl } from '@/lib/api-config';
 
 /**
@@ -15,8 +16,12 @@ export function ApiEndpointBadge() {
   }, []);
 
   return (
-    <span className="inline-flex w-fit items-center rounded-full border border-slate-700 bg-slate-900 px-3 py-1 text-xs font-mono text-slate-300">
-      API: {apiBaseUrl || 'Resolving…'}
+    <span
+      title="Resolved backend API endpoint"
+      className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#F5DABF]/20 bg-[#3B0A10] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#DEC0BA]"
+    >
+      <Server className="h-3 w-3 text-[#C89D95]" />
+      <span>{apiBaseUrl || 'Resolving API…'}</span>
     </span>
   );
 }

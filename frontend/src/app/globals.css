@@ -4,15 +4,135 @@
 
 :root {
   color-scheme: dark;
+  --cv-bordo-base: #4a0d14;
+  --cv-bordo-hero: #6c151e;
+  --cv-bordo-surface: #560f16;
+  --cv-cream: #f5dabf;
+  --cv-forest: #0f3d3a;
+  --cv-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background-color: #020617;
-  color: #f8fafc;
+  background-color: #4a0d14;
+  color: #f5dabf;
+  overflow-x: hidden;
 }
 
+/* Pure GPU-composited wave motion for the fluted architectural backdrop */
+@keyframes backdropWavePrimary {
+  0% {
+    transform: translate3d(-2%, -1.5%, 0) scale(1.14) rotate(-0.6deg);
+  }
+  25% {
+    transform: translate3d(1.5%, -3%, 0) scale(1.16) rotate(0.4deg);
+  }
+  50% {
+    transform: translate3d(2.5%, 1%, 0) scale(1.15) rotate(0.7deg);
+  }
+  75% {
+    transform: translate3d(-1%, 2.5%, 0) scale(1.17) rotate(-0.3deg);
+  }
+  100% {
+    transform: translate3d(-2%, -1.5%, 0) scale(1.14) rotate(-0.6deg);
+  }
+}
+
+@keyframes backdropWaveSecondary {
+  0% {
+    transform: translate3d(2%, 2%, 0) scale(1.18) rotate(0.8deg);
+  }
+  33% {
+    transform: translate3d(-2.5%, -1%, 0) scale(1.2) rotate(-0.5deg);
+  }
+  66% {
+    transform: translate3d(1%, -2.5%, 0) scale(1.17) rotate(-0.8deg);
+  }
+  100% {
+    transform: translate3d(2%, 2%, 0) scale(1.18) rotate(0.8deg);
+  }
+}
+
+.cv-backdrop-wave-a {
+  animation: backdropWavePrimary 16s ease-in-out infinite;
+  will-change: transform;
+}
+
+.cv-backdrop-wave-b {
+  animation: backdropWaveSecondary 22s ease-in-out infinite;
+  will-change: transform;
+}
+
+/* Pure GPU-composited hero reveal */
+@keyframes heroReveal {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 18px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cv-hero-reveal {
+  animation: heroReveal 700ms var(--cv-ease) both;
+  will-change: transform, opacity;
+}
+
+/* Smooth GPU view & tab entrance */
+@keyframes viewEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.cv-view-enter {
+  animation: viewEnter 540ms var(--cv-ease) both;
+  will-change: transform, opacity;
+}
+
+/* Smooth shimmer sweep across primary Cream CTA */
+@keyframes creamShimmer {
+  0% {
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+  }
+  28%,
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-18deg);
+  }
+}
+
+.cv-cream-shimmer {
+  animation: creamShimmer 4.5s var(--cv-ease) infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .cv-backdrop-wave-a,
+  .cv-backdrop-wave-b,
+  .cv-hero-reveal,
+  .cv-view-enter,
+  .cv-cream-shimmer {
+    animation: none;
+    will-change: auto;
+  }
+}
+
+/* Monaco editor clickable file:line decorations */
 .cv-monaco-line-info {
-  background-color: rgba(56, 189, 248, 0.16);
+  background-color: rgba(56, 189, 248, 0.18);
 }
 
 .cv-monaco-gutter-info {
@@ -20,7 +140,7 @@ body {
 }
 
 .cv-monaco-line-risk {
-  background-color: rgba(251, 191, 36, 0.16);
+  background-color: rgba(251, 191, 36, 0.18);
 }
 
 .cv-monaco-gutter-risk {
@@ -28,7 +148,7 @@ body {
 }
 
 .cv-monaco-line-error {
-  background-color: rgba(251, 113, 133, 0.18);
+  background-color: rgba(251, 113, 133, 0.2);
 }
 
 .cv-monaco-gutter-error {
