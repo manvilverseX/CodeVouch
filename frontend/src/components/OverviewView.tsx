@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, type MouseEvent } from 'react';
+import { useRef, type MouseEvent } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -20,7 +20,6 @@ export interface OverviewViewProps {
   runs: RunResponse[];
   isLoadingRuns: boolean;
   isExecuting: boolean;
-  scrollY?: number;
   runsError: {
     status?: number;
     code: string;
@@ -78,16 +77,15 @@ function runStatusBadge(status: RunResponse['status']): string {
 }
 
 /**
- * View 1 — Editorial financial-engineering landing page featuring staggered
- * `heroReveal` entry, `creamShimmer` primary CTA sheen, parallax geometric grid
- * with cursor radial flashlight, 3D-tilting `SpotlightCard`s, and 180ms-staggered `ScrollReveal`.
+ * View 1 — Overview flowing continuously over the fluted architectural Bordo
+ * canvas matching the target visual aesthetic: seamless Hero + Cream module cards,
+ * staggered GPU `heroReveal`, `creamShimmer`, 3D `SpotlightCard`s, and `ScrollReveal`.
  */
 export function OverviewView({
   selectedModule,
   runs,
   isLoadingRuns,
   isExecuting,
-  scrollY = 0,
   runsError,
   onStartNewVerification,
   onStartModuleVerification,
@@ -97,64 +95,66 @@ export function OverviewView({
   onDismissRunsError,
   onNavigate,
 }: OverviewViewProps) {
-  const [heroCursor, setHeroCursor] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [heroHovered, setHeroHovered] = useState(false);
+  const heroSectionRef = useRef<HTMLElement>(null);
+  const pointerRafRef = useRef<number | null>(null);
+  const pointerPosRef = useRef({ x: 0, y: 0, active: false });
+
+  const syncHeroPointer = () => {
+    pointerRafRef.current = null;
+    const sec = heroSectionRef.current;
+    if (!sec) {
+      return;
+    }
+    const { x, y, active } = pointerPosRef.current;
+    sec.style.setProperty('--hx', `${x.toFixed(1)}px`);
+    sec.style.setProperty('--hy', `${y.toFixed(1)}px`);
+    sec.style.setProperty('--ho', active ? '1' : '0');
+  };
+
+  const schedulePointerSync = () => {
+    if (pointerRafRef.current === null && typeof window !== 'undefined') {
+      pointerRafRef.current = window.requestAnimationFrame(syncHeroPointer);
+    }
+  };
 
   const handleHeroMouseMove = (event: MouseEvent<HTMLElement>) => {
     const rect = event.currentTarget.getBoundingClientRect();
-    setHeroCursor({
+    pointerPosRef.current = {
       x: event.clientX - rect.left,
       y: event.clientY - rect.top,
-    });
+      active: true,
+    };
+    schedulePointerSync();
   };
-
-  const gridParallaxY = (scrollY * 0.15).toFixed(2);
 
   return (
     <div className="flex flex-col">
-      {/* Framed Bordo Hero Surface with scroll parallax & cursor-following radial flashlight */}
+      {/* Unified Hero + Cursor Ambient Glow directly over the fluted backdrop */}
       <section
+        ref={heroSectionRef}
         onMouseMove={handleHeroMouseMove}
-        onMouseEnter={() => setHeroHovered(true)}
-        onMouseLeave={() => setHeroHovered(false)}
-        className="relative overflow-hidden border-b border-[#F5DABF]/15 bg-[#6C151E]/80"
+        onMouseEnter={() => {
+          pointerPosRef.current.active = true;
+          schedulePointerSync();
+        }}
+        onMouseLeave={() => {
+          pointerPosRef.current.active = false;
+          schedulePointerSync();
+        }}
+        className="relative overflow-hidden"
       >
-        {/* Base geometric grid with scroll parallax */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-y-16 inset-x-0 cv-hero-grid opacity-65"
-          style={{
-            transform: `translate3d(0, ${gridParallaxY}px, 0)`,
-            maskImage:
-              'radial-gradient(ellipse 85% 75% at 50% 45%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%)',
-            WebkitMaskImage:
-              'radial-gradient(ellipse 85% 75% at 50% 45%, rgba(0,0,0,1) 25%, rgba(0,0,0,0) 100%)',
-          }}
-        />
-
-        {/* Cursor-illuminated architectural grid overlay */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute -inset-y-16 inset-x-0 cv-hero-grid-lit transition-opacity duration-300"
-          style={{
-            opacity: heroHovered ? 1 : 0,
-            transform: `translate3d(0, ${gridParallaxY}px, 0)`,
-            maskImage: `radial-gradient(280px circle at ${heroCursor.x}px ${heroCursor.y}px, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 100%)`,
-            WebkitMaskImage: `radial-gradient(280px circle at ${heroCursor.x}px ${heroCursor.y}px, rgba(0,0,0,1) 0%, rgba(0,0,0,0) 100%)`,
-          }}
-        />
-
-        {/* Cursor radial warm Cream glow (rgba(245, 218, 191, 0.12)) */}
+        {/* Subtle cursor warm Cream radial highlight on top of fluted ribs */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 transition-opacity duration-300"
           style={{
-            opacity: heroHovered ? 1 : 0,
-            background: `radial-gradient(380px circle at ${heroCursor.x}px ${heroCursor.y}px, rgba(245, 218, 191, 0.12), transparent 65%)`,
+            opacity: 'var(--ho, 0)',
+            background:
+              'radial-gradient(440px circle at var(--hx, 50%) var(--hy, 50%), rgba(245, 218, 191, 0.11), transparent 65%)',
           }}
         />
 
-        <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 py-16 text-center sm:px-6 sm:py-20">
+        <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 pt-16 pb-10 text-center sm:px-6 sm:pt-20 sm:pb-12">
           <span
             style={{ animationDelay: '0ms' }}
             className="cv-hero-reveal inline-flex items-center rounded-full bg-[#F5DABF] px-3.5 py-1 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#4A0D14] shadow-sm"
@@ -164,7 +164,7 @@ export function OverviewView({
 
           <h1
             style={{ animationDelay: '90ms' }}
-            className="cv-hero-reveal mt-6 font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-[#F5DABF] sm:text-5xl lg:text-[54px]"
+            className="cv-hero-reveal mt-6 font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-[#F5DABF] drop-shadow-sm sm:text-5xl lg:text-[54px]"
           >
             Modernize with confidence.
             <br />
@@ -173,7 +173,7 @@ export function OverviewView({
 
           <p
             style={{ animationDelay: '180ms' }}
-            className="cv-hero-reveal mt-5 max-w-2xl text-sm leading-relaxed text-[#F5DABF]/80 sm:text-base"
+            className="cv-hero-reveal mt-5 max-w-2xl text-sm leading-relaxed text-[#F5DABF]/85 sm:text-base"
           >
             CodeVouch extracts business rules, tests Java behaviour against legacy execution, and
             prepares verifiable evidence with cryptographic audit traceability.
@@ -186,26 +186,24 @@ export function OverviewView({
             <button
               type="button"
               onClick={onStartNewVerification}
-              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-[#F5DABF] px-5 py-2.5 text-sm font-semibold text-[#4A0D14] shadow-sm transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
+              className="group relative inline-flex items-center gap-2 overflow-hidden rounded-lg bg-[#F5DABF] px-5 py-2.5 text-sm font-semibold text-[#4A0D14] shadow-sm transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
             >
-              {/* Periodic 4s shimmer sweep */}
               <span
                 aria-hidden="true"
                 className="cv-cream-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/60 to-transparent"
               />
-              {/* Immediate hover sheen */}
               <span
                 aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -translate-x-[160%] skew-x-[-18deg] bg-gradient-to-r from-transparent via-white/75 to-transparent transition-transform duration-700 group-hover:translate-x-[260%]"
+                className="pointer-events-none absolute inset-y-0 left-0 w-1/2 -translate-x-[160%] skew-x-[-18deg] bg-gradient-to-r from-transparent via-white/75 to-transparent transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-[260%]"
               />
               <span className="relative z-10">Start New Verification</span>
-              <ArrowRight className="relative z-10 h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+              <ArrowRight className="relative z-10 h-4 w-4 transition-transform duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-1" />
             </button>
 
             <button
               type="button"
               onClick={() => onNavigate('analytics')}
-              className="inline-flex items-center gap-2 rounded-lg border border-[#F5DABF]/40 bg-[#560F16]/70 px-5 py-2.5 text-sm font-medium text-[#F5DABF] transition-all duration-200 hover:border-[#F5DABF]/75 hover:bg-[#560F16]"
+              className="inline-flex items-center gap-2 rounded-lg border border-[#F5DABF]/45 bg-[#38080E]/55 px-5 py-2.5 text-sm font-medium text-[#F5DABF] backdrop-blur-sm transition-[background-color,border-color] duration-200 hover:border-[#F5DABF]/80 hover:bg-[#560F16]/80"
             >
               View Benchmark Results
             </button>
@@ -213,14 +211,14 @@ export function OverviewView({
         </div>
       </section>
 
-      {/* Module Selection Section with bold ScrollReveal (180ms stagger) & 3D SpotlightCards */}
-      <section aria-label="Pinned COBOL Sample Modules" className="bg-transparent px-4 py-14 sm:px-6">
+      {/* Seamless continuation into Choose a COBOL Module to Verify */}
+      <section aria-label="Pinned COBOL Sample Modules" className="px-4 pt-6 pb-14 sm:px-6">
         <div className="mx-auto max-w-4xl">
           <ScrollReveal className="text-center">
             <h2 className="font-serif text-2xl font-semibold tracking-tight text-[#F5DABF] sm:text-3xl">
               Choose a COBOL Module to Verify
             </h2>
-            <p className="mt-1.5 text-sm text-[#F5DABF]/75">
+            <p className="mt-1.5 text-sm text-[#F5DABF]/80">
               Select a bundled module to analyze, test, and translate.
             </p>
           </ScrollReveal>
@@ -239,7 +237,7 @@ export function OverviewView({
                   delayMs={120 + idx * 120}
                 >
                   <SpotlightCard
-                    className={`h-full border bg-[#F5DABF] text-[#4A0D14] shadow-lg shadow-black/25 ${
+                    className={`h-full border bg-[#F5DABF] text-[#4A0D14] shadow-xl shadow-black/35 ${
                       isSelected ? 'border-[#FFF5EB] ring-2 ring-[#F5DABF]/40' : 'border-[#F5DABF]/60'
                     }`}
                   >
@@ -275,10 +273,10 @@ export function OverviewView({
                           type="button"
                           disabled={isExecuting}
                           onClick={() => onStartModuleVerification(moduleId)}
-                          className="group/btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#560F16] px-4 py-3 text-xs font-semibold text-[#F5DABF] shadow-sm transition-all duration-200 hover:bg-[#4A0D14] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
+                          className="group/btn inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#560F16] px-4 py-3 text-xs font-semibold text-[#F5DABF] shadow-sm transition-[transform,background-color] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-[#4A0D14] active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-50"
                         >
                           <span>Verify {moduleId}</span>
-                          <ArrowRight className="h-3.5 w-3.5 -translate-x-2 opacity-0 transition-all duration-200 group-hover/btn:translate-x-0 group-hover/btn:opacity-100" />
+                          <ArrowRight className="h-3.5 w-3.5 -translate-x-2 opacity-0 transition-[transform,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/btn:translate-x-0 group-hover/btn:opacity-100" />
                         </button>
 
                         <div className="flex items-center justify-between font-mono text-[11px] text-[#560F16]/85">
@@ -306,7 +304,7 @@ export function OverviewView({
       <ScrollReveal delayMs={120}>
         <section
           aria-label="Recent Verification Activity"
-          className="border-t border-[#F5DABF]/15 bg-transparent px-4 py-10 sm:px-6"
+          className="border-t border-[#F5DABF]/15 bg-[#2F060B]/70 px-4 py-10 backdrop-blur-sm sm:px-6"
         >
           <div className="mx-auto max-w-6xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -321,7 +319,7 @@ export function OverviewView({
                 type="button"
                 disabled={isLoadingRuns}
                 onClick={onRefreshRuns}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#F5DABF] transition-all duration-200 hover:bg-[#6C151E] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16]/85 px-3 py-1.5 text-xs font-medium text-[#F5DABF] transition-colors duration-200 hover:bg-[#6C151E] disabled:opacity-50"
               >
                 <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRuns ? 'animate-spin' : ''}`} />
                 {isLoadingRuns ? 'Refreshing…' : 'Refresh Runs'}
@@ -356,7 +354,7 @@ export function OverviewView({
                   <button
                     type="button"
                     onClick={onStartNewVerification}
-                    className="group inline-flex items-center gap-1.5 rounded-lg bg-[#F5DABF] px-3.5 py-2 text-xs font-semibold text-[#4A0D14] transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
+                    className="group inline-flex items-center gap-1.5 rounded-lg bg-[#F5DABF] px-3.5 py-2 text-xs font-semibold text-[#4A0D14] transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
                   >
                     <span>Open Verification Workspace</span>
                     <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
@@ -364,10 +362,10 @@ export function OverviewView({
                 }
               />
             ) : (
-              <div className="overflow-hidden rounded-xl border border-[#F5DABF]/20 bg-[#560F16]/90">
+              <div className="overflow-hidden rounded-xl border border-[#F5DABF]/20 bg-[#3B0910]/85 backdrop-blur-md">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="border-b border-[#F5DABF]/15 bg-[#3E0A10] text-[11px] font-medium uppercase tracking-wider text-[#F5DABF]/70">
+                    <thead className="border-b border-[#F5DABF]/15 bg-[#2B060B]/90 text-[11px] font-medium uppercase tracking-wider text-[#F5DABF]/70">
                       <tr>
                         <th className="px-4 py-3">Module</th>
                         <th className="px-4 py-3">Run ID</th>
@@ -389,7 +387,7 @@ export function OverviewView({
                           );
 
                         return (
-                          <tr key={item.run_id} className="transition hover:bg-[#6C151E]/60">
+                          <tr key={item.run_id} className="transition-colors duration-150 hover:bg-[#560F16]/60">
                             <td className="px-4 py-3 font-mono text-xs font-semibold text-[#F5DABF]">
                               {item.module}
                             </td>
@@ -422,7 +420,7 @@ export function OverviewView({
                               <button
                                 type="button"
                                 onClick={() => onInspectRun(item)}
-                                className="inline-flex items-center gap-1 rounded-lg border border-[#F5DABF]/25 bg-[#4A0D14] px-2.5 py-1.5 text-xs font-medium text-[#F5DABF] transition-all duration-200 hover:bg-[#6C151E]"
+                                className="inline-flex items-center gap-1 rounded-lg border border-[#F5DABF]/25 bg-[#4A0D14] px-2.5 py-1.5 text-xs font-medium text-[#F5DABF] transition-colors duration-200 hover:bg-[#6C151E]"
                               >
                                 View Results
                                 <ArrowRight className="h-3 w-3" />
@@ -441,8 +439,8 @@ export function OverviewView({
       </ScrollReveal>
 
       {/* Minimal Bottom Footer Strip */}
-      <footer className="border-t border-[#F5DABF]/15 bg-[#410B11]/85 px-4 py-3.5 sm:px-6">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-[11px] text-[#F5DABF]/70">
+      <footer className="border-t border-[#F5DABF]/15 bg-[#2A0509]/90 px-4 py-3.5 backdrop-blur-md sm:px-6">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 text-[11px] text-[#F5DABF]/75">
           <p>
             GnuCOBOL Sandbox: Ready · Java Runtime: Ready · Audit Trail: Enforced (C1–C16 Contracts)
           </p>

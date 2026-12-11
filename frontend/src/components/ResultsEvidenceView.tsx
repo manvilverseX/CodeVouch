@@ -213,7 +213,7 @@ export function ResultsEvidenceView({
   if (!run) {
     return (
       <div className="flex flex-col gap-6">
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20">
           <div>
             <button
               type="button"
@@ -285,7 +285,7 @@ export function ResultsEvidenceView({
   return (
     <div className="flex flex-col gap-6">
       {/* Header + Navigation Breadcrumbs */}
-      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#E6C6BF]">
             <button
@@ -384,7 +384,7 @@ export function ResultsEvidenceView({
       {(inlinePreviewOpen || sourceJumpNotice) && resolvedPreviewSource && (
         <section
           aria-label="Inline Highlighted COBOL Source Reference"
-          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/30 bg-[#560F16] p-4 shadow-lg shadow-black/20"
+          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/30 bg-[#560F16]/80 backdrop-blur-md p-4 shadow-lg shadow-black/20"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">

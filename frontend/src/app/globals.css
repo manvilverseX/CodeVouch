@@ -37,53 +37,54 @@ body {
   background-size: 96px 96px;
 }
 
-/* Synchronized hero reveal using unified signature easing */
+/* Pure GPU-composited hero reveal (zero filter/paint thrashing) */
 @keyframes heroReveal {
   0% {
     opacity: 0;
-    transform: translateY(22px);
-    filter: blur(4px);
+    transform: translate3d(0, 18px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
-    filter: blur(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .cv-hero-reveal {
-  animation: heroReveal 650ms var(--cv-ease) both;
+  animation: heroReveal 700ms var(--cv-ease) both;
+  will-change: transform, opacity;
 }
 
-/* Synchronized view & tab entrance */
+/* Smooth GPU view & tab entrance */
 @keyframes viewEnter {
   0% {
     opacity: 0;
-    transform: translateY(14px);
+    transform: translate3d(0, 12px, 0);
   }
   100% {
     opacity: 1;
-    transform: translateY(0);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 .cv-view-enter {
-  animation: viewEnter 520ms var(--cv-ease) both;
+  animation: viewEnter 540ms var(--cv-ease) both;
+  will-change: transform, opacity;
 }
 
-/* Periodic shimmer sweep across primary Cream CTA */
+/* Smooth shimmer sweep across primary Cream CTA */
 @keyframes creamShimmer {
   0% {
-    transform: translateX(-100%) skewX(-18deg);
+    transform: translate3d(-120%, 0, 0) skewX(-18deg);
   }
-  30%,
+  28%,
   100% {
-    transform: translateX(200%) skewX(-18deg);
+    transform: translate3d(240%, 0, 0) skewX(-18deg);
   }
 }
 
 .cv-cream-shimmer {
   animation: creamShimmer 4.5s var(--cv-ease) infinite;
+  will-change: transform;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -94,6 +95,7 @@ body {
   .cv-view-enter,
   .cv-cream-shimmer {
     animation: none;
+    will-change: auto;
   }
 }
 

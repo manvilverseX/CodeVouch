@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import type { HealthResponse, RunResponse } from '@/lib/api-types';
 
@@ -9,8 +10,6 @@ export interface TopNavHeaderProps {
   activeView: WorkspaceView;
   activeRun: RunResponse | null;
   health: HealthResponse | null;
-  scrollY?: number;
-  scrollProgress?: number;
   onNavigate: (view: WorkspaceView) => void;
 }
 
@@ -25,23 +24,58 @@ const NAV_ITEMS: Array<{
 ];
 
 /**
- * Sticky Bordo navigation header (`#4A0D14/85` -> `#3B0910/95` compact on scroll)
- * with animated Cream underline indicators, 2px bottom scroll-progress bar,
- * Forest Green (`#0F3D3A`) pinging sandbox beacon, and Cream primary CTA.
+ * Sticky Bordo navigation header (`#4A0D14/85` -> `#3B0910/95` compact past 40px)
+ * with GPU `scaleX` bottom scroll-progress bar updated inside requestAnimationFrame
+ * so scrolling never triggers full-header React re-renders.
  */
 export function TopNavHeader({
   activeView,
   activeRun,
   health,
-  scrollY = 0,
-  scrollProgress = 0,
   onNavigate,
 }: TopNavHeaderProps) {
-  const isCompact = scrollY > 40;
+  const [isCompact, setIsCompact] = useState(false);
+  const progressRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    let rafId: number | null = null;
+    const syncScroll = () => {
+      rafId = null;
+      const y = window.scrollY;
+      setIsCompact(y > 40);
+
+      if (progressRef.current) {
+        const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+        const ratio = docHeight > 0 ? Math.min(1, Math.max(0, y / docHeight)) : 0;
+        progressRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+      }
+    };
+
+    const scheduleSync = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(syncScroll);
+      }
+    };
+
+    syncScroll();
+    window.addEventListener('scroll', scheduleSync, { passive: true });
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', scheduleSync);
+      window.removeEventListener('resize', scheduleSync);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [activeView]);
 
   return (
     <header
-      className={`sticky top-0 z-50 border-b border-[#F5DABF]/15 backdrop-blur-md transition-all duration-300 ${
+      className={`sticky top-0 z-50 border-b border-[#F5DABF]/15 backdrop-blur-md transition-[padding,background-color,box-shadow] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
         isCompact
           ? 'bg-[#3B0910]/95 py-2.5 shadow-lg shadow-black/30'
           : 'bg-[#4A0D14]/85 py-4'
@@ -70,7 +104,7 @@ export function TopNavHeader({
             <button
               type="button"
               onClick={() => onNavigate('workspace')}
-              className="rounded-lg bg-[#F5DABF] px-3 py-1.5 text-xs font-semibold text-[#4A0D14] transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
+              className="rounded-lg bg-[#F5DABF] px-3 py-1.5 text-xs font-semibold text-[#4A0D14] transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
             >
               New Verification
             </button>
@@ -86,7 +120,7 @@ export function TopNavHeader({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`group relative pb-1.5 text-xs font-medium transition-all duration-200 ${
+                className={`group relative pb-1.5 text-xs font-medium transition-colors duration-200 ${
                   isActive
                     ? 'text-[#F5DABF]'
                     : 'text-[#F5DABF]/70 hover:text-[#F5DABF]'
@@ -95,7 +129,7 @@ export function TopNavHeader({
                 <span>{item.label}</span>
                 <span
                   aria-hidden="true"
-                  className={`absolute bottom-0 left-0 h-0.5 w-full origin-left bg-[#F5DABF] transition-transform duration-200 ${
+                  className={`absolute bottom-0 left-0 h-0.5 w-full origin-left bg-[#F5DABF] transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] ${
                     isActive ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
                   }`}
                 />
@@ -110,7 +144,7 @@ export function TopNavHeader({
               type="button"
               onClick={() => onNavigate('evidence')}
               title="Jump to active run results"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F5DABF] transition-all duration-200 hover:bg-[#6C151E]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F5DABF] transition-colors duration-200 hover:bg-[#6C151E]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[#F5DABF]" />
               {activeRun.module} · {activeRun.status}
@@ -141,18 +175,19 @@ export function TopNavHeader({
           <button
             type="button"
             onClick={() => onNavigate('workspace')}
-            className="rounded-lg bg-[#F5DABF] px-3.5 py-1.5 text-xs font-semibold text-[#4A0D14] shadow-sm transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
+            className="rounded-lg bg-[#F5DABF] px-3.5 py-1.5 text-xs font-semibold text-[#4A0D14] shadow-sm transition-[transform,box-shadow] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
           >
             New Verification
           </button>
         </div>
       </div>
 
-      {/* 2px Cream scroll-progress indicator */}
+      {/* 2px GPU-composited Cream scroll-progress indicator */}
       <div
+        ref={progressRef}
         aria-hidden="true"
-        className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#F5DABF] transition-[width] duration-75"
-        style={{ width: `${Math.min(100, Math.max(0, scrollProgress)).toFixed(2)}%` }}
+        style={{ transform: 'scaleX(0)', willChange: 'transform' }}
+        className="pointer-events-none absolute bottom-0 left-0 h-[2px] w-full origin-left bg-[#F5DABF]"
       />
     </header>
   );

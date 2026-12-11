@@ -210,7 +210,7 @@ export function VerificationWorkspaceView({
   return (
     <div className="flex flex-col gap-6">
       {/* A. Workspace header */}
-      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           <button
             type="button"
@@ -267,7 +267,7 @@ export function VerificationWorkspaceView({
       <ScrollReveal direction="up" delayMs={160}>
         <section
           aria-label="Verification Execution Controls"
-          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
         >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
@@ -481,7 +481,7 @@ export function VerificationWorkspaceView({
           onSelectStage={onSelectStage}
         />
 
-        <div className="flex flex-col gap-3 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-xs font-semibold uppercase tracking-wider text-[#F5DABF]">
               Selected Stage {activeStageMeta.step}: {activeStageMeta.title}
@@ -506,7 +506,7 @@ export function VerificationWorkspaceView({
         <section
           ref={sourceViewerRef}
           aria-label="Source Explorer"
-          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
         >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

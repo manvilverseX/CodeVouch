@@ -364,7 +364,7 @@ export function Stage1RulesPanel({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold text-[#FFF9F2]">
             Stage 1: Extracted Business Rules ({rules.length})
@@ -382,7 +382,7 @@ export function Stage1RulesPanel({
         {rules.map((rule) => (
           <article
             key={rule.rule_id}
-            className="flex flex-col gap-2.5 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4 shadow-sm"
+            className="flex flex-col gap-2.5 rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4 shadow-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -611,7 +611,7 @@ export function Stage2ParityPanel({
       )}
 
       {run.token_ledger && run.token_ledger.length > 0 && (
-        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
           <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#F5DABF]">
             Execution Token &amp; Cost Ledger
           </h4>
@@ -664,7 +664,7 @@ export function AuditTrailSection({
   return (
     <section
       aria-label="SHA-256 Cryptographic Audit Log"
-      className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+      className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -824,7 +824,7 @@ function ChangeUnitReviewCard({
   return (
     <article
       aria-label={`ChangeUnit ${change.change_id}`}
-      className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+      className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F5DABF]/15 pb-3">
         <div className="flex flex-wrap items-center gap-2">
@@ -965,7 +965,7 @@ function ChangeUnitReviewCard({
           </div>
         </div>
 
-        <aside className="flex flex-col gap-3.5 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4 lg:col-span-4">
+        <aside className="flex flex-col gap-3.5 rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4 lg:col-span-4">
           <div className="text-xs font-semibold uppercase tracking-wider text-[#F5DABF]">
             Human Review Decision
           </div>
@@ -1133,7 +1133,7 @@ export function Stage3TranslationPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold text-[#FFF9F2]">
             Stage 3: Per-Change Review Workspace ({changes.length})
