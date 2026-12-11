@@ -15,6 +15,7 @@ import {
   RefreshCw,
   ShieldCheck,
 } from 'lucide-react';
+import ScrollReveal from '@/components/ScrollReveal';
 import { EmptyState, InvalidInputState } from '@/components/WorkspaceStates';
 import { EVAL_SNAPSHOT } from '@/data/eval-snapshot';
 import type { RunResponse } from '@/lib/api-types';
@@ -278,7 +279,7 @@ export function BaselineShowdownPanel({
   return (
     <div className="flex flex-col gap-6">
       {/* Analytics page header */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           {onBackToOverview && (
             <button
@@ -314,7 +315,8 @@ export function BaselineShowdownPanel({
       </section>
 
       {/* Data provenance strip distinguishing snapshot vs live API vs pending */}
-      <section aria-label="Benchmark Data Provenance" className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <ScrollReveal direction="up" delayMs={80}>
+        <section aria-label="Benchmark Data Provenance" className="grid grid-cols-1 gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
             <Database className="h-3.5 w-3.5 text-[#F5DABF]" />
@@ -353,7 +355,8 @@ export function BaselineShowdownPanel({
             From <code className="font-mono text-[#F5DABF]">reports/runs/mutation-intcalc-001.jsonl</code>.
           </p>
         </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
       {runsError && (
         <InvalidInputState
@@ -390,13 +393,14 @@ export function BaselineShowdownPanel({
 
       {/* Arm Comparison Cards */}
       <section aria-label="Baseline Arm Summary Cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {ARMS.map(({ arm, title, subtitle }) => {
+        {ARMS.map(({ arm, title, subtitle }, idx) => {
           const s = armSummaries[arm];
+          const armDir = idx === 0 ? 'left' : idx === 2 ? 'right' : 'up';
           return (
-            <article
-              key={arm}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
-            >
+            <ScrollReveal key={arm} direction={armDir} delayMs={idx * 100}>
+              <article
+                className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15 transition-all duration-300 hover:-translate-y-1 hover:border-[#F5DABF]/35"
+              >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2 border-b border-[#F5DABF]/15 pb-3">
                   <div>
@@ -466,16 +470,18 @@ export function BaselineShowdownPanel({
                   </button>
                 )}
               </div>
-            </article>
+              </article>
+            </ScrollReveal>
           );
         })}
       </section>
 
       {/* Comparison Charts */}
-      <section
-        aria-label="Baseline Comparison Charts"
-        className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
-      >
+      <ScrollReveal direction="up" delayMs={80}>
+        <section
+          aria-label="Baseline Comparison Charts"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-semibold text-[#FFF9F2]">
@@ -577,13 +583,15 @@ export function BaselineShowdownPanel({
             </div>
           </div>
         )}
-      </section>
+        </section>
+      </ScrollReveal>
 
       {/* Verified Mutation Testing Results */}
-      <section
-        aria-label="Verified Mutation Testing Results"
-        className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
-      >
+      <ScrollReveal direction="up" delayMs={100}>
+        <section
+          aria-label="Verified Mutation Testing Results"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <FlaskConical className="h-4 w-4 text-emerald-300" />
@@ -664,13 +672,15 @@ export function BaselineShowdownPanel({
             </div>
           )}
         </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
       {/* Honest Failure Log */}
-      <section
-        aria-label="Honest Failure Log"
-        className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
-      >
+      <ScrollReveal direction="up" delayMs={120}>
+        <section
+          aria-label="Honest Failure Log"
+          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <AlertTriangle className="h-4 w-4 text-rose-300" />
@@ -712,7 +722,8 @@ export function BaselineShowdownPanel({
             </table>
           </div>
         )}
-      </section>
+        </section>
+      </ScrollReveal>
     </div>
   );
 }

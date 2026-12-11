@@ -163,7 +163,7 @@ export function OverviewView({
           </span>
 
           <h1
-            style={{ animationDelay: '120ms' }}
+            style={{ animationDelay: '90ms' }}
             className="cv-hero-reveal mt-6 font-serif text-4xl font-semibold leading-[1.1] tracking-tight text-[#F5DABF] sm:text-5xl lg:text-[54px]"
           >
             Modernize with confidence.
@@ -172,7 +172,7 @@ export function OverviewView({
           </h1>
 
           <p
-            style={{ animationDelay: '240ms' }}
+            style={{ animationDelay: '180ms' }}
             className="cv-hero-reveal mt-5 max-w-2xl text-sm leading-relaxed text-[#F5DABF]/80 sm:text-base"
           >
             CodeVouch extracts business rules, tests Java behaviour against legacy execution, and
@@ -180,7 +180,7 @@ export function OverviewView({
           </p>
 
           <div
-            style={{ animationDelay: '360ms' }}
+            style={{ animationDelay: '270ms' }}
             className="cv-hero-reveal mt-8 flex flex-wrap items-center justify-center gap-3.5"
           >
             <button
@@ -233,7 +233,11 @@ export function OverviewView({
               const linesCount = sample.source.split(/\r?\n/).length;
 
               return (
-                <ScrollReveal key={moduleId} delayMs={idx * 180}>
+                <ScrollReveal
+                  key={moduleId}
+                  direction={idx === 0 ? 'left' : 'right'}
+                  delayMs={120 + idx * 120}
+                >
                   <SpotlightCard
                     className={`h-full border bg-[#F5DABF] text-[#4A0D14] shadow-lg shadow-black/25 ${
                       isSelected ? 'border-[#FFF5EB] ring-2 ring-[#F5DABF]/40' : 'border-[#F5DABF]/60'

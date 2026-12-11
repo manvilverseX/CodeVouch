@@ -17,6 +17,7 @@ import CodeEditor from '@/components/CodeEditor';
 import FaultRecoveryPanel from '@/components/FaultRecoveryPanel';
 import type { SourceJumpTarget } from '@/components/RiskCard';
 import SampleSelector from '@/components/SampleSelector';
+import ScrollReveal from '@/components/ScrollReveal';
 import StageStepper from '@/components/StageStepper';
 import type { WorkspaceView } from '@/components/TopNavHeader';
 import {
@@ -209,7 +210,7 @@ export function VerificationWorkspaceView({
   return (
     <div className="flex flex-col gap-6">
       {/* A. Workspace header */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           <button
             type="button"
@@ -254,17 +255,20 @@ export function VerificationWorkspaceView({
       </section>
 
       {/* Module Selector */}
-      <SampleSelector
-        selectedModule={selectedModule}
-        disabled={isExecuting}
-        onSelectModule={onSelectModule}
-      />
+      <ScrollReveal direction="up" delayMs={80}>
+        <SampleSelector
+          selectedModule={selectedModule}
+          disabled={isExecuting}
+          onSelectModule={onSelectModule}
+        />
+      </ScrollReveal>
 
       {/* D & E. Primary Execution Controls + Collapsible Advanced Settings */}
-      <section
-        aria-label="Verification Execution Controls"
-        className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
-      >
+      <ScrollReveal direction="up" delayMs={160}>
+        <section
+          aria-label="Verification Execution Controls"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <h2 className="text-sm font-semibold text-[#FFF9F2]">Run Verification Pipeline</h2>
@@ -396,7 +400,8 @@ export function VerificationWorkspaceView({
             </div>
           )}
         </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
       {/* F. Execution feedback */}
       {errorState && (
@@ -436,7 +441,8 @@ export function VerificationWorkspaceView({
       )}
 
       {/* B. Three-stage Verification Progress */}
-      <section aria-label="Verification Progress" className="flex flex-col gap-3">
+      <ScrollReveal direction="up" delayMs={80}>
+        <section aria-label="Verification Progress" className="flex flex-col gap-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#FFF9F2]">
             <Layers className="h-4 w-4 text-[#F5DABF]" />
@@ -492,14 +498,16 @@ export function VerificationWorkspaceView({
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
       {/* C. Source Explorer */}
-      <section
-        ref={sourceViewerRef}
-        aria-label="Source Explorer"
-        className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
-      >
+      <ScrollReveal direction="up" delayMs={140}>
+        <section
+          ref={sourceViewerRef}
+          aria-label="Source Explorer"
+          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+        >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -649,7 +657,8 @@ export function VerificationWorkspaceView({
           }
           highlightTone={highlightedTarget?.tone ?? 'info'}
         />
-      </section>
+        </section>
+      </ScrollReveal>
     </div>
   );
 }
