@@ -279,7 +279,7 @@ export function BaselineShowdownPanel({
   return (
     <div className="flex flex-col gap-6">
       {/* Analytics page header */}
-      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           {onBackToOverview && (
             <button
@@ -317,7 +317,7 @@ export function BaselineShowdownPanel({
       {/* Data provenance strip distinguishing snapshot vs live API vs pending */}
       <ScrollReveal direction="up" delayMs={80}>
         <section aria-label="Benchmark Data Provenance" className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
             <Database className="h-3.5 w-3.5 text-[#F5DABF]" />
             Live Backend Runs
@@ -330,7 +330,7 @@ export function BaselineShowdownPanel({
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
             <Clock className="h-3.5 w-3.5 text-amber-200" />
             Scored Benchmark Snapshot
@@ -343,7 +343,7 @@ export function BaselineShowdownPanel({
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
             <FlaskConical className="h-3.5 w-3.5 text-emerald-300" />
             Verified Mutation Snapshot
@@ -399,7 +399,7 @@ export function BaselineShowdownPanel({
           return (
             <ScrollReveal key={arm} direction={armDir} delayMs={idx * 100}>
               <article
-                className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15 transition-all duration-300 hover:-translate-y-1 hover:border-[#F5DABF]/35"
+                className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15 transition-all duration-300 hover:-translate-y-1 hover:border-[#F5DABF]/35"
               >
               <div className="space-y-3">
                 <div className="flex items-start justify-between gap-2 border-b border-[#F5DABF]/15 pb-3">
@@ -480,7 +480,7 @@ export function BaselineShowdownPanel({
       <ScrollReveal direction="up" delayMs={80}>
         <section
           aria-label="Baseline Comparison Charts"
-          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
         >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -590,7 +590,7 @@ export function BaselineShowdownPanel({
       <ScrollReveal direction="up" delayMs={100}>
         <section
           aria-label="Verified Mutation Testing Results"
-          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
         >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -679,7 +679,7 @@ export function BaselineShowdownPanel({
       <ScrollReveal direction="up" delayMs={120}>
         <section
           aria-label="Honest Failure Log"
-          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
+          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
         >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">

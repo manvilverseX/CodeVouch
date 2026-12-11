@@ -12,15 +12,14 @@ export interface ScrollRevealProps {
 }
 
 const HIDDEN_STATE_BY_DIRECTION: Record<ScrollRevealDirection, string> = {
-  up: 'translate-y-10 translate-x-0 scale-[0.97] opacity-0',
-  left: '-translate-x-8 translate-y-6 scale-[0.97] opacity-0',
-  right: 'translate-x-8 translate-y-6 scale-[0.97] opacity-0',
+  up: 'translate3d(0, 24px, 0)',
+  left: 'translate3d(-20px, 14px, 0)',
+  right: 'translate3d(20px, 14px, 0)',
 };
 
 /**
- * Synchronized IntersectionObserver reveal gliding elements cleanly from
- * directional offsets (`up`, `left`, `right`) into resting position using
- * the unified `cubic-bezier(0.22, 1, 0.36, 1)` motion curve.
+ * Pure GPU-composited (`transform`, `opacity`) IntersectionObserver reveal
+ * gliding elements smoothly into place with zero layout reflow.
  */
 export function ScrollReveal({
   children,
@@ -49,7 +48,7 @@ export function ScrollReveal({
       },
       {
         threshold: 0.08,
-        rootMargin: '0px 0px -16px 0px',
+        rootMargin: '0px 0px -12px 0px',
       },
     );
 
@@ -61,14 +60,15 @@ export function ScrollReveal({
     <div
       ref={containerRef}
       style={{
-        transitionDelay: `${delayMs}ms`,
+        opacity: isVisible ? 1 : 0,
+        transform: isVisible ? 'translate3d(0, 0, 0)' : HIDDEN_STATE_BY_DIRECTION[direction],
+        transitionProperty: 'transform, opacity',
+        transitionDuration: '760ms',
         transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        transitionDelay: `${delayMs}ms`,
+        willChange: isVisible ? 'auto' : 'transform, opacity',
       }}
-      className={`transition-all duration-700 ${
-        isVisible
-          ? 'translate-x-0 translate-y-0 scale-100 opacity-100'
-          : HIDDEN_STATE_BY_DIRECTION[direction]
-      } ${className}`}
+      className={className}
     >
       {children}
     </div>

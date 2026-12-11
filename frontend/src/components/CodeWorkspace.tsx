@@ -6,8 +6,8 @@ import OverviewView from '@/components/OverviewView';
 import ResultsEvidenceView, {
   type EvidenceSectionTab,
 } from '@/components/ResultsEvidenceView';
+import ArchitecturalBackdrop from '@/components/ArchitecturalBackdrop';
 import type { SourceJumpTarget } from '@/components/RiskCard';
-import ScrollFlowLines from '@/components/ScrollFlowLines';
 import { summarizeParityResults, type PerChangeReviewUiState } from '@/components/StagePanels';
 import TopNavHeader, { type WorkspaceView } from '@/components/TopNavHeader';
 import VerificationWorkspaceView, {
@@ -120,46 +120,10 @@ export function CodeWorkspace() {
   );
   const [highlightedTarget, setHighlightedTarget] = useState<SourceJumpTarget | null>(null);
   const [sourceJumpNotice, setSourceJumpNotice] = useState<string | null>(null);
-  const [scrollMetrics, setScrollMetrics] = useState<{ scrollY: number; progress: number }>({
-    scrollY: 0,
-    progress: 0,
-  });
 
   const inFlightRef = useRef<boolean>(false);
   const reviewInFlightIdsRef = useRef<Set<string>>(new Set());
   const sourceViewerRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (typeof window === 'undefined') {
-      return;
-    }
-
-    let rafId: number | null = null;
-    const updateScroll = () => {
-      rafId = null;
-      const y = window.scrollY;
-      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
-      const pct = docHeight > 0 ? Math.min(100, Math.max(0, (y / docHeight) * 100)) : 0;
-      setScrollMetrics({ scrollY: y, progress: pct });
-    };
-
-    const scheduleUpdate = () => {
-      if (rafId === null) {
-        rafId = window.requestAnimationFrame(updateScroll);
-      }
-    };
-
-    updateScroll();
-    window.addEventListener('scroll', scheduleUpdate, { passive: true });
-    window.addEventListener('resize', scheduleUpdate, { passive: true });
-    return () => {
-      window.removeEventListener('scroll', scheduleUpdate);
-      window.removeEventListener('resize', scheduleUpdate);
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-    };
-  }, [activeView]);
 
   const activeSample = BUNDLED_COBOL_SAMPLES[selectedModule];
 
@@ -754,14 +718,12 @@ export function CodeWorkspace() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#4A0D14]">
-      <ScrollFlowLines />
+    <div className="relative min-h-screen bg-[#3B080D]">
+      <ArchitecturalBackdrop variant={activeView === 'overview' ? 'overview' : 'inner'} />
       <TopNavHeader
         activeView={activeView}
         activeRun={run}
         health={health}
-        scrollY={scrollMetrics.scrollY}
-        scrollProgress={scrollMetrics.progress}
         onNavigate={handleNavigate}
       />
 
@@ -772,7 +734,6 @@ export function CodeWorkspace() {
             runs={showdownRuns}
             isLoadingRuns={isLoadingRuns}
             isExecuting={isExecuting}
-            scrollY={scrollMetrics.scrollY}
             runsError={runsError}
             onStartNewVerification={() => setActiveView('workspace')}
             onStartModuleVerification={handleStartModuleFromOverview}
