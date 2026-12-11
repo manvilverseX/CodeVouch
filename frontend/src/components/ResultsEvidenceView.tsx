@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import CodeEditor from '@/components/CodeEditor';
 import type { SourceJumpTarget } from '@/components/RiskCard';
+import ScrollReveal from '@/components/ScrollReveal';
 import {
   AuditTrailSection,
   Stage1RulesPanel,
@@ -284,7 +285,7 @@ export function ResultsEvidenceView({
   return (
     <div className="flex flex-col gap-6">
       {/* Header + Navigation Breadcrumbs */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#E6C6BF]">
             <button
@@ -332,10 +333,11 @@ export function ResultsEvidenceView({
       </section>
 
       {/* A. Clear Result Summary Banner */}
-      <section
-        aria-label="Verification Verdict Summary"
-        className={`flex flex-col gap-4 rounded-2xl border p-5 shadow-lg shadow-black/15 ${verdict.toneClasses}`}
-      >
+      <ScrollReveal direction="up" delayMs={80}>
+        <section
+          aria-label="Verification Verdict Summary"
+          className={`flex flex-col gap-4 rounded-2xl border p-5 shadow-lg shadow-black/15 ${verdict.toneClasses}`}
+        >
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="flex items-start gap-3">
             <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-black/20">
@@ -375,7 +377,8 @@ export function ResultsEvidenceView({
             </div>
           </div>
         </div>
-      </section>
+        </section>
+      </ScrollReveal>
 
       {/* Inline Clickable Source Reference Preview */}
       {(inlinePreviewOpen || sourceJumpNotice) && resolvedPreviewSource && (
@@ -493,51 +496,53 @@ export function ResultsEvidenceView({
         })}
       </div>
 
-      {activeEvidenceTab === 'comparison' && (
-        <Stage2ParityPanel
-          run={run}
-          parityResults={parityResults}
-          compareLegacyEnabled={compareLegacyEnabled}
-          onJumpToSource={handleLocalJumpToSource}
-        />
-      )}
+      <div key={activeEvidenceTab} className="cv-view-enter">
+        {activeEvidenceTab === 'comparison' && (
+          <Stage2ParityPanel
+            run={run}
+            parityResults={parityResults}
+            compareLegacyEnabled={compareLegacyEnabled}
+            onJumpToSource={handleLocalJumpToSource}
+          />
+        )}
 
-      {activeEvidenceTab === 'rules' && (
-        <Stage1RulesPanel
-          run={run}
-          rules={rules}
-          audit={audit}
-          onJumpToSource={handleLocalJumpToSource}
-        />
-      )}
+        {activeEvidenceTab === 'rules' && (
+          <Stage1RulesPanel
+            run={run}
+            rules={rules}
+            audit={audit}
+            onJumpToSource={handleLocalJumpToSource}
+          />
+        )}
 
-      {activeEvidenceTab === 'review' && (
-        <Stage3TranslationPanel
-          run={run}
-          rules={rules}
-          changes={changes}
-          audit={audit}
-          auditPending={auditPending}
-          compareLegacyEnabled={compareLegacyEnabled}
-          reviewStates={reviewStates}
-          isRefreshing={isRefreshing}
-          isExecuting={isExecuting}
-          showAuditSection={false}
-          onJumpToSource={handleLocalJumpToSource}
-          onRefreshChanges={onRefreshChanges}
-          onRefreshAudit={onRefreshAudit}
-          onSubmitReview={onSubmitReview}
-        />
-      )}
+        {activeEvidenceTab === 'review' && (
+          <Stage3TranslationPanel
+            run={run}
+            rules={rules}
+            changes={changes}
+            audit={audit}
+            auditPending={auditPending}
+            compareLegacyEnabled={compareLegacyEnabled}
+            reviewStates={reviewStates}
+            isRefreshing={isRefreshing}
+            isExecuting={isExecuting}
+            showAuditSection={false}
+            onJumpToSource={handleLocalJumpToSource}
+            onRefreshChanges={onRefreshChanges}
+            onRefreshAudit={onRefreshAudit}
+            onSubmitReview={onSubmitReview}
+          />
+        )}
 
-      {activeEvidenceTab === 'audit' && (
-        <AuditTrailSection
-          audit={audit}
-          auditPending={auditPending}
-          isExecuting={isExecuting}
-          onRefreshAudit={onRefreshAudit}
-        />
-      )}
+        {activeEvidenceTab === 'audit' && (
+          <AuditTrailSection
+            audit={audit}
+            auditPending={auditPending}
+            isExecuting={isExecuting}
+            onRefreshAudit={onRefreshAudit}
+          />
+        )}
+      </div>
     </div>
   );
 }

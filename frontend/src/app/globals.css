@@ -9,11 +9,17 @@
   --cv-bordo-surface: #560f16;
   --cv-cream: #f5dabf;
   --cv-forest: #0f3d3a;
+  --cv-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  scroll-behavior: smooth;
 }
 
 body {
   background-color: #4a0d14;
   color: #f5dabf;
+  overflow-x: hidden;
 }
 
 /* Subtle architectural grid texture for the Bordo hero surface */
@@ -31,12 +37,12 @@ body {
   background-size: 96px 96px;
 }
 
-/* Staggered hero entrance */
+/* Synchronized hero reveal using unified signature easing */
 @keyframes heroReveal {
   0% {
     opacity: 0;
-    transform: translateY(28px);
-    filter: blur(6px);
+    transform: translateY(22px);
+    filter: blur(4px);
   }
   100% {
     opacity: 1;
@@ -46,7 +52,23 @@ body {
 }
 
 .cv-hero-reveal {
-  animation: heroReveal 720ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: heroReveal 650ms var(--cv-ease) both;
+}
+
+/* Synchronized view & tab entrance */
+@keyframes viewEnter {
+  0% {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.cv-view-enter {
+  animation: viewEnter 520ms var(--cv-ease) both;
 }
 
 /* Periodic shimmer sweep across primary Cream CTA */
@@ -54,18 +76,22 @@ body {
   0% {
     transform: translateX(-100%) skewX(-18deg);
   }
-  32%,
+  30%,
   100% {
     transform: translateX(200%) skewX(-18deg);
   }
 }
 
 .cv-cream-shimmer {
-  animation: creamShimmer 4s ease-in-out infinite;
+  animation: creamShimmer 4.5s var(--cv-ease) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
   .cv-hero-reveal,
+  .cv-view-enter,
   .cv-cream-shimmer {
     animation: none;
   }

@@ -8,9 +8,9 @@ export interface SpotlightCardProps {
 }
 
 /**
- * Interactive 3D-tilting Cream card wrapper calculating normalized cursor
- * coordinates (-1..1) on pointer move, paired with luminous Cream border
- * highlight and deep Bordo inner surface sheen.
+ * Interactive 3D-tilting Cream card wrapper synchronized with the global
+ * `cubic-bezier(0.22, 1, 0.36, 1)` motion curve, tracking normalized pointer
+ * coordinates (-1..1) with luminous Cream border and inner Bordo sheen.
  */
 export function SpotlightCard({ children, className = '' }: SpotlightCardProps) {
   const [cursor, setCursor] = useState<{
@@ -35,8 +35,8 @@ export function SpotlightCard({ children, className = '' }: SpotlightCardProps) 
     setCursor((prev) => ({ ...prev, nx: 0, ny: 0 }));
   };
 
-  const rotateX = isHovered ? (-cursor.ny * 5).toFixed(2) : '0';
-  const rotateY = isHovered ? (cursor.nx * 5).toFixed(2) : '0';
+  const rotateX = isHovered ? (-cursor.ny * 4.5).toFixed(2) : '0';
+  const rotateY = isHovered ? (cursor.nx * 4.5).toFixed(2) : '0';
   const tiltTransform = isHovered
     ? `perspective(1000px) rotateX(${rotateX}deg) rotateY(${rotateY}deg) scale3d(1.015, 1.015, 1.015)`
     : 'perspective(1000px) rotateX(0deg) rotateY(0deg) scale3d(1, 1, 1)';
@@ -48,9 +48,9 @@ export function SpotlightCard({ children, className = '' }: SpotlightCardProps) 
       onMouseLeave={handleMouseLeave}
       style={{
         transform: tiltTransform,
-        transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
+        transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
       }}
-      className={`group relative overflow-hidden rounded-2xl transition-all duration-300 ease-out hover:shadow-[0_24px_48px_-16px_rgba(0,0,0,0.65)] ${className}`}
+      className={`group relative overflow-hidden rounded-2xl transition-all duration-300 hover:shadow-[0_24px_48px_-16px_rgba(0,0,0,0.65)] ${className}`}
     >
       {/* Inner Bordo sheen contrasting cleanly on the Cream surface */}
       <div
