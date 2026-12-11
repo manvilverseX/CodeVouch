@@ -81,7 +81,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 ## 10. Verification Commands and Results
 - `npx tsc --noEmit` (from `frontend/`): `TSC_EXIT=0`
 - `npm run build` (from `frontend/`): `BUILD_EXIT=0`
-  - Static production build succeeded cleanly (`/` `49.8 kB`, `137 kB` First Load JS).
+  - Static production build succeeded cleanly (`/` `49.9 kB`, `137 kB` First Load JS).
 - `python eval/ci_checks.py` (from repo root): `CI_EXIT=0`
   - Banned-word policy check: PASS (0 matches)
   - Pinned samples SHA-256 check: PASS
@@ -104,3 +104,4 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 - Synchronized 4-view choreography commit: `66d7be1f21524097dc7f1b11315c5098bec614f6` (`feat(frontend): unify motion choreography across all 4 views`)
 - Fluted architectural backdrop & smoked glass across all views commit: `ad6e092859b1db96ac9d809068cae960e12d488f` (`feat(frontend): apply fluted architectural backdrop across all views`)
 - Wave-animated fluted backdrop & cursor spotlight removal commit: `d9be52341bdfdefc3e0f756b216e87211961915e` (`feat(frontend): wave-animate fluted backdrop and remove cursor spotlight`)
+- Subdued backdrop center glare commit: `b88a8bea0050b68145351c8eb24e3c4575463dd9` (`feat(frontend): subdue center glow on fluted wave backdrop`)
