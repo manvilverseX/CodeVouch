@@ -209,7 +209,7 @@ export function VerificationWorkspaceView({
   return (
     <div className="flex flex-col gap-6">
       {/* A. Workspace header */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#F5E1C8]/15 bg-[#6E1821] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           <button
             type="button"
@@ -224,15 +224,15 @@ export function VerificationWorkspaceView({
             <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#FFF9F2]">
               Verification Workspace
             </h1>
-            <span className="rounded-full bg-[#F5E1C8] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#4A0D15]">
+            <span className="rounded-full bg-[#F5DABF] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#4A0D15]">
               {selectedModule}
             </span>
             {run ? (
-              <span className="rounded-full border border-emerald-400/35 bg-[#0D3B32] px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-200">
+              <span className="rounded-full border border-emerald-400/35 bg-[#0F3D3A] px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-200">
                 run: {run.run_id} · {run.status}
               </span>
             ) : (
-              <span className="rounded-full border border-[#F5E1C8]/25 bg-[#4B0E16] px-2.5 py-0.5 font-mono text-xs text-[#DFBDBA]">
+              <span className="rounded-full border border-[#F5DABF]/25 bg-[#4A0D14] px-2.5 py-0.5 font-mono text-xs text-[#DFBDBA]">
                 No active run
               </span>
             )}
@@ -244,10 +244,10 @@ export function VerificationWorkspaceView({
             <button
               type="button"
               onClick={() => onNavigate('evidence')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5E1C8] px-3.5 py-2 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FBF0DF]"
+              className="group inline-flex items-center gap-1.5 rounded-lg bg-[#F5DABF] px-3.5 py-2 text-xs font-semibold text-[#4A0D14] transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
             >
-              Inspect Results &amp; Evidence
-              <ArrowRight className="h-3.5 w-3.5" />
+              Inspect Evidence &amp; Audit
+              <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-1" />
             </button>
           )}
         </div>
@@ -263,17 +263,17 @@ export function VerificationWorkspaceView({
       {/* D & E. Primary Execution Controls + Collapsible Advanced Settings */}
       <section
         aria-label="Verification Execution Controls"
-        className="flex flex-col gap-4 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+        className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <h2 className="text-sm font-semibold text-[#FFF9F2]">Run Verification Pipeline</h2>
             <p className="text-xs text-[#DFBDBA]">
-              Creates a run (<code className="font-mono text-[#F5E1C8]">POST /api/runs</code>) and
+              Creates a run (<code className="font-mono text-[#F5DABF]">POST /api/runs</code>) and
               executes Stages 1–3 (
-              <code className="font-mono text-[#F5E1C8]">POST /api/runs/{'{run_id}'}/execute</code>)
+              <code className="font-mono text-[#F5DABF]">POST /api/runs/{'{run_id}'}/execute</code>)
               for <span className="font-mono font-semibold text-[#FFF9F2]">{selectedModule}</span>{' '}
-              using baseline <span className="font-mono font-semibold text-[#F5E1C8]">{selectedBaseline}</span>.
+              using baseline <span className="font-mono font-semibold text-[#F5DABF]">{selectedBaseline}</span>.
             </p>
           </div>
 
@@ -283,7 +283,7 @@ export function VerificationWorkspaceView({
                 type="button"
                 disabled={isExecuting}
                 onClick={onResetRun}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#460C14] px-3.5 py-2 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#5E161E] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3.5 py-2 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#5E161E] disabled:opacity-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reset Run
@@ -294,7 +294,7 @@ export function VerificationWorkspaceView({
               type="button"
               disabled={isExecuting}
               onClick={onRunPipeline}
-              className="inline-flex items-center gap-2 rounded-lg bg-[#F5E1C8] px-4 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#F5DABF] px-4 py-2 text-xs font-semibold text-[#4A0D14] shadow-sm transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <Play className="h-3.5 w-3.5" />
               {isExecuting ? 'Executing…' : `Create & Execute ${selectedModule}`}
@@ -303,14 +303,14 @@ export function VerificationWorkspaceView({
         </div>
 
         {/* Progressive disclosure toggle */}
-        <div className="border-t border-[#F5E1C8]/15 pt-3">
+        <div className="border-t border-[#F5DABF]/15 pt-3">
           <button
             type="button"
             aria-expanded={advancedOpen}
             onClick={() => setAdvancedOpen((prev) => !prev)}
-            className="inline-flex items-center gap-2 rounded-lg border border-[#F5E1C8]/25 bg-[#460C14] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#5E161E]"
+            className="inline-flex items-center gap-2 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#5E161E]"
           >
-            <SlidersHorizontal className="h-3.5 w-3.5 text-[#F5E1C8]" />
+            <SlidersHorizontal className="h-3.5 w-3.5 text-[#F5DABF]" />
             <span>Advanced Settings</span>
             <span className="font-mono text-[11px] text-[#CFA69F]">
               ({selectedBaseline} · compare_legacy={String(compareLegacy)} · repair=
@@ -325,10 +325,10 @@ export function VerificationWorkspaceView({
           </button>
 
           {(advancedOpen || retryableBannerPayload !== null) && (
-            <div className="mt-3 space-y-4 rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-4">
+            <div className="mt-3 space-y-4 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
               {advancedOpen && (
                 <div className="flex flex-wrap items-center gap-3">
-                  <div className="flex items-center gap-2 rounded-lg border border-[#F5E1C8]/25 bg-[#33080D] px-3 py-1.5">
+                  <div className="flex items-center gap-2 rounded-lg border border-[#F5DABF]/25 bg-[#33080D] px-3 py-1.5">
                     <label
                       htmlFor="baseline-arm-select"
                       className="text-xs font-medium text-[#DFBDBA]"
@@ -357,24 +357,24 @@ export function VerificationWorkspaceView({
                     </select>
                   </div>
 
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F5E1C8]/25 bg-[#33080D] px-3 py-1.5 text-xs text-[#FFF9F2]">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F5DABF]/25 bg-[#33080D] px-3 py-1.5 text-xs text-[#FFF9F2]">
                     <input
                       type="checkbox"
                       checked={compareLegacy}
                       disabled={isExecuting}
                       onChange={(e) => onToggleCompareLegacy(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-[#F5E1C8]/40 bg-[#4B0E16] text-[#F5E1C8] focus:ring-[#F5E1C8]"
+                      className="h-3.5 w-3.5 rounded border-[#F5DABF]/40 bg-[#4A0D14] text-[#F5DABF] focus:ring-[#F5DABF]"
                     />
                     <span className="font-mono">compare_legacy</span>
                   </label>
 
-                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F5E1C8]/25 bg-[#33080D] px-3 py-1.5 text-xs text-[#FFF9F2]">
+                  <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-[#F5DABF]/25 bg-[#33080D] px-3 py-1.5 text-xs text-[#FFF9F2]">
                     <input
                       type="checkbox"
                       checked={enableRepair}
                       disabled={isExecuting}
                       onChange={(e) => onToggleEnableRepair(e.target.checked)}
-                      className="h-3.5 w-3.5 rounded border-[#F5E1C8]/40 bg-[#4B0E16] text-[#F5E1C8] focus:ring-[#F5E1C8]"
+                      className="h-3.5 w-3.5 rounded border-[#F5DABF]/40 bg-[#4A0D14] text-[#F5DABF] focus:ring-[#F5DABF]"
                     />
                     <span className="font-mono">enable_repair</span>
                   </label>
@@ -428,7 +428,7 @@ export function VerificationWorkspaceView({
           }
           description={
             run
-              ? `Module ${run.module} · ${rules.length} extracted rules · ${changes.length} ChangeUnits. Open Results & Evidence to inspect diffs and review changes.`
+              ? `Module ${run.module} · ${rules.length} extracted rules · ${changes.length} ChangeUnits. Open Evidence & Audit to inspect diffs and review changes.`
               : `Bundled read-only ${activeSample.filename} (${activeSample.source.split(/\r?\n/).length} lines) loaded. Click Create & Execute ${selectedModule} to run.`
           }
           badgeText={run ? `status: ${run.status}` : 'Ready'}
@@ -439,7 +439,7 @@ export function VerificationWorkspaceView({
       <section aria-label="Verification Progress" className="flex flex-col gap-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-center gap-2 text-sm font-semibold text-[#FFF9F2]">
-            <Layers className="h-4 w-4 text-[#F5E1C8]" />
+            <Layers className="h-4 w-4 text-[#F5DABF]" />
             <span>Verification Stages (1. Understand · 2. Verify · 3. Review)</span>
           </div>
 
@@ -448,7 +448,7 @@ export function VerificationWorkspaceView({
               type="button"
               onClick={() => onSelectStage(Math.max(1, currentStage - 1))}
               disabled={currentStage === 1}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#F5E1C8]/25 bg-[#5A131C] px-2.5 py-1 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-1 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Prev
@@ -457,7 +457,7 @@ export function VerificationWorkspaceView({
               type="button"
               onClick={() => onSelectStage(Math.min(EVIDENCE_STAGES.length, currentStage + 1))}
               disabled={currentStage === EVIDENCE_STAGES.length}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#F5E1C8]/25 bg-[#5A131C] px-2.5 py-1 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-1 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Next
               <ArrowRight className="h-3.5 w-3.5" />
@@ -475,9 +475,9 @@ export function VerificationWorkspaceView({
           onSelectStage={onSelectStage}
         />
 
-        <div className="flex flex-col gap-3 rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-col gap-3 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#F5E1C8]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#F5DABF]">
               Selected Stage {activeStageMeta.step}: {activeStageMeta.title}
             </p>
             <p className="mt-0.5 text-xs text-[#DFBDBA]">{activeStageMeta.description}</p>
@@ -486,9 +486,9 @@ export function VerificationWorkspaceView({
           <button
             type="button"
             onClick={() => onOpenEvidenceStage(currentStage)}
-            className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg border border-[#F5E1C8]/30 bg-[#460C14] px-3.5 py-2 text-xs font-medium text-[#F5E1C8] transition hover:bg-[#6E1821]"
+            className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg border border-[#F5DABF]/30 bg-[#560F16] px-3.5 py-2 text-xs font-medium text-[#F5DABF] transition hover:bg-[#6C151E]"
           >
-            Open Stage {activeStageMeta.step} in Results &amp; Evidence
+            Open Stage {activeStageMeta.step} in Evidence &amp; Audit
             <ArrowRight className="h-3.5 w-3.5" />
           </button>
         </div>
@@ -498,20 +498,20 @@ export function VerificationWorkspaceView({
       <section
         ref={sourceViewerRef}
         aria-label="Source Explorer"
-        className="flex flex-col gap-3 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+        className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
       >
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <Code2 className="h-4 w-4 text-[#F5E1C8]" />
+              <Code2 className="h-4 w-4 text-[#F5DABF]" />
               <h2 className="text-sm font-semibold text-[#FFF9F2]">Source Explorer</h2>
-              <span className="font-mono text-xs font-medium text-[#F5E1C8]">
+              <span className="font-mono text-xs font-medium text-[#F5DABF]">
                 {displayedFilename}
               </span>
-              <span className="rounded border border-[#F5E1C8]/20 bg-[#420B12] px-2 py-0.5 font-mono text-[11px] text-[#DFBDBA]">
+              <span className="rounded border border-[#F5DABF]/20 bg-[#3D0910] px-2 py-0.5 font-mono text-[11px] text-[#DFBDBA]">
                 {displayedLineCount} lines
               </span>
-              <span className="rounded-full border border-emerald-400/30 bg-[#0D3B32] px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">
+              <span className="rounded-full border border-emerald-400/30 bg-[#0F3D3A] px-2.5 py-0.5 text-[11px] font-medium text-emerald-200">
                 {activeJavaChange
                   ? `Generated Java (${activeJavaChange.change_id})`
                   : resolvedCobolSource.isCopybook
@@ -522,7 +522,7 @@ export function VerificationWorkspaceView({
 
             {highlightedTarget && (
               <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border border-[#F5E1C8]/35 bg-[#420B12] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F5E1C8]">
+                <span className="inline-flex items-center gap-1 rounded-full border border-[#F5DABF]/35 bg-[#3D0910] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F5DABF]">
                   <LocateFixed className="h-3 w-3" />
                   {highlightedTarget.file}:{highlightedTarget.start}
                   {highlightedTarget.end && highlightedTarget.end !== highlightedTarget.start
@@ -533,7 +533,7 @@ export function VerificationWorkspaceView({
                 <button
                   type="button"
                   onClick={onClearHighlight}
-                  className="rounded-lg border border-[#F5E1C8]/25 bg-[#460C14] px-2.5 py-1 text-[11px] font-medium text-[#FFF9F2] hover:bg-[#6E1821]"
+                  className="rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-1 text-[11px] font-medium text-[#FFF9F2] hover:bg-[#6C151E]"
                 >
                   Clear Highlight
                 </button>
@@ -541,7 +541,7 @@ export function VerificationWorkspaceView({
             )}
           </div>
 
-          <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-3 md:grid-cols-3">
+          <div className="grid grid-cols-1 gap-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3 md:grid-cols-3">
             <div className="space-y-1.5">
               <div className="font-mono text-[10px] font-semibold uppercase tracking-wider text-[#CFA69F]">
                 COBOL Source
@@ -557,8 +557,8 @@ export function VerificationWorkspaceView({
                     !activeJavaChange &&
                     resolvedCobolSource.filename.toUpperCase() ===
                       activeSample.filename.toUpperCase()
-                      ? 'border-[#F5E1C8] bg-[#F5E1C8] font-semibold text-[#4A0D15]'
-                      : 'border-[#F5E1C8]/20 bg-[#5A131C] text-[#E6C6BF] hover:bg-[#6E1821]'
+                      ? 'border-[#F5DABF] bg-[#F5DABF] font-semibold text-[#4A0D15]'
+                      : 'border-[#F5DABF]/20 bg-[#560F16] text-[#E6C6BF] hover:bg-[#6C151E]'
                   }`}
                 >
                   {activeSample.filename}
@@ -585,8 +585,8 @@ export function VerificationWorkspaceView({
                       }}
                       className={`rounded-md border px-2.5 py-1 font-mono text-xs transition ${
                         isActive
-                          ? 'border-[#F5E1C8] bg-[#F5E1C8] font-semibold text-[#4A0D15]'
-                          : 'border-[#F5E1C8]/20 bg-[#5A131C] text-[#E6C6BF] hover:bg-[#6E1821]'
+                          ? 'border-[#F5DABF] bg-[#F5DABF] font-semibold text-[#4A0D15]'
+                          : 'border-[#F5DABF]/20 bg-[#560F16] text-[#E6C6BF] hover:bg-[#6C151E]'
                       }`}
                     >
                       {copybook}
@@ -613,8 +613,8 @@ export function VerificationWorkspaceView({
                         onClick={() => setSelectedJavaChangeId(change.change_id)}
                         className={`rounded-md border px-2.5 py-1 font-mono text-xs transition ${
                           isActive
-                            ? 'border-[#F5E1C8] bg-[#F5E1C8] font-semibold text-[#4A0D15]'
-                            : 'border-[#F5E1C8]/20 bg-[#5A131C] text-[#E6C6BF] hover:bg-[#6E1821]'
+                            ? 'border-[#F5DABF] bg-[#F5DABF] font-semibold text-[#4A0D15]'
+                            : 'border-[#F5DABF]/20 bg-[#560F16] text-[#E6C6BF] hover:bg-[#6C151E]'
                         }`}
                       >
                         {change.java_class || change.change_id}.java

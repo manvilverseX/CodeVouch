@@ -59,34 +59,34 @@ export function StageStepper({
           const statusLabel = stageStatusLabels?.[stage.step] ?? defaultStatusLabel;
 
           const cardStyle = isCurrent
-            ? 'border-[#F5E1C8] bg-[#6E1821] ring-1 ring-[#F5E1C8]/35'
+            ? 'border-[#F5DABF] bg-[#6C151E] ring-1 ring-[#F5DABF]/35'
             : isError
               ? 'border-rose-300/35 bg-[#5E111B] hover:border-rose-300/60'
               : isCompleted
                 ? 'border-emerald-400/30 bg-[#103A33]/75 hover:border-emerald-400/50'
                 : isPending
                   ? 'border-amber-300/30 bg-[#5C2511]/60 hover:border-amber-300/50'
-                  : 'border-[#F5E1C8]/15 bg-[#5A131C] hover:border-[#F5E1C8]/30';
+                  : 'border-[#F5DABF]/15 bg-[#560F16] hover:border-[#F5DABF]/30';
 
           const badgeStyle = isCurrent
-            ? 'border-[#F5E1C8] bg-[#F5E1C8] text-[#4A0D15]'
+            ? 'border-[#F5DABF] bg-[#F5DABF] text-[#4A0D15]'
             : isError
               ? 'border-rose-300/40 bg-[#460B12] text-rose-200'
               : isCompleted
                 ? 'border-emerald-400/40 bg-[#08241E] text-emerald-200'
                 : isPending
                   ? 'border-amber-300/40 bg-[#461B0C] text-amber-200'
-                  : 'border-[#F5E1C8]/20 bg-[#420B12] text-[#E6C6BF]';
+                  : 'border-[#F5DABF]/20 bg-[#3D0910] text-[#E6C6BF]';
 
           const statusPillStyle = isCurrent
-            ? 'border-[#F5E1C8]/35 bg-[#420B12] text-[#F5E1C8]'
+            ? 'border-[#F5DABF]/35 bg-[#3D0910] text-[#F5DABF]'
             : isError
               ? 'border-rose-300/35 bg-[#460B12] text-rose-200'
               : isCompleted
                 ? 'border-emerald-400/35 bg-[#08241E] text-emerald-200'
                 : isPending
                   ? 'border-amber-300/35 bg-[#461B0C] text-amber-200'
-                  : 'border-[#F5E1C8]/20 bg-[#420B12] text-[#CFA69F]';
+                  : 'border-[#F5DABF]/20 bg-[#3D0910] text-[#CFA69F]';
 
           return (
             <li key={stage.step} className="relative flex items-stretch">

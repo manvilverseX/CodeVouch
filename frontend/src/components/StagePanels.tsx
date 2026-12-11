@@ -141,11 +141,11 @@ function validateEditedJava(draft: string, original: string): string | null {
 function verdictBadgeClasses(verdict: ParityResult['verdict']): string {
   switch (verdict) {
     case 'match':
-      return 'border-emerald-400/35 bg-[#0D3B32] text-emerald-200';
+      return 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200';
     case 'mismatch':
       return 'border-amber-300/35 bg-[#5C2511] text-amber-200';
     case 'skipped':
-      return 'border-[#F5E1C8]/25 bg-[#4B0E16] text-[#E6C6BF]';
+      return 'border-[#F5DABF]/25 bg-[#4A0D14] text-[#E6C6BF]';
     case 'legacy_error':
     case 'candidate_error':
       return 'border-rose-300/40 bg-[#5E111B] text-rose-200';
@@ -155,12 +155,12 @@ function verdictBadgeClasses(verdict: ParityResult['verdict']): string {
 function changeStateBadgeClasses(state: ChangeUnit['state']): string {
   switch (state) {
     case 'accepted':
-      return 'border-emerald-400/35 bg-[#0D3B32] text-emerald-200';
+      return 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200';
     case 'rejected':
       return 'border-rose-300/40 bg-[#5E111B] text-rose-200';
     case 'rechecked':
     case 'checked':
-      return 'border-[#F5E1C8]/40 bg-[#6E1821] text-[#F5E1C8]';
+      return 'border-[#F5DABF]/40 bg-[#6C151E] text-[#F5DABF]';
     case 'edited':
     case 'proposed':
       return 'border-amber-300/35 bg-[#5C2511] text-amber-200';
@@ -180,7 +180,7 @@ export function ParityResultList({
 }) {
   if (results.length === 0) {
     return (
-      <div className="rounded-xl border border-dashed border-[#F5E1C8]/20 bg-[#420B12] px-3.5 py-2.5 text-xs text-[#DFBDBA]">
+      <div className="rounded-xl border border-dashed border-[#F5DABF]/20 bg-[#3D0910] px-3.5 py-2.5 text-xs text-[#DFBDBA]">
         No ParityResult records returned yet (pending / comparison unavailable).
       </div>
     );
@@ -193,7 +193,7 @@ export function ParityResultList({
         return (
           <div
             key={`${result.case_id}-${result.channel}-${idx}`}
-            className={`flex flex-col gap-2.5 rounded-xl border border-[#F5E1C8]/15 bg-[#460C14] ${
+            className={`flex flex-col gap-2.5 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] ${
               compact ? 'p-3.5' : 'p-4'
             }`}
           >
@@ -202,7 +202,7 @@ export function ParityResultList({
                 <span className="font-mono text-xs font-semibold text-[#FFF9F2]">
                   {result.case_id}
                 </span>
-                <span className="rounded border border-[#F5E1C8]/20 bg-[#33080D] px-2 py-0.5 font-mono text-[11px] text-[#DFBDBA]">
+                <span className="rounded border border-[#F5DABF]/20 bg-[#33080D] px-2 py-0.5 font-mono text-[11px] text-[#DFBDBA]">
                   channel: {result.channel}
                 </span>
               </div>
@@ -234,9 +234,9 @@ export function ParityResultList({
                     : `0 field diffs attached (verdict: ${result.verdict}).`}
               </p>
             ) : (
-              <div className="overflow-x-auto rounded-lg border border-[#F5E1C8]/15 bg-[#33080D]">
+              <div className="overflow-x-auto rounded-lg border border-[#F5DABF]/15 bg-[#33080D]">
                 <table className="w-full text-left font-mono text-xs">
-                  <thead className="border-b border-[#F5E1C8]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
+                  <thead className="border-b border-[#F5DABF]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
                     <tr>
                       <th className="px-3 py-2">Rec</th>
                       <th className="px-3 py-2">Field</th>
@@ -247,7 +247,7 @@ export function ParityResultList({
                       <th className="px-3 py-2">Sources</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F5E1C8]/10 text-[#FFF9F2]">
+                  <tbody className="divide-y divide-[#F5DABF]/10 text-[#FFF9F2]">
                     {diffs.map((diff, diffIdx) => (
                       <tr key={`${result.case_id}-diff-${diffIdx}`}>
                         <td className="px-3 py-2">{diff.record}</td>
@@ -364,7 +364,7 @@ export function Stage1RulesPanel({
         </div>
       )}
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold text-[#FFF9F2]">
             Stage 1: Extracted Business Rules ({rules.length})
@@ -373,7 +373,7 @@ export function Stage1RulesPanel({
             Static symbol verification passed for {verifiedCount} of {rules.length} rules
           </p>
         </div>
-        <span className="rounded-full border border-emerald-400/35 bg-[#0D3B32] px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-200">
+        <span className="rounded-full border border-emerald-400/35 bg-[#0F3D3A] px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-200">
           {rules.length} rules · {verifiedCount} static_verified
         </span>
       </div>
@@ -382,14 +382,14 @@ export function Stage1RulesPanel({
         {rules.map((rule) => (
           <article
             key={rule.rule_id}
-            className="flex flex-col gap-2.5 rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-4 shadow-sm"
+            className="flex flex-col gap-2.5 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4 shadow-sm"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded border border-[#F5E1C8] bg-[#F5E1C8] px-2 py-0.5 font-mono text-xs font-semibold text-[#4A0D15]">
+                <span className="rounded border border-[#F5DABF] bg-[#F5DABF] px-2 py-0.5 font-mono text-xs font-semibold text-[#4A0D15]">
                   {rule.rule_id}
                 </span>
-                <span className="rounded border border-[#F5E1C8]/20 bg-[#420B12] px-2 py-0.5 font-mono text-[11px] uppercase text-[#E6C6BF]">
+                <span className="rounded border border-[#F5DABF]/20 bg-[#3D0910] px-2 py-0.5 font-mono text-[11px] uppercase text-[#E6C6BF]">
                   {rule.category}
                 </span>
                 {rule.lines.map((range, idx) => (
@@ -405,7 +405,7 @@ export function Stage1RulesPanel({
                         tone: (rule.risk_flags?.length ?? 0) > 0 ? 'risk' : 'info',
                       })
                     }
-                    className="inline-flex items-center gap-1 rounded border border-[#F5E1C8]/30 bg-[#4B0E16] px-2 py-0.5 font-mono text-[11px] text-[#F5E1C8] transition hover:bg-[#6E1821]"
+                    className="inline-flex items-center gap-1 rounded border border-[#F5DABF]/30 bg-[#4A0D14] px-2 py-0.5 font-mono text-[11px] text-[#F5DABF] transition hover:bg-[#6C151E]"
                   >
                     <LocateFixed className="h-3 w-3" />
                     {range.file}:{range.start}-{range.end}
@@ -416,7 +416,7 @@ export function Stage1RulesPanel({
               <span
                 className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                   rule.static_verified
-                    ? 'border-emerald-400/35 bg-[#0D3B32] text-emerald-200'
+                    ? 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200'
                     : 'border-amber-300/35 bg-[#5C2511] text-amber-200'
                 }`}
               >
@@ -458,7 +458,7 @@ export function Stage1RulesPanel({
                 {rule.verified_symbols.map((sym) => (
                   <code
                     key={`${rule.rule_id}-sym-${sym}`}
-                    className="rounded border border-[#F5E1C8]/15 bg-[#3B0A10] px-1.5 py-0.5 font-mono text-[#F5E1C8]"
+                    className="rounded border border-[#F5DABF]/15 bg-[#3B0A10] px-1.5 py-0.5 font-mono text-[#F5DABF]"
                   >
                     {sym}
                   </code>
@@ -540,7 +540,7 @@ export function Stage2ParityPanel({
         };
       case 'match_confirmed':
         return {
-          tone: 'border-emerald-400/35 bg-[#0D3B32] text-emerald-100',
+          tone: 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-100',
           icon: <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />,
           title: `Outputs Match: ${summary.matchCount}/${parityResults.length} (compare_legacy=true)`,
           body: 'Backend executed with compare_legacy=true and returned 0 field diffs on the reported fixtures.',
@@ -550,12 +550,12 @@ export function Stage2ParityPanel({
       case 'match_unconfirmed':
       default:
         return {
-          tone: 'border-[#F5E1C8]/30 bg-[#5A131C] text-[#FFF9F2]',
-          icon: <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F5E1C8]" />,
+          tone: 'border-[#F5DABF]/30 bg-[#560F16] text-[#FFF9F2]',
+          icon: <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#F5DABF]" />,
           title: `Comparison Unavailable · Java Execution Only (${summary.matchCount}/${parityResults.length})`,
           body: 'Run executed with compare_legacy=false; Java compiled and ran cleanly, but COBOL-vs-Java comparison was not run.',
           statusLabel: `Java Only (${summary.matchCount}) · Uncompared`,
-          statusColor: 'text-[#F5E1C8]',
+          statusColor: 'text-[#F5DABF]',
         };
     }
   })();
@@ -571,7 +571,7 @@ export function Stage2ParityPanel({
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-3.5">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-3.5">
           <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
             Observed Verdict Summary
           </div>
@@ -579,7 +579,7 @@ export function Stage2ParityPanel({
             {bannerConfig.statusLabel}
           </div>
         </div>
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-3.5">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-3.5">
           <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
             Repair Attempts
           </div>
@@ -587,7 +587,7 @@ export function Stage2ParityPanel({
             {run.repair_attempts ?? 0}
           </div>
         </div>
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-3.5">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-3.5">
           <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
             Returned Parity Records
           </div>
@@ -611,13 +611,13 @@ export function Stage2ParityPanel({
       )}
 
       {run.token_ledger && run.token_ledger.length > 0 && (
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-4">
-          <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#F5E1C8]">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
+          <h4 className="mb-2.5 text-xs font-semibold uppercase tracking-wider text-[#F5DABF]">
             Execution Token &amp; Cost Ledger
           </h4>
-          <div className="overflow-x-auto rounded-lg border border-[#F5E1C8]/15 bg-[#33080D]">
+          <div className="overflow-x-auto rounded-lg border border-[#F5DABF]/15 bg-[#33080D]">
             <table className="w-full text-left font-mono text-xs">
-              <thead className="border-b border-[#F5E1C8]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
+              <thead className="border-b border-[#F5DABF]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
                 <tr>
                   <th className="px-3 py-2">Stage</th>
                   <th className="px-3 py-2">Model</th>
@@ -626,7 +626,7 @@ export function Stage2ParityPanel({
                   <th className="px-3 py-2">Latency</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F5E1C8]/10 text-[#FFF9F2]">
+              <tbody className="divide-y divide-[#F5DABF]/10 text-[#FFF9F2]">
                 {run.token_ledger.map((entry, idx) => (
                   <tr key={`${entry.stage}-${idx}`}>
                     <td className="px-3 py-2 font-medium">{entry.stage}</td>
@@ -664,7 +664,7 @@ export function AuditTrailSection({
   return (
     <section
       aria-label="SHA-256 Cryptographic Audit Log"
-      className="flex flex-col gap-3 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+      className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
@@ -678,14 +678,14 @@ export function AuditTrailSection({
             <span
               className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
                 audit.verified
-                  ? 'border-emerald-400/35 bg-[#0D3B32] text-emerald-200'
+                  ? 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200'
                   : 'border-rose-300/40 bg-[#5E111B] text-rose-200'
               }`}
             >
               verified: {String(audit.verified)} · {audit.event_count} events
             </span>
           ) : (
-            <span className="rounded-full border border-[#F5E1C8]/20 bg-[#420B12] px-2.5 py-0.5 font-mono text-[11px] text-[#CFA69F]">
+            <span className="rounded-full border border-[#F5DABF]/20 bg-[#3D0910] px-2.5 py-0.5 font-mono text-[11px] text-[#CFA69F]">
               {auditPending ? 'Pending audit events' : 'Not loaded'}
             </span>
           )}
@@ -694,7 +694,7 @@ export function AuditTrailSection({
           type="button"
           disabled={isExecuting}
           onClick={onRefreshAudit}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#460C14] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6E1821] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6C151E] disabled:opacity-50"
         >
           <RefreshCw className="h-3 w-3" />
           Refresh Audit
@@ -703,7 +703,7 @@ export function AuditTrailSection({
 
       {audit ? (
         <div className="space-y-2.5">
-          <div className="rounded-lg border border-[#F5E1C8]/15 bg-[#33080D] px-3 py-2 font-mono text-[11px] text-[#CFA69F]">
+          <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] px-3 py-2 font-mono text-[11px] text-[#CFA69F]">
             head_hash: <span className="font-semibold text-[#FFF9F2]">{audit.head_hash}</span>
             {audit.tamper_detail && (
               <span className="ml-2 font-semibold text-rose-200">({audit.tamper_detail})</span>
@@ -713,11 +713,11 @@ export function AuditTrailSection({
             {audit.events.map((event, idx) => (
               <div
                 key={`${event.event_hash}-${idx}`}
-                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#F5E1C8]/15 bg-[#460C14] px-3 py-2 font-mono text-xs"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#F5DABF]/15 bg-[#560F16] px-3 py-2 font-mono text-xs"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-[#CFA69F]">#{event.seq ?? idx}</span>
-                  <span className="font-semibold text-[#F5E1C8]">{event.event_type}</span>
+                  <span className="font-semibold text-[#F5DABF]">{event.event_type}</span>
                   {event.event_hash && (
                     <span className="text-[11px] text-[#C89D95]">
                       {event.event_hash.slice(0, 14)}…
@@ -732,7 +732,7 @@ export function AuditTrailSection({
       ) : (
         <p className="text-xs text-[#DFBDBA]">
           Audit chain events appear once execution completes (
-          <code className="font-mono text-[#F5E1C8]">GET /api/runs/{'{run_id}'}/audit</code>).
+          <code className="font-mono text-[#F5DABF]">GET /api/runs/{'{run_id}'}/audit</code>).
         </p>
       )}
     </section>
@@ -824,11 +824,11 @@ function ChangeUnitReviewCard({
   return (
     <article
       aria-label={`ChangeUnit ${change.change_id}`}
-      className="flex flex-col gap-4 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+      className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
     >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F5E1C8]/15 pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F5DABF]/15 pb-3">
         <div className="flex flex-wrap items-center gap-2">
-          <Code2 className="h-4 w-4 text-[#F5E1C8]" />
+          <Code2 className="h-4 w-4 text-[#F5DABF]" />
           <span className="font-mono text-sm font-semibold text-[#FFF9F2]">
             {change.change_id}
           </span>
@@ -842,7 +842,7 @@ function ChangeUnitReviewCard({
           <span
             className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
               change.evidence_valid
-                ? 'border-emerald-400/35 bg-[#0D3B32] text-emerald-200'
+                ? 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200'
                 : 'border-amber-300/35 bg-[#5C2511] text-amber-200'
             }`}
           >
@@ -858,7 +858,7 @@ function ChangeUnitReviewCard({
       {isSubmitting && (
         <div
           role="status"
-          className="flex items-center gap-2 rounded-lg border border-[#F5E1C8]/30 bg-[#460C14] px-3 py-2 text-xs text-[#F5E1C8]"
+          className="flex items-center gap-2 rounded-lg border border-[#F5DABF]/30 bg-[#560F16] px-3 py-2 text-xs text-[#F5DABF]"
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin" />
           <span>
@@ -872,7 +872,7 @@ function ChangeUnitReviewCard({
       {reviewUiState?.success && !isSubmitting && (
         <div
           role="status"
-          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/35 bg-[#0D3B32] px-3 py-2 text-xs text-emerald-100"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-400/35 bg-[#0F3D3A] px-3 py-2 text-xs text-emerald-100"
         >
           <span>
             Saved <strong>{reviewUiState.success.action}</strong> → state:{' '}
@@ -911,7 +911,7 @@ function ChangeUnitReviewCard({
 
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <div className="flex flex-col gap-3.5 lg:col-span-8">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#F5E1C8]/15 bg-[#460C14] px-3.5 py-2 text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[#F5DABF]/15 bg-[#560F16] px-3.5 py-2 text-xs">
             <div className="font-mono font-medium text-[#FFF9F2]">
               {change.java_package ? `${change.java_package}.` : ''}
               {change.java_class || 'JavaTranslation'}
@@ -926,8 +926,8 @@ function ChangeUnitReviewCard({
               }}
               className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium transition disabled:opacity-50 ${
                 isEditingJava
-                  ? 'border-[#F5E1C8] bg-[#F5E1C8] font-semibold text-[#4A0D15]'
-                  : 'border-[#F5E1C8]/25 bg-[#5A131C] text-[#FFF9F2] hover:bg-[#6E1821]'
+                  ? 'border-[#F5DABF] bg-[#F5DABF] font-semibold text-[#4A0D15]'
+                  : 'border-[#F5DABF]/25 bg-[#560F16] text-[#FFF9F2] hover:bg-[#6C151E]'
               }`}
             >
               <Edit3 className="h-3 w-3" />
@@ -953,7 +953,7 @@ function ChangeUnitReviewCard({
           />
 
           <div className="space-y-2">
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#F5E1C8]">
+            <div className="text-xs font-semibold uppercase tracking-wider text-[#F5DABF]">
               Associated Parity Evidence ({changeParity.length})
             </div>
             <ParityResultList
@@ -965,12 +965,12 @@ function ChangeUnitReviewCard({
           </div>
         </div>
 
-        <aside className="flex flex-col gap-3.5 rounded-xl border border-[#F5E1C8]/15 bg-[#460C14] p-4 lg:col-span-4">
-          <div className="text-xs font-semibold uppercase tracking-wider text-[#F5E1C8]">
+        <aside className="flex flex-col gap-3.5 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4 lg:col-span-4">
+          <div className="text-xs font-semibold uppercase tracking-wider text-[#F5DABF]">
             Human Review Decision
           </div>
 
-          <dl className="space-y-2 rounded-lg border border-[#F5E1C8]/15 bg-[#33080D] p-3 text-xs">
+          <dl className="space-y-2 rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-3 text-xs">
             <div className="flex items-center justify-between gap-2">
               <dt className="text-[#CFA69F]">Module</dt>
               <dd className="font-mono font-semibold text-[#FFF9F2]">{change.module}</dd>
@@ -990,7 +990,7 @@ function ChangeUnitReviewCard({
               </dd>
             </div>
             {change.review_reason && (
-              <div className="flex items-start justify-between gap-2 border-t border-[#F5E1C8]/10 pt-2">
+              <div className="flex items-start justify-between gap-2 border-t border-[#F5DABF]/10 pt-2">
                 <dt className="text-[#CFA69F]">Last Reason</dt>
                 <dd className="text-right text-[#FFF9F2]">{change.review_reason}</dd>
               </div>
@@ -998,14 +998,14 @@ function ChangeUnitReviewCard({
           </dl>
 
           {linkedRules.length > 0 && (
-            <div className="space-y-1.5 rounded-lg border border-[#F5E1C8]/15 bg-[#33080D] p-3">
+            <div className="space-y-1.5 rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-3">
               <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
                 Referenced Rules ({linkedRules.length})
               </div>
               <ul className="space-y-1.5 text-xs text-[#E6C6BF]">
                 {linkedRules.map((rule) => (
                   <li key={rule.rule_id} className="leading-snug">
-                    <span className="font-mono font-semibold text-[#F5E1C8]">{rule.rule_id}</span>:{' '}
+                    <span className="font-mono font-semibold text-[#F5DABF]">{rule.rule_id}</span>:{' '}
                     {rule.statement}
                   </li>
                 ))}
@@ -1027,7 +1027,7 @@ function ChangeUnitReviewCard({
               value={reason}
               onChange={(e) => setReason(e.target.value)}
               placeholder="Optional rationale (required if accepting with evidence_valid=false)"
-              className="w-full rounded-lg border border-[#F5E1C8]/25 bg-[#33080D] px-3 py-2 text-xs text-[#FFF9F2] placeholder:text-[#C89D95]/70 focus:border-[#F5E1C8] focus:outline-none disabled:opacity-50"
+              className="w-full rounded-lg border border-[#F5DABF]/25 bg-[#33080D] px-3 py-2 text-xs text-[#FFF9F2] placeholder:text-[#C89D95]/70 focus:border-[#F5DABF] focus:outline-none disabled:opacity-50"
             />
           </div>
 
@@ -1042,7 +1042,7 @@ function ChangeUnitReviewCard({
               type="button"
               disabled={buttonsDisabled}
               onClick={() => void handleAction('accept')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/35 bg-[#0D3B32] px-3 py-2 text-xs font-semibold text-emerald-100 shadow-sm transition hover:bg-[#134D41] disabled:cursor-not-allowed disabled:opacity-50"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-400/35 bg-[#0F3D3A] px-3 py-2 text-xs font-semibold text-emerald-100 shadow-sm transition hover:bg-[#134D41] disabled:cursor-not-allowed disabled:opacity-50"
             >
               <ThumbsUp className="h-3.5 w-3.5" />
               {isSubmitting ? 'Submitting…' : 'Accept Change'}
@@ -1051,7 +1051,7 @@ function ChangeUnitReviewCard({
               type="button"
               disabled={buttonsDisabled || !isEditingJava}
               onClick={() => void handleAction('edit')}
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F5E1C8] px-3 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-[#F5DABF] px-3 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FFEBD6] disabled:cursor-not-allowed disabled:opacity-40"
             >
               <FileCheck2 className="h-3.5 w-3.5" />
               {isSubmitting && isEditingJava ? 'Re-verifying…' : 'Save Edit & Reverify'}
@@ -1133,7 +1133,7 @@ export function Stage3TranslationPanel({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] px-4 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] px-4 py-3">
         <div>
           <h3 className="text-sm font-semibold text-[#FFF9F2]">
             Stage 3: Per-Change Review Workspace ({changes.length})
@@ -1151,7 +1151,7 @@ export function Stage3TranslationPanel({
           type="button"
           disabled={isRefreshing || isExecuting}
           onClick={onRefreshChanges}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#460C14] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6E1821] disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6C151E] disabled:opacity-50"
         >
           <RefreshCw className={`h-3 w-3 ${isRefreshing ? 'animate-spin' : ''}`} />
           Refresh Changes
@@ -1167,7 +1167,7 @@ export function Stage3TranslationPanel({
               type="button"
               disabled={isRefreshing || isExecuting}
               onClick={onRefreshChanges}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#460C14] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6E1821] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6C151E] disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
               Refresh Changes

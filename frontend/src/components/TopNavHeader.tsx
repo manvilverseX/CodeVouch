@@ -18,13 +18,13 @@ const NAV_ITEMS: Array<{
 }> = [
   { id: 'overview', label: 'Overview' },
   { id: 'workspace', label: 'Verification Workspace' },
-  { id: 'evidence', label: 'Results & Evidence' },
+  { id: 'evidence', label: 'Evidence & Audit' },
   { id: 'analytics', label: 'Benchmark Analytics' },
 ];
 
 /**
- * Sticky burgundy-enterprise navigation header matching the CodeVouch design
- * system while preserving active run context across all four views.
+ * Sticky Bordo navigation header (`#4A0D14/85`) with animated Cream underline
+ * indicators, Forest Green (`#0F3D3A`) sandbox badge, and Cream primary CTA.
  */
 export function TopNavHeader({
   activeView,
@@ -33,29 +33,31 @@ export function TopNavHeader({
   onNavigate,
 }: TopNavHeaderProps) {
   return (
-    <header className="sticky top-0 z-30 border-b border-[#F5E1C8]/15 bg-[#4B0E16]/95 backdrop-blur">
+    <header className="sticky top-0 z-50 border-b border-[#F5DABF]/15 bg-[#4A0D14]/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => onNavigate('overview')}
-            className="flex items-center gap-2.5 text-left transition hover:opacity-90"
-          >
-            <ShieldCheck className="h-5 w-5 shrink-0 text-[#F5E1C8]" />
-            <span className="text-base font-semibold tracking-tight text-[#FFF9F2]">
-              CodeVouch
-            </span>
-          </button>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('overview')}
+              className="flex items-center gap-2.5 text-left transition-opacity duration-200 hover:opacity-90"
+            >
+              <ShieldCheck className="h-5 w-5 shrink-0 text-[#F5DABF]" />
+              <span className="text-base font-semibold tracking-tight text-[#F5DABF]">
+                CodeVouch
+              </span>
+            </button>
 
-          <span className="hidden rounded-full border border-[#F5E1C8]/20 bg-[#5C151D] px-2.5 py-0.5 text-[11px] font-medium text-[#E7C6BF] sm:inline-flex">
-            COBOL → Java Verification
-          </span>
+            <span className="hidden rounded-full border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-0.5 text-[11px] font-medium text-[#F5DABF]/90 sm:inline-flex">
+              COBOL → Java Verification
+            </span>
+          </div>
 
           <div className="flex items-center gap-2 lg:hidden">
             <button
               type="button"
               onClick={() => onNavigate('workspace')}
-              className="rounded-lg bg-[#F5E1C8] px-3 py-1.5 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FBF0DF]"
+              className="rounded-lg bg-[#F5DABF] px-3 py-1.5 text-xs font-semibold text-[#4A0D14] transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
             >
               New Verification
             </button>
@@ -71,13 +73,19 @@ export function TopNavHeader({
                 type="button"
                 onClick={() => onNavigate(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`border-b-2 pb-1 text-xs font-medium transition ${
+                className={`group relative pb-1.5 text-xs font-medium transition-all duration-200 ${
                   isActive
-                    ? 'border-[#F5E1C8] text-[#FFF9F2]'
-                    : 'border-transparent text-[#D6AEAA] hover:text-[#FFF9F2]'
+                    ? 'text-[#F5DABF]'
+                    : 'text-[#F5DABF]/70 hover:text-[#F5DABF]'
                 }`}
               >
-                {item.label}
+                <span>{item.label}</span>
+                <span
+                  aria-hidden="true"
+                  className={`absolute bottom-0 left-0 h-0.5 w-full origin-left bg-[#F5DABF] transition-transform duration-200 ${
+                    isActive ? 'scale-x-100' : 'scale-x-0 group-hover:scale-x-100'
+                  }`}
+                />
               </button>
             );
           })}
@@ -89,32 +97,32 @@ export function TopNavHeader({
               type="button"
               onClick={() => onNavigate('evidence')}
               title="Jump to active run results"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#F5E1C8]/25 bg-[#5E161E] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F5E1C8] transition hover:bg-[#6E1A23]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-1 font-mono text-[11px] font-medium text-[#F5DABF] transition-all duration-200 hover:bg-[#6C151E]"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[#F5E1C8]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-[#F5DABF]" />
               {activeRun.module} · {activeRun.status}
             </button>
           )}
 
           {health ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-[#0D3B32] px-3 py-1 text-[11px] font-medium text-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-[#0F3D3A] px-3 py-1 text-[11px] font-medium text-emerald-100">
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
               Sandbox Connected
             </span>
           ) : (
             <span
               title="Backend API not currently reachable on NEXT_PUBLIC_API_URL"
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#F5E1C8]/20 bg-[#3B0A10] px-3 py-1 text-[11px] font-medium text-[#DFBDBA]"
+              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-[#0F3D3A] px-3 py-1 text-[11px] font-medium text-[#F5DABF]"
             >
               <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
-              Local Preview
+              Sandbox Standby
             </span>
           )}
 
           <button
             type="button"
             onClick={() => onNavigate('workspace')}
-            className="rounded-lg bg-[#F5E1C8] px-3.5 py-1.5 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF]"
+            className="rounded-lg bg-[#F5DABF] px-3.5 py-1.5 text-xs font-semibold text-[#4A0D14] shadow-sm transition-all duration-200 hover:scale-[1.02] hover:shadow-[0_0_25px_rgba(245,218,191,0.3)] active:scale-[0.98]"
           >
             New Verification
           </button>

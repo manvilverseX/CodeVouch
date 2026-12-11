@@ -7,7 +7,7 @@ import type { OnChange, OnMount } from '@monaco-editor/react';
 const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
   ssr: false,
   loading: () => (
-    <div className="flex h-[420px] w-full items-center justify-center rounded-xl border border-[#F5E1C8]/20 bg-slate-950 text-sm text-slate-300">
+    <div className="flex h-[420px] w-full items-center justify-center rounded-xl border border-[#F5DABF]/20 bg-slate-950 text-sm text-slate-300">
       Loading code editor...
     </div>
   ),
@@ -132,7 +132,7 @@ export function CodeEditor({
   };
 
   return (
-    <div className="overflow-hidden rounded-xl border border-[#F5E1C8]/20 bg-slate-950 shadow-sm">
+    <div className="overflow-hidden rounded-xl border border-[#F5DABF]/20 bg-slate-950 shadow-sm">
       <MonacoEditor
         height={height}
         language={language}
