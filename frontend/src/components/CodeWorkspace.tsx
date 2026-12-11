@@ -1,37 +1,19 @@
 'use client';
 
-import { useCallback, useMemo, useRef, useState } from 'react';
-import {
-  ArrowLeft,
-  ArrowRight,
-  BarChart3,
-  Code2,
-  Layers,
-  LocateFixed,
-  Play,
-  RotateCcw,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import BaselineShowdownPanel from '@/components/BaselineShowdownPanel';
-import CodeEditor from '@/components/CodeEditor';
-import FaultRecoveryPanel from '@/components/FaultRecoveryPanel';
+import OverviewView from '@/components/OverviewView';
+import ResultsEvidenceView, {
+  type EvidenceSectionTab,
+} from '@/components/ResultsEvidenceView';
 import type { SourceJumpTarget } from '@/components/RiskCard';
-import SampleSelector from '@/components/SampleSelector';
-import {
-  Stage1RulesPanel,
-  Stage2ParityPanel,
-  Stage3TranslationPanel,
-  summarizeParityResults,
-  type PerChangeReviewUiState,
-} from '@/components/StagePanels';
-import StageStepper from '@/components/StageStepper';
-import {
-  InvalidInputState,
-  LoadingState,
-  ReadyState,
-} from '@/components/WorkspaceStates';
+import { summarizeParityResults, type PerChangeReviewUiState } from '@/components/StagePanels';
+import TopNavHeader, { type WorkspaceView } from '@/components/TopNavHeader';
+import VerificationWorkspaceView, {
+  type WorkspaceErrorPayload,
+} from '@/components/VerificationWorkspaceView';
 import {
   BUNDLED_COBOL_SAMPLES,
-  EVIDENCE_STAGES,
   resolveBundledSource,
   type SampleModuleId,
 } from '@/data/mock-samples';
@@ -39,6 +21,7 @@ import {
   ApiClientError,
   createRun,
   executeRun,
+  getHealth,
   getRunAudit,
   listRunChanges,
   listRuns,
@@ -51,24 +34,15 @@ import type {
   ChangeUnit,
   ExtractedRule,
   FaultMode,
+  HealthResponse,
   ParityResult,
   RunResponse,
 } from '@/lib/api-types';
 
-interface WorkspaceErrorState {
-  source: 'run' | 'changes' | 'review' | 'audit' | 'probe';
-  status?: number;
-  code: string;
-  message: string;
-  retryable: boolean;
-  attempt: number;
-  rawDetail?: unknown;
-}
-
 function toWorkspaceError(
-  source: WorkspaceErrorState['source'],
+  source: WorkspaceErrorPayload['source'],
   err: unknown,
-): WorkspaceErrorState {
+): WorkspaceErrorPayload {
   if (err instanceof ApiClientError) {
     return {
       source,
@@ -100,14 +74,20 @@ function toWorkspaceError(
   };
 }
 
+function toSampleModuleId(moduleName: string): SampleModuleId {
+  return moduleName.toUpperCase() === 'INTCALC' ? 'INTCALC' : 'VALENGN';
+}
+
 /**
- * Phase 3 CodeVouch workspace connecting module selection (`VALENGN`, `INTCALC`),
- * live execution (`createRun` -> `executeRun`), Risk Cards, clickable `file:line`
- * Monaco highlights (`.cbl` & `.cpy`), C12 `X-CodeVouch-Fault` recovery UI, and
- * independent per-change review with audit verification.
+ * Top-level client shell coordinating CodeVouch's four separated enterprise views
+ * (`Overview`, `Verification Workspace`, `Results & Evidence`, `Benchmark Analytics`)
+ * while preserving active run state, API contracts, and per-change reviews across navigation.
  */
 export function CodeWorkspace() {
-  const [workspaceTab, setWorkspaceTab] = useState<'evidence' | 'showdown'>('evidence');
+  const [activeView, setActiveView] = useState<WorkspaceView>('overview');
+  const [activeEvidenceTab, setActiveEvidenceTab] =
+    useState<EvidenceSectionTab>('comparison');
+
   const [selectedModule, setSelectedModule] = useState<SampleModuleId>('VALENGN');
   const [selectedBaseline, setSelectedBaseline] = useState<RunResponse['baseline']>('B2');
   const [enableRepair, setEnableRepair] = useState<boolean>(false);
@@ -115,10 +95,11 @@ export function CodeWorkspace() {
   const [selectedFaultMode, setSelectedFaultMode] = useState<FaultMode | null>(null);
   const [currentStage, setCurrentStage] = useState<number>(1);
 
+  const [health, setHealth] = useState<HealthResponse | null>(null);
   const [run, setRun] = useState<RunResponse | null>(null);
   const [liveRuns, setLiveRuns] = useState<RunResponse[]>([]);
   const [isLoadingRuns, setIsLoadingRuns] = useState<boolean>(false);
-  const [runsError, setRunsError] = useState<WorkspaceErrorState | null>(null);
+  const [runsError, setRunsError] = useState<WorkspaceErrorPayload | null>(null);
   const [hasLoadedRuns, setHasLoadedRuns] = useState<boolean>(false);
   const [rules, setRules] = useState<ExtractedRule[]>([]);
   const [changes, setChanges] = useState<ChangeUnit[]>([]);
@@ -131,7 +112,7 @@ export function CodeWorkspace() {
   const [isProbing, setIsProbing] = useState<boolean>(false);
   const [probeResult, setProbeResult] = useState<unknown>(null);
   const [reviewStates, setReviewStates] = useState<Record<string, PerChangeReviewUiState>>({});
-  const [errorState, setErrorState] = useState<WorkspaceErrorState | null>(null);
+  const [errorState, setErrorState] = useState<WorkspaceErrorPayload | null>(null);
 
   const [activeSourceFile, setActiveSourceFile] = useState<string>(
     BUNDLED_COBOL_SAMPLES.VALENGN.filename,
@@ -141,9 +122,10 @@ export function CodeWorkspace() {
 
   const inFlightRef = useRef<boolean>(false);
   const reviewInFlightIdsRef = useRef<Set<string>>(new Set());
-  const sourceViewerRef = useRef<HTMLElement | null>(null);
+  const sourceViewerRef = useRef<HTMLElement>(null);
 
   const activeSample = BUNDLED_COBOL_SAMPLES[selectedModule];
+
   const showdownRuns = useMemo<RunResponse[]>(() => {
     if (!run) {
       return liveRuns;
@@ -156,26 +138,6 @@ export function CodeWorkspace() {
     copy[idx] = run;
     return copy;
   }, [liveRuns, run]);
-  const availableSourceFiles = useMemo(
-    () => [activeSample.filename, ...activeSample.copybooks],
-    [activeSample.filename, activeSample.copybooks],
-  );
-
-  const resolvedSource = useMemo(
-    () =>
-      resolveBundledSource(activeSourceFile) ?? {
-        filename: activeSample.filename,
-        subtitle: activeSample.subtitle,
-        source: activeSample.source,
-        isCopybook: false,
-      },
-    [activeSourceFile, activeSample],
-  );
-
-  const lineCount = useMemo(
-    () => resolvedSource.source.split(/\r?\n/).length,
-    [resolvedSource.source],
-  );
 
   const parityResults = useMemo<ParityResult[]>(() => {
     const changeParity = changes.flatMap((change) => change.parity_results ?? []);
@@ -248,7 +210,7 @@ export function CodeWorkspace() {
         case 'match_confirmed':
           return `Match (${paritySummary.matchCount})`;
         case 'match_unconfirmed':
-          return `Match (${paritySummary.matchCount}) · Unconfirmed`;
+          return `Match (${paritySummary.matchCount}) · Uncompared`;
         default:
           return 'Not Run';
       }
@@ -264,10 +226,53 @@ export function CodeWorkspace() {
     };
   }, [run, rules.length, changes.length, paritySummary]);
 
-  const activeStage = useMemo(
-    () => EVIDENCE_STAGES.find((s) => s.step === currentStage) ?? EVIDENCE_STAGES[0],
-    [currentStage],
-  );
+  const upsertLiveRun = useCallback((nextRun: RunResponse) => {
+    setLiveRuns((prev) => {
+      const idx = prev.findIndex((item) => item.run_id === nextRun.run_id);
+      if (idx === -1) {
+        return [nextRun, ...prev];
+      }
+      const copy = [...prev];
+      copy[idx] = nextRun;
+      return copy;
+    });
+  }, []);
+
+  const handleRefreshRuns = useCallback(async () => {
+    setIsLoadingRuns(true);
+    setRunsError(null);
+    try {
+      const fetched = await listRuns({ faultMode: selectedFaultMode });
+      setLiveRuns(fetched);
+      setHasLoadedRuns(true);
+    } catch (err) {
+      setRunsError(toWorkspaceError('run', err));
+    } finally {
+      setIsLoadingRuns(false);
+    }
+  }, [selectedFaultMode]);
+
+  // Load initial health & recent runs non-destructively on mount
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      try {
+        const h = await getHealth();
+        if (active) {
+          setHealth(h);
+        }
+      } catch {
+        // Leave health null cleanly when backend is offline
+      }
+
+      if (active) {
+        await handleRefreshRuns();
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [handleRefreshRuns]);
 
   const fetchAuditSafe = useCallback(
     async (runId: string, faultOverride?: FaultMode | null) => {
@@ -314,54 +319,40 @@ export function CodeWorkspace() {
     resetRunState(moduleId);
   };
 
-  const handleJumpToSource = useCallback(
-    (target: SourceJumpTarget) => {
-      const matched = resolveBundledSource(target.file);
-      if (!matched) {
-        setSourceJumpNotice(
-          `Source file "${target.file}" is not in the bundled COBOL/copybook viewer.`,
-        );
-        return;
-      }
-      setSourceJumpNotice(null);
-      setActiveSourceFile(matched.filename);
-      setHighlightedTarget({ ...target, file: matched.filename });
-      sourceViewerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    },
-    [],
-  );
-
-  const upsertLiveRun = useCallback((nextRun: RunResponse) => {
-    setLiveRuns((prev) => {
-      const idx = prev.findIndex((item) => item.run_id === nextRun.run_id);
-      if (idx === -1) {
-        return [nextRun, ...prev];
-      }
-      const copy = [...prev];
-      copy[idx] = nextRun;
-      return copy;
-    });
+  const handleJumpToSource = useCallback((target: SourceJumpTarget) => {
+    const matched = resolveBundledSource(target.file);
+    if (!matched) {
+      setSourceJumpNotice(
+        `Source file "${target.file}" is not in the bundled COBOL/copybook viewer.`,
+      );
+      return;
+    }
+    setSourceJumpNotice(null);
+    setActiveSourceFile(matched.filename);
+    setHighlightedTarget({ ...target, file: matched.filename });
   }, []);
 
-  const handleRefreshRuns = useCallback(async () => {
-    setIsLoadingRuns(true);
-    setRunsError(null);
-    try {
-      const fetched = await listRuns({ faultMode: selectedFaultMode });
-      setLiveRuns(fetched);
-      setHasLoadedRuns(true);
-    } catch (err) {
-      setRunsError(toWorkspaceError('run', err));
-    } finally {
-      setIsLoadingRuns(false);
-    }
-  }, [selectedFaultMode]);
+  const handleOpenInFullExplorer = useCallback(
+    (target: SourceJumpTarget) => {
+      handleJumpToSource(target);
+      setActiveView('workspace');
+      window.setTimeout(() => {
+        sourceViewerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      }, 60);
+    },
+    [handleJumpToSource],
+  );
 
   const handleRunPipeline = useCallback(
-    async (reuseRunId?: string, faultOverride?: FaultMode | null) => {
+    async (
+      reuseRunId?: string,
+      faultOverride?: FaultMode | null,
+      moduleOverride?: SampleModuleId,
+    ) => {
       if (inFlightRef.current) {
         return;
       }
+      const targetModule = moduleOverride ?? selectedModule;
       const effectiveFault = faultOverride === undefined ? selectedFaultMode : faultOverride;
       inFlightRef.current = true;
       setIsExecuting(true);
@@ -373,11 +364,11 @@ export function CodeWorkspace() {
         let activeRunId = reuseRunId;
         if (!activeRunId) {
           setExecutionPhaseLabel(
-            `Creating run for ${selectedModule} (baseline ${selectedBaseline})…`,
+            `Creating run for ${targetModule} (baseline ${selectedBaseline})…`,
           );
           const created = await createRun(
             {
-              module: selectedModule,
+              module: targetModule,
               baseline: selectedBaseline,
               fault_mode: effectiveFault,
             },
@@ -434,6 +425,62 @@ export function CodeWorkspace() {
       fetchAuditSafe,
       upsertLiveRun,
     ],
+  );
+
+  const handleStartModuleFromOverview = useCallback(
+    (moduleId: SampleModuleId) => {
+      if (inFlightRef.current || isExecuting) {
+        return;
+      }
+      setSelectedModule(moduleId);
+      setCurrentStage(1);
+      resetRunState(moduleId);
+      setActiveView('workspace');
+      void handleRunPipeline(undefined, undefined, moduleId);
+    },
+    [isExecuting, handleRunPipeline],
+  );
+
+  const handleOpenModuleWorkspace = useCallback(
+    (moduleId: SampleModuleId) => {
+      if (!inFlightRef.current && !isExecuting && moduleId !== selectedModule) {
+        setSelectedModule(moduleId);
+        setCurrentStage(1);
+        resetRunState(moduleId);
+      }
+      setActiveView('workspace');
+    },
+    [isExecuting, selectedModule],
+  );
+
+  const handleInspectRun = useCallback(
+    (targetRun: RunResponse) => {
+      const modId = toSampleModuleId(targetRun.module);
+      setSelectedModule(modId);
+      setSelectedBaseline(targetRun.baseline);
+      setRun(targetRun);
+      setRules(targetRun.rules ?? []);
+      setChanges(targetRun.changes ?? []);
+      setReviewStates({});
+      setErrorState(null);
+      setActiveSourceFile(BUNDLED_COBOL_SAMPLES[modId].filename);
+      setHighlightedTarget(null);
+      setSourceJumpNotice(null);
+      setActiveEvidenceTab('comparison');
+      setActiveView('evidence');
+      void fetchAuditSafe(targetRun.run_id);
+      void (async () => {
+        try {
+          const latestChanges = await listRunChanges(targetRun.run_id, {
+            faultMode: selectedFaultMode,
+          });
+          setChanges(latestChanges.changes ?? []);
+        } catch {
+          // Keep RunResponse embedded changes if listRunChanges fails
+        }
+      })();
+    },
+    [fetchAuditSafe, selectedFaultMode],
   );
 
   const handleRunFaultProbe = useCallback(
@@ -651,372 +698,156 @@ export function CodeWorkspace() {
         }
       : null;
 
+  const handleNavigate = (view: WorkspaceView) => {
+    setActiveView(view);
+    if (view === 'analytics' && !hasLoadedRuns && !isLoadingRuns) {
+      void handleRefreshRuns();
+    }
+  };
+
+  const handleOpenEvidenceStage = (step: number) => {
+    if (step === 1) {
+      setActiveEvidenceTab('rules');
+    } else if (step === 2) {
+      setActiveEvidenceTab('comparison');
+    } else {
+      setActiveEvidenceTab('review');
+    }
+    setActiveView('evidence');
+  };
+
   return (
-    <div className="flex flex-col gap-6">
-      <div
-        role="tablist"
-        aria-label="CodeVouch Workspace Views"
-        className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3"
-      >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={workspaceTab === 'evidence'}
-          onClick={() => setWorkspaceTab('evidence')}
-          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
-            workspaceTab === 'evidence'
-              ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
-              : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-          }`}
-        >
-          <Layers className="h-3.5 w-3.5" />
-          3-Stage Evidence Chain
-        </button>
-
-        <button
-          type="button"
-          role="tab"
-          aria-selected={workspaceTab === 'showdown'}
-          onClick={() => {
-            setWorkspaceTab('showdown');
-            if (!hasLoadedRuns && !isLoadingRuns) {
-              void handleRefreshRuns();
-            }
-          }}
-          className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
-            workspaceTab === 'showdown'
-              ? 'border-emerald-500/60 bg-emerald-500/15 text-emerald-200'
-              : 'border-slate-800 bg-slate-900/60 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-          }`}
-        >
-          <BarChart3 className="h-3.5 w-3.5" />
-          Baseline Showdown (B0 / B1 / B2)
-        </button>
-      </div>
-
-      {workspaceTab === 'showdown' ? (
-        <BaselineShowdownPanel
-          runs={showdownRuns}
-          isLoadingRuns={isLoadingRuns}
-          runsError={runsError}
-          onRefreshRuns={() => void handleRefreshRuns()}
-          onDismissError={() => setRunsError(null)}
-        />
-      ) : (
-        <>
-          <SampleSelector
-            selectedModule={selectedModule}
-            disabled={isExecuting}
-            onSelectModule={handleSelectModule}
-          />
-
-          <section
-            aria-label="Run Execution Controls"
-            className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4 sm:flex-row sm:items-center sm:justify-between"
-          >
-            <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-sm font-semibold text-slate-100">Live Pipeline Execution</h2>
-                <select
-                  aria-label="Select Baseline Arm"
-                  disabled={isExecuting}
-                  value={selectedBaseline}
-                  onChange={(e) =>
-                    setSelectedBaseline(e.target.value as RunResponse['baseline'])
-                  }
-                  className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 font-mono text-[11px] text-slate-200 focus:border-sky-500 focus:outline-none disabled:opacity-50"
-                >
-                  <option value="B2">baseline: B2</option>
-                  <option value="B1">baseline: B1</option>
-                  <option value="B0">baseline: B0</option>
-                </select>
-                {run && (
-                  <span className="rounded border border-sky-500/40 bg-sky-500/10 px-2 py-0.5 font-mono text-[11px] text-sky-200">
-                    run_id: {run.run_id}
-                  </span>
-                )}
-              </div>
-          <p className="text-xs text-slate-400">
-            Calls <code className="font-mono">POST /api/runs</code> then{' '}
-            <code className="font-mono">POST /api/runs/{'{run_id}'}/execute</code> for{' '}
-            <span className="font-mono text-slate-200">{selectedModule}</span>.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200">
-            <input
-              type="checkbox"
-              checked={compareLegacy}
-              disabled={isExecuting}
-              onChange={(e) => setCompareLegacy(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
-            />
-            <span className="font-mono">compare_legacy</span>
-          </label>
-
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs text-slate-200">
-            <input
-              type="checkbox"
-              checked={enableRepair}
-              disabled={isExecuting}
-              onChange={(e) => setEnableRepair(e.target.checked)}
-              className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 text-sky-500 focus:ring-sky-500"
-            />
-            <span className="font-mono">enable_repair</span>
-          </label>
-
-          {run && (
-            <button
-              type="button"
-              disabled={isExecuting}
-              onClick={() => resetRunState()}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs font-medium text-slate-300 transition hover:border-slate-600 hover:text-white disabled:opacity-50"
-            >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Reset Run
-            </button>
-          )}
-
-          <button
-            type="button"
-            disabled={isExecuting}
-            onClick={() => void handleRunPipeline()}
-            className="inline-flex items-center gap-2 rounded-lg border border-emerald-500/50 bg-emerald-500/15 px-4 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/25 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Play className="h-3.5 w-3.5" />
-            {isExecuting ? 'Running…' : `Create & Execute ${selectedModule}`}
-          </button>
-        </div>
-      </section>
-
-      <FaultRecoveryPanel
-        selectedFaultMode={selectedFaultMode}
-        activeRunId={run?.run_id ?? null}
-        isBusy={isExecuting || isRefreshing}
-        isProbing={isProbing}
-        probeResult={probeResult}
-        retryableError={retryableBannerPayload}
-        onSelectFaultMode={setSelectedFaultMode}
-        onRunFaultProbe={() => void handleRunFaultProbe()}
-        onResumeRetry={() => triggerRetry()}
-        onClearFaultAndResume={() => {
-          setSelectedFaultMode(null);
-          triggerRetry(null);
-        }}
+    <div className="min-h-screen bg-slate-50">
+      <TopNavHeader
+        activeView={activeView}
+        activeRun={run}
+        health={health}
+        onNavigate={handleNavigate}
       />
 
-      {errorState && (
-        <InvalidInputState
-          status={errorState.status}
-          code={errorState.code}
-          message={errorState.message}
-          retryable={errorState.retryable}
-          attempt={errorState.attempt}
-          rawDetail={errorState.rawDetail}
-          onRetry={retryAction?.handler}
-          retryLabel={retryAction?.label}
-          onReset={() => setErrorState(null)}
-          resetLabel="Dismiss Error"
-        />
-      )}
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        {activeView === 'overview' && (
+          <OverviewView
+            selectedModule={selectedModule}
+            runs={showdownRuns}
+            isLoadingRuns={isLoadingRuns}
+            isExecuting={isExecuting}
+            runsError={runsError}
+            onStartNewVerification={() => setActiveView('workspace')}
+            onStartModuleVerification={handleStartModuleFromOverview}
+            onOpenModuleWorkspace={handleOpenModuleWorkspace}
+            onInspectRun={handleInspectRun}
+            onRefreshRuns={() => void handleRefreshRuns()}
+            onDismissRunsError={() => setRunsError(null)}
+            onNavigate={handleNavigate}
+          />
+        )}
 
-      {isExecuting ? (
-        <LoadingState
-          title={executionPhaseLabel || `Executing ${selectedModule}…`}
-          description="Waiting for backend Stage 1 rule extraction, Stage 2 characterization, and Stage 3 Java BigDecimal verification."
-        />
-      ) : (
-        <ReadyState
-          title={
-            run
-              ? `Run ${run.run_id} — ${run.status.toUpperCase()}`
-              : `Ready — ${activeSample.filename}`
-          }
-          description={
-            run
-              ? `Module ${run.module} · Stage ${activeStage.step} (${activeStage.title}) · ${rules.length} rules · ${changes.length} ChangeUnits`
-              : `Bundled read-only ${activeSample.filename} (${lineCount} lines) loaded. Click Create & Execute ${selectedModule} to run the live pipeline.`
-          }
-          badgeText={run ? `status: ${run.status}` : 'Ready'}
-        />
-      )}
-
-      <section className="flex flex-col gap-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-center gap-2 text-sm font-medium text-slate-200">
-            <Layers className="h-4 w-4 text-sky-400" />
-            <span>3-Stage Evidence Chain</span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setCurrentStage((prev) => Math.max(1, prev - 1))}
-              disabled={currentStage === 1}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Prev
-            </button>
-            <button
-              type="button"
-              onClick={() =>
-                setCurrentStage((prev) => Math.min(EVIDENCE_STAGES.length, prev + 1))
+        {activeView === 'workspace' && (
+          <VerificationWorkspaceView
+            selectedModule={selectedModule}
+            selectedBaseline={selectedBaseline}
+            enableRepair={enableRepair}
+            compareLegacy={compareLegacy}
+            selectedFaultMode={selectedFaultMode}
+            currentStage={currentStage}
+            run={run}
+            rules={rules}
+            changes={changes}
+            isExecuting={isExecuting}
+            isRefreshing={isRefreshing}
+            isProbing={isProbing}
+            executionPhaseLabel={executionPhaseLabel}
+            probeResult={probeResult}
+            errorState={errorState}
+            retryAction={retryAction}
+            retryableBannerPayload={retryableBannerPayload}
+            completedStages={completedStages}
+            pendingStages={pendingStages}
+            errorStages={errorStages}
+            stageStatusLabels={stageStatusLabels}
+            activeSourceFile={activeSourceFile}
+            highlightedTarget={highlightedTarget}
+            sourceJumpNotice={sourceJumpNotice}
+            sourceViewerRef={sourceViewerRef}
+            onNavigate={handleNavigate}
+            onSelectModule={handleSelectModule}
+            onSelectBaseline={setSelectedBaseline}
+            onToggleCompareLegacy={setCompareLegacy}
+            onToggleEnableRepair={setEnableRepair}
+            onSelectFaultMode={setSelectedFaultMode}
+            onSelectStage={setCurrentStage}
+            onRunPipeline={() => void handleRunPipeline()}
+            onResetRun={() => resetRunState()}
+            onRunFaultProbe={() => void handleRunFaultProbe()}
+            onResumeRetry={() => triggerRetry()}
+            onClearFaultAndResume={() => {
+              setSelectedFaultMode(null);
+              triggerRetry(null);
+            }}
+            onDismissError={() => setErrorState(null)}
+            onSelectSourceFile={(file) => {
+              setActiveSourceFile(file);
+              setSourceJumpNotice(null);
+              if (
+                highlightedTarget &&
+                highlightedTarget.file.toUpperCase() !== file.toUpperCase()
+              ) {
+                setHighlightedTarget(null);
               }
-              disabled={currentStage === EVIDENCE_STAGES.length}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2.5 py-1 text-xs font-medium text-slate-200 transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Next
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
+            }}
+            onClearHighlight={() => setHighlightedTarget(null)}
+            onOpenEvidenceStage={handleOpenEvidenceStage}
+          />
+        )}
 
-        <StageStepper
-          stages={EVIDENCE_STAGES}
-          currentStage={currentStage}
-          completedStages={completedStages}
-          pendingStages={pendingStages}
-          errorStages={errorStages}
-          stageStatusLabels={stageStatusLabels}
-          onSelectStage={setCurrentStage}
-        />
-      </section>
+        {activeView === 'evidence' && (
+          <ResultsEvidenceView
+            selectedModule={selectedModule}
+            run={run}
+            rules={rules}
+            changes={changes}
+            parityResults={parityResults}
+            audit={audit}
+            auditPending={auditPending}
+            compareLegacyEnabled={compareLegacy}
+            reviewStates={reviewStates}
+            isRefreshing={isRefreshing}
+            isExecuting={isExecuting}
+            activeEvidenceTab={activeEvidenceTab}
+            highlightedTarget={highlightedTarget}
+            activeSourceFile={activeSourceFile}
+            sourceJumpNotice={sourceJumpNotice}
+            onChangeEvidenceTab={setActiveEvidenceTab}
+            onNavigate={handleNavigate}
+            onJumpToSource={handleJumpToSource}
+            onOpenInFullExplorer={handleOpenInFullExplorer}
+            onClearHighlight={() => setHighlightedTarget(null)}
+            onRefreshChanges={() => void handleRefreshChanges()}
+            onRefreshAudit={() => {
+              if (run) {
+                void fetchAuditSafe(run.run_id);
+              }
+            }}
+            onSubmitReview={handleSubmitReview}
+          />
+        )}
 
-      {currentStage === 1 && (
-        <Stage1RulesPanel
-          run={run}
-          rules={rules}
-          audit={audit}
-          onJumpToSource={handleJumpToSource}
-        />
-      )}
-
-      {currentStage === 2 && (
-        <Stage2ParityPanel
-          run={run}
-          parityResults={parityResults}
-          compareLegacyEnabled={compareLegacy}
-          onJumpToSource={handleJumpToSource}
-        />
-      )}
-
-      {currentStage === 3 && (
-        <Stage3TranslationPanel
-          run={run}
-          rules={rules}
-          changes={changes}
-          audit={audit}
-          auditPending={auditPending}
-          compareLegacyEnabled={compareLegacy}
-          reviewStates={reviewStates}
-          isRefreshing={isRefreshing}
-          isExecuting={isExecuting}
-          onJumpToSource={handleJumpToSource}
-          onRefreshChanges={() => void handleRefreshChanges()}
-          onRefreshAudit={() => {
-            if (run) {
-              void fetchAuditSafe(run.run_id);
-            }
-          }}
-          onSubmitReview={handleSubmitReview}
-        />
-      )}
-
-      <section
-        ref={sourceViewerRef}
-        aria-label="COBOL and Copybook Source Inspector"
-        className="flex flex-col gap-3"
-      >
-        <div className="flex flex-col gap-2 rounded-xl border border-slate-800 bg-slate-900/60 px-4 py-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex flex-wrap items-center gap-2 text-sm font-medium text-slate-200">
-              <Code2 className="h-4 w-4 text-sky-400" />
-              <span className="font-mono">{resolvedSource.filename}</span>
-              <span className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] font-mono text-slate-400">
-                {lineCount} lines
-              </span>
-              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] text-emerald-300">
-                {resolvedSource.isCopybook ? 'Read-Only Copybook' : 'Read-Only Bundled Source'}
-              </span>
-            </div>
-
-            {highlightedTarget && (
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center gap-1 rounded-full border border-sky-500/40 bg-sky-500/10 px-2.5 py-0.5 font-mono text-[11px] text-sky-200">
-                  <LocateFixed className="h-3 w-3" />
-                  {highlightedTarget.file}:{highlightedTarget.start}
-                  {highlightedTarget.end && highlightedTarget.end !== highlightedTarget.start
-                    ? `-${highlightedTarget.end}`
-                    : ''}
-                  {highlightedTarget.label ? ` · ${highlightedTarget.label}` : ''}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setHighlightedTarget(null)}
-                  className="rounded border border-slate-700 bg-slate-950 px-2 py-0.5 text-[11px] text-slate-300 hover:text-white"
-                >
-                  Clear Highlight
-                </button>
-              </div>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5">
-            {availableSourceFiles.map((file) => {
-              const isActive = resolvedSource.filename.toUpperCase() === file.toUpperCase();
-              return (
-                <button
-                  key={file}
-                  type="button"
-                  onClick={() => {
-                    setActiveSourceFile(file);
-                    setSourceJumpNotice(null);
-                    if (
-                      highlightedTarget &&
-                      highlightedTarget.file.toUpperCase() !== file.toUpperCase()
-                    ) {
-                      setHighlightedTarget(null);
-                    }
-                  }}
-                  className={`rounded-md border px-2.5 py-1 font-mono text-xs transition ${
-                    isActive
-                      ? 'border-sky-500/60 bg-sky-500/15 text-sky-200'
-                      : 'border-slate-800 bg-slate-950 text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                  }`}
-                >
-                  {file}
-                </button>
-              );
-            })}
-          </div>
-
-          {sourceJumpNotice && (
-            <p className="text-xs text-amber-300">{sourceJumpNotice}</p>
-          )}
-        </div>
-
-        <CodeEditor
-          value={resolvedSource.source}
-          language="plaintext"
-          theme="vs-dark"
-          height="420px"
-          readOnly
-          highlightedRange={
-            highlightedTarget &&
-            highlightedTarget.file.toUpperCase() === resolvedSource.filename.toUpperCase()
-              ? {
-                  startLine: highlightedTarget.start,
-                  endLine: highlightedTarget.end,
-                }
-              : null
-          }
-          highlightTone={highlightedTarget?.tone ?? 'info'}
-        />
-      </section>
-        </>
-      )}
+        {activeView === 'analytics' && (
+          <BaselineShowdownPanel
+            runs={showdownRuns}
+            isLoadingRuns={isLoadingRuns}
+            runsError={runsError}
+            onRefreshRuns={() => void handleRefreshRuns()}
+            onDismissError={() => setRunsError(null)}
+            onBackToOverview={() => setActiveView('overview')}
+            onOpenWorkspaceForArm={(arm) => {
+              setSelectedBaseline(arm);
+              setActiveView('workspace');
+            }}
+          />
+        )}
+      </main>
     </div>
   );
 }
