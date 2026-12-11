@@ -20,7 +20,7 @@ export interface StageStepperProps {
 }
 
 /**
- * Reusable 3-Stage Evidence Chain stepper reflecting actual backend stage
+ * Light-enterprise 3-Stage Evidence Chain stepper reflecting actual backend
  * completion, pending/unconfirmed states, and mismatch/error states.
  */
 export function StageStepper({
@@ -40,6 +40,7 @@ export function StageStepper({
           const isError = errorStages.includes(stage.step);
           const isCompleted = completedStages.includes(stage.step);
           const isPending = pendingStages.includes(stage.step);
+
           const defaultStatusLabel = isCurrent
             ? isError
               ? 'Active · Issue'
@@ -58,34 +59,34 @@ export function StageStepper({
           const statusLabel = stageStatusLabels?.[stage.step] ?? defaultStatusLabel;
 
           const cardStyle = isCurrent
-            ? 'border-sky-500/60 bg-sky-500/10 ring-1 ring-sky-500/30'
+            ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-200'
             : isError
-              ? 'border-rose-500/40 bg-rose-500/10 hover:border-rose-400/60'
+              ? 'border-rose-200 bg-rose-50/60 hover:border-rose-300'
               : isCompleted
-                ? 'border-emerald-500/40 bg-emerald-500/10 hover:border-emerald-400/60'
+                ? 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-300'
                 : isPending
-                  ? 'border-amber-500/40 bg-amber-500/5 hover:border-amber-400/60'
-                  : 'border-slate-800 bg-slate-900/60 hover:border-slate-700 hover:bg-slate-900';
+                  ? 'border-amber-200 bg-amber-50/50 hover:border-amber-300'
+                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70';
 
           const badgeStyle = isCurrent
-            ? 'border-sky-400/60 bg-sky-500/20 text-sky-300'
+            ? 'border-blue-200 bg-blue-600 text-white'
             : isError
-              ? 'border-rose-400/50 bg-rose-500/20 text-rose-300'
+              ? 'border-rose-200 bg-rose-100 text-rose-700'
               : isCompleted
-                ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-300'
+                ? 'border-emerald-200 bg-emerald-100 text-emerald-700'
                 : isPending
-                  ? 'border-amber-400/50 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-700 bg-slate-950 text-slate-400';
+                  ? 'border-amber-200 bg-amber-100 text-amber-700'
+                  : 'border-slate-200 bg-slate-100 text-slate-600';
 
           const statusPillStyle = isCurrent
-            ? 'border-sky-500/40 bg-sky-500/15 text-sky-300'
+            ? 'border-blue-200 bg-white text-blue-700'
             : isError
-              ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+              ? 'border-rose-200 bg-white text-rose-700'
               : isCompleted
-                ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300'
+                ? 'border-emerald-200 bg-white text-emerald-700'
                 : isPending
-                  ? 'border-amber-500/40 bg-amber-500/15 text-amber-300'
-                  : 'border-slate-700 bg-slate-950 text-slate-400';
+                  ? 'border-amber-200 bg-white text-amber-700'
+                  : 'border-slate-200 bg-slate-50 text-slate-600';
 
           return (
             <li key={stage.step} className="relative flex items-stretch">
@@ -93,10 +94,10 @@ export function StageStepper({
                 type="button"
                 onClick={() => onSelectStage?.(stage.step)}
                 aria-current={isCurrent ? 'step' : undefined}
-                className={`group flex w-full flex-col justify-between gap-2.5 rounded-xl border p-4 text-left transition ${cardStyle}`}
+                className={`group flex w-full flex-col justify-between gap-2.5 rounded-xl border p-4 text-left shadow-sm transition ${cardStyle}`}
               >
                 <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
+                  <div className="flex items-center gap-2">
                     <span
                       className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full border text-xs font-semibold ${badgeStyle}`}
                     >
@@ -112,13 +113,13 @@ export function StageStepper({
                         stage.step
                       )}
                     </span>
-                    <span className="text-xs font-mono uppercase tracking-wider text-slate-400">
+                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
                       Stage {stage.step}
                     </span>
                   </div>
 
                   <span
-                    className={`rounded-full border px-2 py-0.5 text-[11px] font-medium ${statusPillStyle}`}
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${statusPillStyle}`}
                   >
                     {statusLabel}
                   </span>
@@ -126,15 +127,15 @@ export function StageStepper({
 
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h2 className="text-sm font-semibold text-slate-100 group-hover:text-white">
+                    <h3 className="text-sm font-semibold text-slate-900">
                       {stage.step}. {stage.title}
-                    </h2>
+                    </h3>
                     {index < stages.length - 1 && (
-                      <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-600 md:block" />
+                      <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-300 md:block" />
                     )}
                   </div>
                   {stage.shortLabel && (
-                    <p className="mt-0.5 text-xs text-slate-400">{stage.shortLabel}</p>
+                    <p className="mt-0.5 text-xs text-slate-600">{stage.shortLabel}</p>
                   )}
                 </div>
               </button>

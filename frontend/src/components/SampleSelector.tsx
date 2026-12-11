@@ -12,7 +12,7 @@ export interface SampleSelectorProps {
 const PRESET_IDS: SampleModuleId[] = ['VALENGN', 'INTCALC'];
 
 /**
- * Module selector for the supported bundled read-only COBOL sample programs
+ * Light-enterprise module selector for bundled read-only COBOL sample programs
  * (`VALENGN.cbl` and `INTCALC.cbl`).
  */
 export function SampleSelector({
@@ -25,21 +25,21 @@ export function SampleSelector({
   return (
     <section
       aria-label="COBOL Module Selector"
-      className="flex flex-col gap-4 rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+      className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-sm font-semibold text-slate-100">COBOL Program Module</h2>
-          <p className="text-xs text-slate-400">
-            Select a bundled read-only COBOL sample module to create and execute a live backend run
+          <h2 className="text-sm font-semibold text-slate-900">COBOL Program Module</h2>
+          <p className="text-xs text-slate-600">
+            Select a bundled, read-only COBOL sample module to inspect or run through verification.
           </p>
         </div>
 
-        <div className="inline-flex w-fit items-center gap-2 rounded-lg border border-slate-700 bg-slate-950 px-3 py-1.5 text-xs">
-          <FileCode2 className="h-3.5 w-3.5 text-sky-400" />
-          <span className="text-slate-400">Module:</span>
-          <span className="font-mono font-medium text-slate-100">{activeSample.filename}</span>
-          <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
+        <div className="inline-flex w-fit items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs">
+          <FileCode2 className="h-3.5 w-3.5 text-blue-600" />
+          <span className="text-slate-500">Selected:</span>
+          <span className="font-mono font-semibold text-slate-900">{activeSample.filename}</span>
+          <span className="rounded-full border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700">
             Bundled · Read-Only
           </span>
         </div>
@@ -57,21 +57,27 @@ export function SampleSelector({
               disabled={disabled}
               onClick={() => onSelectModule(sample.id)}
               aria-pressed={isSelected}
-              className={`flex flex-col items-start gap-1.5 rounded-lg border p-3.5 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
+              className={`flex flex-col items-start gap-1.5 rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
                 isSelected
-                  ? 'border-sky-500/60 bg-sky-500/10 ring-1 ring-sky-500/30'
-                  : 'border-slate-800 bg-slate-950/70 hover:border-slate-700 hover:bg-slate-950'
+                  ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-200'
+                  : 'border-slate-200 bg-slate-50/50 hover:border-slate-300 hover:bg-white'
               }`}
             >
               <div className="flex w-full items-center justify-between gap-2">
-                <span className="font-mono text-sm font-semibold text-slate-100">
+                <span className="font-mono text-sm font-semibold text-slate-900">
                   {sample.filename}
                 </span>
-                <span className="rounded border border-slate-700 bg-slate-900 px-1.5 py-0.5 text-[10px] font-mono text-slate-300">
+                <span
+                  className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium ${
+                    isSelected
+                      ? 'border-blue-200 bg-blue-100 text-blue-800'
+                      : 'border-slate-200 bg-white text-slate-600'
+                  }`}
+                >
                   {sample.id}
                 </span>
               </div>
-              <span className="text-xs text-slate-400">{sample.subtitle}</span>
+              <span className="text-xs leading-relaxed text-slate-600">{sample.subtitle}</span>
               <span className="font-mono text-[11px] text-slate-500">
                 Copybooks: {sample.copybooks.join(', ')}
               </span>

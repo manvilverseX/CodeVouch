@@ -3,16 +3,17 @@
 @tailwind utilities;
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
-  background-color: #020617;
-  color: #f8fafc;
+  background-color: #f8fafc;
+  color: #0f172a;
 }
 
+/* Monaco editor clickable file:line decorations (preserved dark contrast editor) */
 .cv-monaco-line-info {
-  background-color: rgba(56, 189, 248, 0.16);
+  background-color: rgba(56, 189, 248, 0.18);
 }
 
 .cv-monaco-gutter-info {
@@ -20,7 +21,7 @@ body {
 }
 
 .cv-monaco-line-risk {
-  background-color: rgba(251, 191, 36, 0.16);
+  background-color: rgba(251, 191, 36, 0.18);
 }
 
 .cv-monaco-gutter-risk {
@@ -28,7 +29,7 @@ body {
 }
 
 .cv-monaco-line-error {
-  background-color: rgba(251, 113, 133, 0.18);
+  background-color: rgba(251, 113, 133, 0.2);
 }
 
 .cv-monaco-gutter-error {
