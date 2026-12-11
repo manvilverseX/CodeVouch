@@ -20,7 +20,7 @@ export interface StageStepperProps {
 }
 
 /**
- * Light-enterprise 3-Stage Evidence Chain stepper reflecting actual backend
+ * Burgundy-enterprise 3-Stage Evidence Chain stepper reflecting actual backend
  * completion, pending/unconfirmed states, and mismatch/error states.
  */
 export function StageStepper({
@@ -59,34 +59,34 @@ export function StageStepper({
           const statusLabel = stageStatusLabels?.[stage.step] ?? defaultStatusLabel;
 
           const cardStyle = isCurrent
-            ? 'border-blue-500 bg-blue-50/50 ring-1 ring-blue-200'
+            ? 'border-[#F5E1C8] bg-[#6E1821] ring-1 ring-[#F5E1C8]/35'
             : isError
-              ? 'border-rose-200 bg-rose-50/60 hover:border-rose-300'
+              ? 'border-rose-300/35 bg-[#5E111B] hover:border-rose-300/60'
               : isCompleted
-                ? 'border-emerald-200 bg-emerald-50/50 hover:border-emerald-300'
+                ? 'border-emerald-400/30 bg-[#103A33]/75 hover:border-emerald-400/50'
                 : isPending
-                  ? 'border-amber-200 bg-amber-50/50 hover:border-amber-300'
-                  : 'border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70';
+                  ? 'border-amber-300/30 bg-[#5C2511]/60 hover:border-amber-300/50'
+                  : 'border-[#F5E1C8]/15 bg-[#5A131C] hover:border-[#F5E1C8]/30';
 
           const badgeStyle = isCurrent
-            ? 'border-blue-200 bg-blue-600 text-white'
+            ? 'border-[#F5E1C8] bg-[#F5E1C8] text-[#4A0D15]'
             : isError
-              ? 'border-rose-200 bg-rose-100 text-rose-700'
+              ? 'border-rose-300/40 bg-[#460B12] text-rose-200'
               : isCompleted
-                ? 'border-emerald-200 bg-emerald-100 text-emerald-700'
+                ? 'border-emerald-400/40 bg-[#08241E] text-emerald-200'
                 : isPending
-                  ? 'border-amber-200 bg-amber-100 text-amber-700'
-                  : 'border-slate-200 bg-slate-100 text-slate-600';
+                  ? 'border-amber-300/40 bg-[#461B0C] text-amber-200'
+                  : 'border-[#F5E1C8]/20 bg-[#420B12] text-[#E6C6BF]';
 
           const statusPillStyle = isCurrent
-            ? 'border-blue-200 bg-white text-blue-700'
+            ? 'border-[#F5E1C8]/35 bg-[#420B12] text-[#F5E1C8]'
             : isError
-              ? 'border-rose-200 bg-white text-rose-700'
+              ? 'border-rose-300/35 bg-[#460B12] text-rose-200'
               : isCompleted
-                ? 'border-emerald-200 bg-white text-emerald-700'
+                ? 'border-emerald-400/35 bg-[#08241E] text-emerald-200'
                 : isPending
-                  ? 'border-amber-200 bg-white text-amber-700'
-                  : 'border-slate-200 bg-slate-50 text-slate-600';
+                  ? 'border-amber-300/35 bg-[#461B0C] text-amber-200'
+                  : 'border-[#F5E1C8]/20 bg-[#420B12] text-[#CFA69F]';
 
           return (
             <li key={stage.step} className="relative flex items-stretch">
@@ -113,7 +113,7 @@ export function StageStepper({
                         stage.step
                       )}
                     </span>
-                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-500">
+                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#CFA69F]">
                       Stage {stage.step}
                     </span>
                   </div>
@@ -127,15 +127,15 @@ export function StageStepper({
 
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-slate-900">
+                    <h3 className="text-sm font-semibold text-[#FFF9F2]">
                       {stage.step}. {stage.title}
                     </h3>
                     {index < stages.length - 1 && (
-                      <ChevronRight className="hidden h-4 w-4 shrink-0 text-slate-300 md:block" />
+                      <ChevronRight className="hidden h-4 w-4 shrink-0 text-[#C89D95]/60 md:block" />
                     )}
                   </div>
                   {stage.shortLabel && (
-                    <p className="mt-0.5 text-xs text-slate-600">{stage.shortLabel}</p>
+                    <p className="mt-0.5 text-xs text-[#DFBDBA]">{stage.shortLabel}</p>
                   )}
                 </div>
               </button>
