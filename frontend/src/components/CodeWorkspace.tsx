@@ -80,7 +80,7 @@ function toSampleModuleId(moduleName: string): SampleModuleId {
 
 /**
  * Top-level client shell coordinating CodeVouch's four separated enterprise views
- * (`Overview`, `Verification Workspace`, `Results & Evidence`, `Benchmark Analytics`)
+ * (`Overview`, `Verification Workspace`, `Evidence & Audit`, `Benchmark Analytics`)
  * while preserving active run state, API contracts, and per-change reviews across navigation.
  */
 export function CodeWorkspace() {
@@ -717,7 +717,7 @@ export function CodeWorkspace() {
   };
 
   return (
-    <div className="min-h-screen bg-[#4B0E16]">
+    <div className="min-h-screen bg-[#4A0D14]">
       <TopNavHeader
         activeView={activeView}
         activeRun={run}

@@ -59,9 +59,9 @@ export function LoadingState({
     <div
       role="status"
       aria-live="polite"
-      className="flex min-h-[210px] flex-col items-center justify-center gap-3 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-8 text-center shadow-lg shadow-black/15"
+      className="flex min-h-[210px] flex-col items-center justify-center gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-8 text-center shadow-lg shadow-black/15"
     >
-      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#F5E1C8]/30 bg-[#420B12] text-[#F5E1C8]">
+      <div className="flex h-11 w-11 items-center justify-center rounded-full border border-[#F5DABF]/30 bg-[#3D0910] text-[#F5DABF]">
         <Loader2 className="h-5 w-5 animate-spin" />
       </div>
       <div className="space-y-1">
@@ -87,8 +87,8 @@ export function EmptyState({
   action,
 }: EmptyStateProps) {
   return (
-    <div className="flex min-h-[200px] flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-[#F5E1C8]/25 bg-[#5A131C]/70 p-6 text-center">
-      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F5E1C8]/25 bg-[#420B12] text-[#F5E1C8]">
+    <div className="flex min-h-[200px] flex-col items-center justify-center gap-4 rounded-2xl border border-dashed border-[#F5DABF]/25 bg-[#560F16]/70 p-6 text-center">
+      <div className="flex h-10 w-10 items-center justify-center rounded-full border border-[#F5DABF]/25 bg-[#3D0910] text-[#F5DABF]">
         <FileCode2 className="h-5 w-5" />
       </div>
       <div className="space-y-1">
@@ -170,7 +170,7 @@ export function InvalidInputState({
             <button
               type="button"
               onClick={onRetry}
-              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg bg-[#F5E1C8] px-3 py-1.5 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF]"
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg bg-[#F5DABF] px-3 py-1.5 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FFEBD6]"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               {retryLabel}
@@ -180,7 +180,7 @@ export function InvalidInputState({
             <button
               type="button"
               onClick={onReset}
-              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#5A131C] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923]"
+              className="inline-flex w-fit shrink-0 items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6A1923]"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               {resetLabel}
@@ -189,7 +189,7 @@ export function InvalidInputState({
         </div>
       </div>
 
-      <details className="rounded-xl border border-[#F5E1C8]/15 bg-[#2B060B] p-3">
+      <details className="rounded-xl border border-[#F5DABF]/15 bg-[#2B060B] p-3">
         <summary className="cursor-pointer font-mono text-[11px] font-medium uppercase tracking-wider text-[#CFA69F]">
           Backend Error Envelope Details
         </summary>

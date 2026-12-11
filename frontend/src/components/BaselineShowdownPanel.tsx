@@ -38,7 +38,7 @@ const ARMS: Array<{ arm: BaselineArm; title: string; subtitle: string; barColor:
     arm: 'B2',
     title: 'B2 · CodeVouch Evidence Chain',
     subtitle: 'Stage 1 rules, semantic diff & bounded repair',
-    barColor: 'bg-[#F5E1C8]',
+    barColor: 'bg-[#F5DABF]',
   },
 ];
 
@@ -278,7 +278,7 @@ export function BaselineShowdownPanel({
   return (
     <div className="flex flex-col gap-6">
       {/* Analytics page header */}
-      <section className="flex flex-col gap-4 rounded-2xl border border-[#F5E1C8]/15 bg-[#6E1821] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E] p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
           {onBackToOverview && (
             <button
@@ -291,7 +291,7 @@ export function BaselineShowdownPanel({
             </button>
           )}
           <div className="flex flex-wrap items-center gap-2.5">
-            <BarChart3 className="h-5 w-5 text-[#F5E1C8]" />
+            <BarChart3 className="h-5 w-5 text-[#F5DABF]" />
             <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#FFF9F2]">
               Benchmark Analytics — Baseline Showdown (B0 vs. B1 vs. B2)
             </h1>
@@ -306,7 +306,7 @@ export function BaselineShowdownPanel({
           type="button"
           disabled={isLoadingRuns}
           onClick={onRefreshRuns}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#F5E1C8] px-3.5 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FBF0DF] disabled:opacity-50"
+          className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#F5DABF] px-3.5 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FFEBD6] disabled:opacity-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRuns ? 'animate-spin' : ''}`} />
           {isLoadingRuns ? 'Refreshing…' : 'Refresh Live Runs'}
@@ -315,20 +315,20 @@ export function BaselineShowdownPanel({
 
       {/* Data provenance strip distinguishing snapshot vs live API vs pending */}
       <section aria-label="Benchmark Data Provenance" className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-4">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
-            <Database className="h-3.5 w-3.5 text-[#F5E1C8]" />
+            <Database className="h-3.5 w-3.5 text-[#F5DABF]" />
             Live Backend Runs
           </div>
           <div className="mt-1 font-mono text-lg font-semibold text-[#FFF9F2]">
             {runs.length} run{runs.length === 1 ? '' : 's'}
           </div>
           <p className="mt-0.5 text-xs text-[#DFBDBA]">
-            Aggregated directly from <code className="font-mono text-[#F5E1C8]">GET /api/runs</code>.
+            Aggregated directly from <code className="font-mono text-[#F5DABF]">GET /api/runs</code>.
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-4">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
             <Clock className="h-3.5 w-3.5 text-amber-200" />
             Scored Benchmark Snapshot
@@ -337,11 +337,11 @@ export function BaselineShowdownPanel({
             {EVAL_SNAPSHOT.scoredRunsRecorded} / {EVAL_SNAPSHOT.scoredRunsTarget} recorded
           </div>
           <p className="mt-0.5 text-xs text-[#DFBDBA]">
-            From <code className="font-mono text-[#F5E1C8]">eval/RESULTS.md</code> ({EVAL_SNAPSHOT.protocolNote})
+            From <code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> ({EVAL_SNAPSHOT.protocolNote})
           </p>
         </div>
 
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#5A131C] p-4">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
             <FlaskConical className="h-3.5 w-3.5 text-emerald-300" />
             Verified Mutation Snapshot
@@ -350,7 +350,7 @@ export function BaselineShowdownPanel({
             {mutationRun.cobolKilled}/{mutationRun.cobolTested} ({mutationRun.cobolKillRate})
           </div>
           <p className="mt-0.5 text-xs text-[#DFBDBA]">
-            From <code className="font-mono text-[#F5E1C8]">reports/runs/mutation-intcalc-001.jsonl</code>.
+            From <code className="font-mono text-[#F5DABF]">reports/runs/mutation-intcalc-001.jsonl</code>.
           </p>
         </div>
       </section>
@@ -372,9 +372,9 @@ export function BaselineShowdownPanel({
 
       <div
         role="note"
-        className="flex items-start gap-3 rounded-xl border border-[#F5E1C8]/25 bg-[#6E1821]/70 p-4 text-xs text-[#FFF9F2]"
+        className="flex items-start gap-3 rounded-xl border border-[#F5DABF]/25 bg-[#6C151E]/70 p-4 text-xs text-[#FFF9F2]"
       >
-        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#F5E1C8]" />
+        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#F5DABF]" />
         <div className="space-y-1">
           <p className="font-semibold">
             {hasLiveRuns
@@ -395,10 +395,10 @@ export function BaselineShowdownPanel({
           return (
             <article
               key={arm}
-              className="flex flex-col justify-between gap-4 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+              className="flex flex-col justify-between gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
             >
               <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2 border-b border-[#F5E1C8]/15 pb-3">
+                <div className="flex items-start justify-between gap-2 border-b border-[#F5DABF]/15 pb-3">
                   <div>
                     <h2 className="text-sm font-semibold text-[#FFF9F2]">{title}</h2>
                     <p className="mt-0.5 text-xs text-[#DFBDBA]">{subtitle}</p>
@@ -406,7 +406,7 @@ export function BaselineShowdownPanel({
                   <span
                     className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
                       s.totalRuns > 0
-                        ? 'border-emerald-400/35 bg-[#0D3B32] text-emerald-200'
+                        ? 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200'
                         : 'border-amber-300/35 bg-[#5C2511] text-amber-200'
                     }`}
                   >
@@ -415,7 +415,7 @@ export function BaselineShowdownPanel({
                 </div>
 
                 <dl className="grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-2.5">
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
                     <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">Observed Parity</dt>
                     <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
                       {s.parityPercent !== null
@@ -423,7 +423,7 @@ export function BaselineShowdownPanel({
                         : 'Unavailable'}
                     </dd>
                   </div>
-                  <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-2.5">
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
                     <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">
                       Median Wall Time
                     </dt>
@@ -431,13 +431,13 @@ export function BaselineShowdownPanel({
                       {s.medianWallMs !== null ? `${s.medianWallMs} ms` : 'Unavailable'}
                     </dd>
                   </div>
-                  <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-2.5">
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
                     <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">Total Tokens</dt>
                     <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
                       {s.totalRuns > 0 ? s.totalTokens.toLocaleString() : '0'}
                     </dd>
                   </div>
-                  <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-2.5">
+                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
                     <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">
                       Est. Cost (USD)
                     </dt>
@@ -448,7 +448,7 @@ export function BaselineShowdownPanel({
                 </dl>
               </div>
 
-              <div className="space-y-3 border-t border-[#F5E1C8]/15 pt-3">
+              <div className="space-y-3 border-t border-[#F5DABF]/15 pt-3">
                 <div className="flex items-center justify-between font-mono text-[11px] text-[#CFA69F]">
                   <span>Completed: {s.completedRuns}</span>
                   <span>Failed: {s.failedRuns}</span>
@@ -459,7 +459,7 @@ export function BaselineShowdownPanel({
                   <button
                     type="button"
                     onClick={() => onOpenWorkspaceForArm(arm)}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#F5E1C8] px-3 py-2 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FBF0DF]"
+                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#F5DABF] px-3 py-2 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FFEBD6]"
                   >
                     <Play className="h-3 w-3" />
                     Configure {arm} in Workspace
@@ -474,7 +474,7 @@ export function BaselineShowdownPanel({
       {/* Comparison Charts */}
       <section
         aria-label="Baseline Comparison Charts"
-        className="flex flex-col gap-4 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+        className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
@@ -482,10 +482,10 @@ export function BaselineShowdownPanel({
               Observed Arm Comparison Charts
             </h2>
             <p className="text-xs text-[#DFBDBA]">
-              Computed strictly from live <code className="font-mono text-[#F5E1C8]">GET /api/runs</code> responses.
+              Computed strictly from live <code className="font-mono text-[#F5DABF]">GET /api/runs</code> responses.
             </p>
           </div>
-          <span className="rounded-full border border-[#F5E1C8]/20 bg-[#420B12] px-2.5 py-0.5 font-mono text-[11px] text-[#E6C6BF]">
+          <span className="rounded-full border border-[#F5DABF]/20 bg-[#3D0910] px-2.5 py-0.5 font-mono text-[11px] text-[#E6C6BF]">
             Live dataset: {runs.length} run{runs.length === 1 ? '' : 's'}
           </span>
         </div>
@@ -497,7 +497,7 @@ export function BaselineShowdownPanel({
           />
         ) : (
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="space-y-3 rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-4">
+            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
               <div className="text-xs font-semibold text-[#FFF9F2]">Observed Parity (%)</div>
               {ARMS.map(({ arm, barColor }) => {
                 const pct = armSummaries[arm].parityPercent;
@@ -518,7 +518,7 @@ export function BaselineShowdownPanel({
               })}
             </div>
 
-            <div className="space-y-3 rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-4">
+            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFF9F2]">
                 <Coins className="h-3.5 w-3.5 text-amber-200" />
                 <span>Tokens &amp; List-Price Cost (USD)</span>
@@ -550,9 +550,9 @@ export function BaselineShowdownPanel({
               })}
             </div>
 
-            <div className="space-y-3 rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-4">
+            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
               <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFF9F2]">
-                <Clock className="h-3.5 w-3.5 text-[#F5E1C8]" />
+                <Clock className="h-3.5 w-3.5 text-[#F5DABF]" />
                 <span>Median Wall Time (ms)</span>
               </div>
               {ARMS.map(({ arm, barColor }) => {
@@ -582,7 +582,7 @@ export function BaselineShowdownPanel({
       {/* Verified Mutation Testing Results */}
       <section
         aria-label="Verified Mutation Testing Results"
-        className="flex flex-col gap-4 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+        className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
@@ -592,13 +592,13 @@ export function BaselineShowdownPanel({
                 Mutation Testing Results ({mutationRun.runId})
               </h2>
               <p className="text-xs text-[#DFBDBA]">
-                Repository snapshot from <code className="font-mono text-[#F5E1C8]">eval/RESULTS.md</code> and{' '}
-                <code className="font-mono text-[#F5E1C8]">reports/runs/mutation-intcalc-001.jsonl</code>
+                Repository snapshot from <code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> and{' '}
+                <code className="font-mono text-[#F5DABF]">reports/runs/mutation-intcalc-001.jsonl</code>
               </p>
             </div>
           </div>
 
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-[#0D3B32] px-3 py-1 font-mono text-xs font-semibold text-emerald-200">
+          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-[#0F3D3A] px-3 py-1 font-mono text-xs font-semibold text-emerald-200">
             <ShieldCheck className="h-3.5 w-3.5" />
             COBOL Kill Rate: {mutationRun.cobolKilled}/{mutationRun.cobolTested} (
             {mutationRun.cobolKillRate})
@@ -606,13 +606,13 @@ export function BaselineShowdownPanel({
         </div>
 
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-3">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
             <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Module</div>
             <div className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
               {mutationRun.module}
             </div>
           </div>
-          <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-3">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
             <div className="font-mono text-[10px] uppercase text-[#CFA69F]">
               COBOL Killed / Tested
             </div>
@@ -621,13 +621,13 @@ export function BaselineShowdownPanel({
               {mutationRun.cobolInvalid})
             </div>
           </div>
-          <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-3">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
             <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Fixture Cases</div>
             <div className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
               {mutationRun.cases} cases
             </div>
           </div>
-          <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] p-3">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
             <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Java PIT Kill Rate</div>
             <div className="mt-0.5 font-mono text-xs font-semibold text-amber-200">
               {mutationRun.javaKillRateLabel}
@@ -639,7 +639,7 @@ export function BaselineShowdownPanel({
           <button
             type="button"
             onClick={() => setShowMutants((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5E1C8]/25 bg-[#460C14] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6E1821]"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6C151E]"
           >
             {showMutants ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
             {showMutants ? 'Hide' : 'Show'} {mutationRun.mutants.length} COBOL Mutants (M-001..M-018)
@@ -650,7 +650,7 @@ export function BaselineShowdownPanel({
               {mutationRun.mutants.map((item) => (
                 <div
                   key={item.mutant}
-                  className="rounded-lg border border-emerald-400/30 bg-[#0D3B32]/80 px-2.5 py-2 font-mono text-[11px]"
+                  className="rounded-lg border border-emerald-400/30 bg-[#0F3D3A]/80 px-2.5 py-2 font-mono text-[11px]"
                 >
                   <div className="flex items-center justify-between text-emerald-200">
                     <span className="font-semibold">{item.mutant}</span>
@@ -669,7 +669,7 @@ export function BaselineShowdownPanel({
       {/* Honest Failure Log */}
       <section
         aria-label="Honest Failure Log"
-        className="flex flex-col gap-3 rounded-2xl border border-[#F5E1C8]/15 bg-[#5A131C] p-5 shadow-lg shadow-black/15"
+        className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16] p-5 shadow-lg shadow-black/15"
       >
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -682,14 +682,14 @@ export function BaselineShowdownPanel({
         </div>
 
         {failureRows.length === 0 ? (
-          <p className="rounded-xl border border-[#F5E1C8]/15 bg-[#420B12] px-3.5 py-2.5 text-xs text-[#DFBDBA]">
-            No live failures recorded yet (<code className="font-mono text-[#F5E1C8]">eval/RESULTS.md</code> records
+          <p className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] px-3.5 py-2.5 text-xs text-[#DFBDBA]">
+            No live failures recorded yet (<code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> records
             0 of 30 scored runs).
           </p>
         ) : (
-          <div className="overflow-x-auto rounded-xl border border-[#F5E1C8]/15 bg-[#33080D]">
+          <div className="overflow-x-auto rounded-xl border border-[#F5DABF]/15 bg-[#33080D]">
             <table className="w-full text-left font-mono text-xs">
-              <thead className="border-b border-[#F5E1C8]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
+              <thead className="border-b border-[#F5DABF]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
                 <tr>
                   <th className="px-3 py-2">Arm</th>
                   <th className="px-3 py-2">Module</th>
@@ -698,7 +698,7 @@ export function BaselineShowdownPanel({
                   <th className="px-3 py-2">Detail</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F5E1C8]/10 text-[#FFF9F2]">
+              <tbody className="divide-y divide-[#F5DABF]/10 text-[#FFF9F2]">
                 {failureRows.map((row, idx) => (
                   <tr key={`${row.runId}-${row.kind}-${idx}`}>
                     <td className="px-3 py-2 font-semibold">{row.arm}</td>

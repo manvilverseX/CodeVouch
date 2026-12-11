@@ -4,18 +4,23 @@
 
 :root {
   color-scheme: dark;
+  --cv-bordo-base: #4a0d14;
+  --cv-bordo-hero: #6c151e;
+  --cv-bordo-surface: #560f16;
+  --cv-cream: #f5dabf;
+  --cv-forest: #0f3d3a;
 }
 
 body {
-  background-color: #4b0e16;
-  color: #fff9f2;
+  background-color: #4a0d14;
+  color: #f5dabf;
 }
 
-/* Subtle architectural grid texture for the Overview hero canvas */
+/* Subtle architectural grid texture for the Bordo hero surface */
 .cv-hero-grid {
   background-image:
-    linear-gradient(to right, rgba(245, 225, 200, 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(245, 225, 200, 0.06) 1px, transparent 1px);
+    linear-gradient(to right, rgba(245, 218, 191, 0.065) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(245, 218, 191, 0.065) 1px, transparent 1px);
   background-size: 96px 96px;
 }
 

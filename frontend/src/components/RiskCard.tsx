@@ -133,7 +133,7 @@ function riskBucketClasses(bucket: RiskCategoryBucket): string {
       return 'border-rose-300/45 bg-rose-950/75 text-rose-200';
     case 'other':
     default:
-      return 'border-[#F5E1C8]/25 bg-[#4B0E16] text-[#F5E1C8]';
+      return 'border-[#F5DABF]/25 bg-[#4A0D14] text-[#F5DABF]';
   }
 }
 
@@ -265,7 +265,7 @@ export function RiskCard({
   return (
     <section
       aria-label={`Risk Card for ${change.change_id}`}
-      className="flex flex-col gap-3 rounded-xl border border-[#F5E1C8]/15 bg-[#460C14] p-4"
+      className="flex flex-col gap-3 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
@@ -280,7 +280,7 @@ export function RiskCard({
       </div>
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-        <div className="rounded-lg border border-[#F5E1C8]/15 bg-[#33080D] p-2.5">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
           <div className="font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             Covering Tests
           </div>
@@ -291,7 +291,7 @@ export function RiskCard({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#F5E1C8]/15 bg-[#33080D] p-2.5">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
           <div className="font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             Mutants Killed
           </div>
@@ -303,7 +303,7 @@ export function RiskCard({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#F5E1C8]/15 bg-[#33080D] p-2.5">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
           <div className="flex items-center gap-1 font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             <Wrench className="h-3 w-3" />
             Repair Attempts
@@ -313,7 +313,7 @@ export function RiskCard({
           </div>
         </div>
 
-        <div className="rounded-lg border border-[#F5E1C8]/15 bg-[#33080D] p-2.5">
+        <div className="rounded-lg border border-[#F5DABF]/15 bg-[#33080D] p-2.5">
           <div className="font-mono text-[10px] uppercase tracking-wider text-[#CFA69F]">
             Tokens / Est. Cost
           </div>
@@ -371,7 +371,7 @@ export function RiskCard({
                       ? 'border-rose-300/40 bg-[#5E111B] text-rose-200 hover:bg-[#761724]'
                       : isCopybook
                         ? 'border-purple-300/35 bg-purple-950/60 text-purple-200 hover:bg-purple-900/60'
-                        : 'border-[#F5E1C8]/30 bg-[#5A131C] text-[#F5E1C8] hover:bg-[#6E1821]'
+                        : 'border-[#F5DABF]/30 bg-[#560F16] text-[#F5DABF] hover:bg-[#6C151E]'
                   }`}
                 >
                   <LocateFixed className="h-3 w-3" />

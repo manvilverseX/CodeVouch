@@ -99,7 +99,7 @@ export function FaultRecoveryPanel({
   return (
     <section
       aria-label="C12 Fault Injection & Recovery Controls"
-      className="flex flex-col gap-3 rounded-xl border border-[#F5E1C8]/15 bg-[#460C14] p-4"
+      className="flex flex-col gap-3 rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-4"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-0.5">
@@ -126,7 +126,7 @@ export function FaultRecoveryPanel({
               const val = e.target.value as FaultMode | '';
               onSelectFaultMode(val === '' ? null : val);
             }}
-            className="rounded-lg border border-[#F5E1C8]/25 bg-[#33080D] px-3 py-1.5 font-mono text-xs text-[#FFF9F2] focus:border-[#F5E1C8] focus:outline-none disabled:opacity-50"
+            className="rounded-lg border border-[#F5DABF]/25 bg-[#33080D] px-3 py-1.5 font-mono text-xs text-[#FFF9F2] focus:border-[#F5DABF] focus:outline-none disabled:opacity-50"
           >
             {FAULT_OPTIONS.map((option) => (
               <option key={option.value || 'none'} value={option.value}>
@@ -178,7 +178,7 @@ export function FaultRecoveryPanel({
             <button
               type="button"
               onClick={() => setAutoCountdownEnabled((prev) => !prev)}
-              className="inline-flex items-center gap-1 rounded-lg border border-[#F5E1C8]/25 bg-[#4B0E16] px-2.5 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#5E161E]"
+              className="inline-flex items-center gap-1 rounded-lg border border-[#F5DABF]/25 bg-[#4A0D14] px-2.5 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#5E161E]"
             >
               {autoCountdownEnabled ? (
                 <>
@@ -197,7 +197,7 @@ export function FaultRecoveryPanel({
               type="button"
               disabled={isBusy}
               onClick={onResumeRetry}
-              className="inline-flex items-center gap-1 rounded-lg bg-[#F5E1C8] px-2.5 py-1.5 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FBF0DF] disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg bg-[#F5DABF] px-2.5 py-1.5 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FFEBD6] disabled:opacity-50"
             >
               <RefreshCw className="h-3 w-3" />
               {retryableError.retryLabel}
@@ -208,7 +208,7 @@ export function FaultRecoveryPanel({
                 type="button"
                 disabled={isBusy}
                 onClick={onClearFaultAndResume}
-                className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-[#0D3B32] px-2.5 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-[#134D41] disabled:opacity-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/35 bg-[#0F3D3A] px-2.5 py-1.5 text-xs font-medium text-emerald-200 transition hover:bg-[#134D41] disabled:opacity-50"
               >
                 Clear Fault &amp; Resume
               </button>
@@ -218,13 +218,13 @@ export function FaultRecoveryPanel({
       )}
 
       {probeObj && (
-        <div className="rounded-xl border border-[#F5E1C8]/15 bg-[#2B060B] p-3 text-xs">
+        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#2B060B] p-3 text-xs">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-1.5 font-semibold text-[#FFF9F2]">
               {probeObj.prompt_injection_flagged === true ? (
                 <ShieldAlert className="h-3.5 w-3.5 text-rose-300" />
               ) : (
-                <AlertTriangle className="h-3.5 w-3.5 text-[#F5E1C8]" />
+                <AlertTriangle className="h-3.5 w-3.5 text-[#F5DABF]" />
               )}
               <span>Fault Probe Result (`POST /api/runs/{'{run_id}'}/fault-probe`)</span>
             </div>
