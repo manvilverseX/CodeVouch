@@ -9,6 +9,8 @@ export interface TopNavHeaderProps {
   activeView: WorkspaceView;
   activeRun: RunResponse | null;
   health: HealthResponse | null;
+  scrollY?: number;
+  scrollProgress?: number;
   onNavigate: (view: WorkspaceView) => void;
 }
 
@@ -23,18 +25,29 @@ const NAV_ITEMS: Array<{
 ];
 
 /**
- * Sticky Bordo navigation header (`#4A0D14/85`) with animated Cream underline
- * indicators, Forest Green (`#0F3D3A`) sandbox badge, and Cream primary CTA.
+ * Sticky Bordo navigation header (`#4A0D14/85` -> `#3B0910/95` compact on scroll)
+ * with animated Cream underline indicators, 2px bottom scroll-progress bar,
+ * Forest Green (`#0F3D3A`) pinging sandbox beacon, and Cream primary CTA.
  */
 export function TopNavHeader({
   activeView,
   activeRun,
   health,
+  scrollY = 0,
+  scrollProgress = 0,
   onNavigate,
 }: TopNavHeaderProps) {
+  const isCompact = scrollY > 40;
+
   return (
-    <header className="sticky top-0 z-50 border-b border-[#F5DABF]/15 bg-[#4A0D14]/85 backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
+    <header
+      className={`sticky top-0 z-50 border-b border-[#F5DABF]/15 backdrop-blur-md transition-all duration-300 ${
+        isCompact
+          ? 'bg-[#3B0910]/95 py-2.5 shadow-lg shadow-black/30'
+          : 'bg-[#4A0D14]/85 py-4'
+      }`}
+    >
+      <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <button
@@ -105,16 +118,22 @@ export function TopNavHeader({
           )}
 
           {health ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-[#0F3D3A] px-3 py-1 text-[11px] font-medium text-emerald-100">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-[#0F3D3A] px-3 py-1 text-[11px] font-medium text-emerald-100">
+              <span className="relative flex h-2 w-2 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              </span>
               Sandbox Connected
             </span>
           ) : (
             <span
               title="Backend API not currently reachable on NEXT_PUBLIC_API_URL"
-              className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-[#0F3D3A] px-3 py-1 text-[11px] font-medium text-[#F5DABF]"
+              className="inline-flex items-center gap-2 rounded-full border border-emerald-400/25 bg-[#0F3D3A] px-3 py-1 text-[11px] font-medium text-[#F5DABF]"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+              <span className="relative flex h-2 w-2 items-center justify-center">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400/60 opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-amber-300" />
+              </span>
               Sandbox Standby
             </span>
           )}
@@ -128,6 +147,13 @@ export function TopNavHeader({
           </button>
         </div>
       </div>
+
+      {/* 2px Cream scroll-progress indicator */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-0 left-0 h-[2px] bg-[#F5DABF] transition-[width] duration-75"
+        style={{ width: `${Math.min(100, Math.max(0, scrollProgress)).toFixed(2)}%` }}
+      />
     </header>
   );
 }

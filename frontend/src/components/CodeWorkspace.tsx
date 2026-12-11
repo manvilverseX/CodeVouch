@@ -120,10 +120,46 @@ export function CodeWorkspace() {
   );
   const [highlightedTarget, setHighlightedTarget] = useState<SourceJumpTarget | null>(null);
   const [sourceJumpNotice, setSourceJumpNotice] = useState<string | null>(null);
+  const [scrollMetrics, setScrollMetrics] = useState<{ scrollY: number; progress: number }>({
+    scrollY: 0,
+    progress: 0,
+  });
 
   const inFlightRef = useRef<boolean>(false);
   const reviewInFlightIdsRef = useRef<Set<string>>(new Set());
   const sourceViewerRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+
+    let rafId: number | null = null;
+    const updateScroll = () => {
+      rafId = null;
+      const y = window.scrollY;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = docHeight > 0 ? Math.min(100, Math.max(0, (y / docHeight) * 100)) : 0;
+      setScrollMetrics({ scrollY: y, progress: pct });
+    };
+
+    const scheduleUpdate = () => {
+      if (rafId === null) {
+        rafId = window.requestAnimationFrame(updateScroll);
+      }
+    };
+
+    updateScroll();
+    window.addEventListener('scroll', scheduleUpdate, { passive: true });
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', scheduleUpdate);
+      window.removeEventListener('resize', scheduleUpdate);
+      if (rafId !== null) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [activeView]);
 
   const activeSample = BUNDLED_COBOL_SAMPLES[selectedModule];
 
@@ -724,6 +760,8 @@ export function CodeWorkspace() {
         activeView={activeView}
         activeRun={run}
         health={health}
+        scrollY={scrollMetrics.scrollY}
+        scrollProgress={scrollMetrics.progress}
         onNavigate={handleNavigate}
       />
 
@@ -734,6 +772,7 @@ export function CodeWorkspace() {
             runs={showdownRuns}
             isLoadingRuns={isLoadingRuns}
             isExecuting={isExecuting}
+            scrollY={scrollMetrics.scrollY}
             runsError={runsError}
             onStartNewVerification={() => setActiveView('workspace')}
             onStartModuleVerification={handleStartModuleFromOverview}

@@ -9,8 +9,8 @@ export interface ScrollRevealProps {
 }
 
 /**
- * Lightweight IntersectionObserver reveal wrapper keeping lower sections subtly
- * recessed until scrolled into view, with optional stagger delay.
+ * Bold IntersectionObserver scroll reveal gliding cards from recessed scale/offset
+ * into crisp full visibility over 700ms cubic-bezier(0.16, 1, 0.3, 1).
  */
 export function ScrollReveal({
   children,
@@ -37,8 +37,8 @@ export function ScrollReveal({
         }
       },
       {
-        threshold: 0.12,
-        rootMargin: '0px 0px -24px 0px',
+        threshold: 0.1,
+        rootMargin: '0px 0px -20px 0px',
       },
     );
 
@@ -49,9 +49,14 @@ export function ScrollReveal({
   return (
     <div
       ref={containerRef}
-      style={{ transitionDelay: `${delayMs}ms` }}
-      className={`transition-all duration-700 ease-out ${
-        isVisible ? 'translate-y-0 opacity-100' : 'translate-y-6 opacity-0'
+      style={{
+        transitionDelay: `${delayMs}ms`,
+        transitionTimingFunction: 'cubic-bezier(0.16, 1, 0.3, 1)',
+      }}
+      className={`transition-all duration-700 ${
+        isVisible
+          ? 'translate-y-0 scale-100 opacity-100'
+          : 'translate-y-12 scale-[0.97] opacity-0'
       } ${className}`}
     >
       {children}
