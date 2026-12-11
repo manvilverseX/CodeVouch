@@ -72,7 +72,23 @@ Instead of assuming compiled AI-generated code is correct, CodeVouch builds a tr
 
 ## Benchmarks
 
-- *Pending Phase 4B (`eval/RESULTS.md` from `N=5` `B0`/`B1`/`B2` runs and `--replay` verification).*
+Measured across **30 scored live runs** (`N=5` runs × 3 arms `B0`/`B1`/`B2` × 2 modules `VALENGN`/`INTCALC`; full manifest in [`eval/RESULTS.md`](eval/RESULTS.md), reproducible offline via `python -m eval.run_benchmark --replay`):
+
+| Arm Module | Runs | Compiled / Ran | Held-Out Matched (med/min/max) | Prompt Tokens (med) | Completion Tokens (med) | List-Price Cost USD (med) | Wall Time ms (med) | Retries (med) |
+|---|---:|---:|---|---:|---:|---:|---:|---:|
+| `B0 INTCALC` | 5 | 5 / 5 | `0/0/0 of 3` | 11,187 | 5,447 | $0.016974 | 22,123 | 0 |
+| `B1 INTCALC` | 5 | 5 / 5 | `0/0/0 of 3` | 11,187 | 5,447 | $0.016974 | 22,547 | 0 |
+| `B2 INTCALC` | 5 | 0 / 5 | `0/0/0 of 3` | 90,642 | 24,122 | $0.087498 | 61,415 | 3 |
+| `B0 VALENGN` | 5 | 0 / 5 | `0/0/0 of 2` | 6,518 | 3,372 | $0.010385 | 15,014 | 0 |
+| `B1 VALENGN` | 5 | 5 / 5 | `0/0/0 of 2` | 26,988 | 10,359 | $0.033994 | 51,399 | 2 |
+| `B2 VALENGN` | 5 | 5 / 5 | `0/0/0 of 2` | 62,902 | 17,571 | $0.062798 | 97,547 | 3 |
+
+- **Total Benchmark Usage (30 runs):** `1,037,183` prompt tokens, `326,378` completion tokens, **$1.127106** list-price-equivalent USD.
+- **Mutation Testing (`mutation-intcalc-001`):** `18/18` COBOL mutants killed (`1.0000` kill rate, `0` invalid); Java mutation testing (`Java Kill Rate`) remains `-` while held-out `INTCALC` parity is `0/3`.
+- **Honest Failure Notes:**
+  - `B0 VALENGN` failed Java compilation (`5/5`, syntax error `;` expected), whereas `B1 VALENGN` recovered compilation (`5/5`, median `2` retries).
+  - `B2 VALENGN` completed compilation and exhausted `3` bounded repair attempts (`repair_escalated`, `0` rollbacks), yet still recorded `0/2` held-out parity due to remaining line-level output differences.
+  - `B0` and `B1` on `INTCALC` compiled on the first pass (`0` retries) with `0/3` held-out parity (`INT-AMT` record diffs), while `B2 INTCALC` rejected candidate Java during post-repair validation (`5/5` `compile_failed`: `Missing java.time.Clock pinning`).
 
 ## Documentation
 
