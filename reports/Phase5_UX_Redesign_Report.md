@@ -1,16 +1,16 @@
 # Phase 5 UX Redesign Report — Swarna
 
 ## 1. Phase 5 Objective
-Transform the CodeVouch frontend from a dense single-screen console into a refined four-view application styled with a deep burgundy and warm-champagne editorial palette (`#4B0E16` / `#6E1821` surfaces, `#F5E1C8` accents, serif display hero), organized around the core verification question:
+Transform the CodeVouch frontend from a dense single-screen console into an editorial, high-craft financial engineering four-view application using a dominant Bordo (`#4A0D14` base, `#6C151E` hero surface, `#560F16` panels) and warm Cream (`#F5DABF`) palette with Forest Green (`#0F3D3A`) status accents, organized around the core verification question:
 > *"Does the modernized Java implementation behave like the original COBOL program?"*
 
 while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI types, and API integrations without touching backend files or contracts.
 
 ## 2. Final Four-View Architecture
 1. **View 1 — Overview** (`frontend/src/components/OverviewView.tsx`):
-   - Framed geometric burgundy hero (`"Modernize with confidence. Verify every change."`) with **Start New Verification** and **View Benchmark Results** CTAs.
-   - Prominent **VALENGN** (`VALENGN.cbl`, `447 lines`) and **INTCALC** (`INTCALC.cbl`, `614 lines`) cards with one-click **Verify VALENGN** / **Verify INTCALC** and **Inspect source** links.
-   - Telemetry footer strip and live **Recent Activity** from `GET /api/runs` with loading, empty, and error states.
+   - Framed geometric Bordo hero (`#6C151E`, `"Modernize with confidence. Verify every change."`) with Cream pill badge, **Start New Verification →** (sliding arrow + glow) and **View Benchmark Results** CTAs.
+   - Scroll-triggered staggered **VALENGN** (`VALENGN.cbl`, `Walking Skeleton · 447 lines`) and **INTCALC** (`INTCALC.cbl`, `Hero Benchmark · Financial Math · 614 lines`) warm Cream `SpotlightCard`s (`#F5DABF` / `#560F16` buttons) with cursor-tracking radial highlights and physical hover lift.
+   - Minimal footer strip (`GnuCOBOL Sandbox: Ready · Java Runtime: Ready · Audit Trail: Enforced (C1–C16 Contracts)`) and live **Recent Activity** from `GET /api/runs`.
 2. **View 2 — Verification Workspace** (`frontend/src/components/VerificationWorkspaceView.tsx`):
    - Focused workspace header with Back to Overview navigation, module pill, active run badge, and quick jump to Results & Evidence.
    - Prominent **Create & Execute** action and **Reset Run** control.
@@ -25,13 +25,13 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
    - Data provenance cards distinguishing live `GET /api/runs` data, the `eval/RESULTS.md` snapshot (`0 of 30` scored runs), and pending benchmark runs.
 
 ## 3. Design System Decisions
-- **Burgundy & Champagne Enterprise System:** Deep oxblood-burgundy base (`#4b0e16`), geometric crimson hero (`#6e1821` with `cv-hero-grid` texture), subtle translucent wine cards (`#5a131c` with `#f5e1c8/15` hairline borders), warm off-white text (`#fff9f2` / `#e6c6bf`), and warm champagne CTAs (`#f5e1c8` with `#4a0d15` ink).
-- **Editorial Hierarchy & Semantic Status:** Serif display headline on Overview paired with crisp sans-serif UI copy, monospace code/ID metadata, and clear emerald/amber/rose status pills.
+- **Bordo, Cream & Forest Green Financial System:** Deep Bordo base (`#4A0D14`), architectural grid hero (`#6C151E` with `cv-hero-grid`), deep panel surfaces (`#560F16`), warm Cream (`#F5DABF`) module cards, primary CTAs, and active underlines, plus Forest Green (`#0F3D3A`) status pills with subtle emerald indicators.
+- **Interactive Craft (`SpotlightCard` & `ScrollReveal`):** `SpotlightCard.tsx` tracks pointer coordinates (`onMouseMove`) for dynamic radial spotlight highlights and smooth vertical hover lift (`hover:-translate-y-1.5`); `ScrollReveal.tsx` uses `IntersectionObserver` for viewport entry animations with 150ms card stagger.
 - **Intentional Dark Editor Contrast:** `@monaco-editor/react` continues to use `theme="vs-dark"` inside hairline-bordered cards for high readability of COBOL, copybooks, and Java source.
 - **Zero External Network Font Dependency:** Uses system serif, sans-serif, and monospace stacks so `next build` succeeds cleanly in offline/sandboxed build environments.
 
 ## 4. New Navigation Structure
-- Added sticky `TopNavHeader` (`frontend/src/components/TopNavHeader.tsx`) switching smoothly across **Overview**, **Verification Workspace**, **Results & Evidence**, and **Benchmark Analytics**.
+- Added sticky blurred `TopNavHeader` (`sticky top-0 z-50 backdrop-blur-md bg-[#4A0D14]/85`, `frontend/src/components/TopNavHeader.tsx`) switching smoothly across **Overview**, **Verification Workspace**, **Evidence & Audit**, and **Benchmark Analytics** with expanding Cream underlines (`#F5DABF`).
 - Shared state stays lifted inside `CodeWorkspace.tsx`, ensuring navigation across views never discards active runs, parity evidence, or pending edits/reviews.
 - Consistent breadcrumbs, back links, and active-run quick-jump pills keep judges and developers oriented.
 
@@ -53,7 +53,9 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
   - `frontend/src/components/OverviewView.tsx`
   - `frontend/src/components/VerificationWorkspaceView.tsx`
   - `frontend/src/components/ResultsEvidenceView.tsx`
-- **Refactored to unified burgundy design system & 4-view state:**
+  - `frontend/src/components/SpotlightCard.tsx`
+  - `frontend/src/components/ScrollReveal.tsx`
+- **Refactored to unified Bordo/Cream design system & 4-view state:**
   - `frontend/src/app/layout.tsx`, `frontend/src/app/globals.css`, `frontend/src/app/page.tsx`
   - `frontend/src/components/CodeWorkspace.tsx`
   - `frontend/src/components/BaselineShowdownPanel.tsx`, `frontend/src/components/StagePanels.tsx`, `frontend/src/components/RiskCard.tsx`, `frontend/src/components/FaultRecoveryPanel.tsx`, `frontend/src/components/SampleSelector.tsx`, `frontend/src/components/StageStepper.tsx`, `frontend/src/components/WorkspaceStates.tsx`, `frontend/src/components/ApiEndpointBadge.tsx`, `frontend/src/components/CodeEditor.tsx`
@@ -77,7 +79,7 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 ## 10. Verification Commands and Results
 - `npx tsc --noEmit` (from `frontend/`): `TSC_EXIT=0`
 - `npm run build` (from `frontend/`): `BUILD_EXIT=0`
-  - Static production build succeeded cleanly (`/` `47 kB`, `134 kB` First Load JS).
+  - Static production build succeeded cleanly (`/` `48 kB`, `135 kB` First Load JS).
 - `python eval/ci_checks.py` (from repo root): `CI_EXIT=0`
   - Banned-word policy check: PASS (0 matches)
   - Pinned samples SHA-256 check: PASS
@@ -92,4 +94,5 @@ while preserving 100% of existing Phases 1–4 technical capabilities, OpenAPI t
 - Base `main`: `91a6baf`
 - Branch: `feat/swarna-ux-redesign`
 - Implementation commit (4-view architecture): `5cc5ead7640d0055f9230ef2f49c9dc077cb623c` (`feat(frontend): redesign CodeVouch UX for Phase 5`)
-- Design system commit (burgundy & champagne palette across all 4 views): `42a65cc0baf34e1b00710882a70863924364120b` (`feat(frontend): apply burgundy and champagne design system across all views`)
+- Design system commit (4-view palette alignment): `42a65cc0baf34e1b00710882a70863924364120b` (`feat(frontend): apply burgundy and champagne design system across all views`)
+- Interactive polish & exact palette commit: `67378e46bff3fed8633d397f7c0cf040deeec625` (`feat(frontend): add Bordo/Cream palette, SpotlightCard, and ScrollReveal`)
