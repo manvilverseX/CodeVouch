@@ -1,6 +1,5 @@
 'use client';
 
-import { useRef, type MouseEvent } from 'react';
 import {
   Activity,
   ArrowRight,
@@ -95,64 +94,10 @@ export function OverviewView({
   onDismissRunsError,
   onNavigate,
 }: OverviewViewProps) {
-  const heroSectionRef = useRef<HTMLElement>(null);
-  const pointerRafRef = useRef<number | null>(null);
-  const pointerPosRef = useRef({ x: 0, y: 0, active: false });
-
-  const syncHeroPointer = () => {
-    pointerRafRef.current = null;
-    const sec = heroSectionRef.current;
-    if (!sec) {
-      return;
-    }
-    const { x, y, active } = pointerPosRef.current;
-    sec.style.setProperty('--hx', `${x.toFixed(1)}px`);
-    sec.style.setProperty('--hy', `${y.toFixed(1)}px`);
-    sec.style.setProperty('--ho', active ? '1' : '0');
-  };
-
-  const schedulePointerSync = () => {
-    if (pointerRafRef.current === null && typeof window !== 'undefined') {
-      pointerRafRef.current = window.requestAnimationFrame(syncHeroPointer);
-    }
-  };
-
-  const handleHeroMouseMove = (event: MouseEvent<HTMLElement>) => {
-    const rect = event.currentTarget.getBoundingClientRect();
-    pointerPosRef.current = {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-      active: true,
-    };
-    schedulePointerSync();
-  };
-
   return (
     <div className="flex flex-col">
-      {/* Unified Hero + Cursor Ambient Glow directly over the fluted backdrop */}
-      <section
-        ref={heroSectionRef}
-        onMouseMove={handleHeroMouseMove}
-        onMouseEnter={() => {
-          pointerPosRef.current.active = true;
-          schedulePointerSync();
-        }}
-        onMouseLeave={() => {
-          pointerPosRef.current.active = false;
-          schedulePointerSync();
-        }}
-        className="relative overflow-hidden"
-      >
-        {/* Subtle cursor warm Cream radial highlight on top of fluted ribs */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 transition-opacity duration-300"
-          style={{
-            opacity: 'var(--ho, 0)',
-            background:
-              'radial-gradient(440px circle at var(--hx, 50%) var(--hy, 50%), rgba(245, 218, 191, 0.11), transparent 65%)',
-          }}
-        />
+      {/* Unified Hero directly over the wave-animated fluted backdrop */}
+      <section className="relative overflow-hidden">
 
         <div className="relative mx-auto flex max-w-4xl flex-col items-center px-4 pt-16 pb-10 text-center sm:px-6 sm:pt-20 sm:pb-12">
           <span
