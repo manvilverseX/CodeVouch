@@ -7,6 +7,7 @@ import ResultsEvidenceView, {
   type EvidenceSectionTab,
 } from '@/components/ResultsEvidenceView';
 import type { SourceJumpTarget } from '@/components/RiskCard';
+import ScrollFlowLines from '@/components/ScrollFlowLines';
 import { summarizeParityResults, type PerChangeReviewUiState } from '@/components/StagePanels';
 import TopNavHeader, { type WorkspaceView } from '@/components/TopNavHeader';
 import VerificationWorkspaceView, {
@@ -717,7 +718,8 @@ export function CodeWorkspace() {
   };
 
   return (
-    <div className="min-h-screen bg-[#4A0D14]">
+    <div className="relative min-h-screen bg-[#4A0D14]">
+      <ScrollFlowLines />
       <TopNavHeader
         activeView={activeView}
         activeRun={run}
@@ -726,7 +728,7 @@ export function CodeWorkspace() {
       />
 
       {activeView === 'overview' ? (
-        <main>
+        <main className="relative z-10">
           <OverviewView
             selectedModule={selectedModule}
             runs={showdownRuns}
@@ -743,7 +745,7 @@ export function CodeWorkspace() {
           />
         </main>
       ) : (
-        <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        <main className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6">
           {activeView === 'workspace' && (
             <VerificationWorkspaceView
               selectedModule={selectedModule}
