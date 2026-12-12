@@ -28,6 +28,7 @@ from backend.sandboxes.fixture_split import (
     enforce_repair_split_guard,
     load_split_manifest,
 )
+from backend.stages.stage1_rules import analyze_cobol_static_facts, format_static_pic_summary
 from backend.stages.stage3_translate import (
     Stage3Error,
     _compile_and_run_java,
@@ -168,6 +169,7 @@ def _format_repair_prompt(
     attempt_history: list[RepairAttemptLog],
     wrapped_sources: str,
     stage2_context: str = "",
+    pic_summary: str = "",
 ) -> str:
     diffs_json = json.dumps([r.model_dump(mode="json") for r in failing_results], indent=2)
     samples_json = json.dumps(repair_samples, indent=2)
@@ -178,6 +180,7 @@ def _format_repair_prompt(
         )
         or "None yet (initial baseline attempt)."
     )
+    pic_block = f"{pic_summary.strip()}\n\n" if pic_summary.strip() else ""
     stage2_block = (
         f"Stage 2 validation counterexamples & trace context:\n{stage2_context.strip()}\n\n"
         if stage2_context.strip()
@@ -194,6 +197,7 @@ def _format_repair_prompt(
         "3) Check PERFORM ... UNTIL loop entry and termination conditions.\n"
         "4) Match exact PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output formatting (e.g. PIC 9(n) zero-padding vs PIC X(n) trailing spaces).\n"
         "Return ONLY the complete corrected Java source file.\n\n"
+        f"{pic_block}"
         f"{stage2_block}"
         f"Prior attempt diagnostics:\n{history_lines}\n\n"
         f"Sample failing repair fixture inputs (split=='repair'):\n{samples_json}\n\n"
@@ -282,6 +286,7 @@ def run_bounded_repair(
         baseline_note = ""
 
     wrapped_sources, _flags, _fault_injected = wrap_untrusted_sources(sources, numbered=True, fault=fault)
+    pic_summary = format_static_pic_summary(analyze_cobol_static_facts(sources), sources=sources)
     attempt_logs: list[RepairAttemptLog] = []
     ledger_entries: list[TokenLedgerEntry] = []
     repair_prompts: list[str] = []
@@ -304,6 +309,7 @@ def run_bounded_repair(
             attempt_history=attempt_logs,
             wrapped_sources=wrapped_sources,
             stage2_context=stage2_context,
+            pic_summary=pic_summary,
         )
         if baseline_note and not attempt_logs:
             prompt = f"{prompt}\n\nInitial baseline failure detail:\n{baseline_note}"

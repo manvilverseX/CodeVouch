@@ -38,7 +38,7 @@ from backend.sandboxes.gnucobol.intcalc_driver import build_intcalc_run_request
 from backend.sandboxes.gnucobol.valengn_driver import build_valengn_run_request
 from backend.sandboxes.semantic_diff import compare_interest_rpt
 from backend.sandboxes.trace_mapper import annotate_parity_diffs_with_trace, normalize_trace_to_jsonl
-from backend.stages.stage1_rules import load_module_sources
+from backend.stages.stage1_rules import analyze_cobol_static_facts, format_static_pic_summary, load_module_sources
 
 _SAFE_RUN_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")
 
@@ -597,9 +597,10 @@ def c16_translation_spec(module: str) -> str:
         "- Use java.math.BigDecimal for every monetary/numeric value (never float or double).\n"
         "- COBOL language semantics:\n"
         "  * Bare ROUNDED (no ROUNDED MODE clause) rounds half away from zero (RoundingMode.HALF_UP); COMPUTE/MOVE without ROUNDED truncates (RoundingMode.DOWN).\n"
-        "  * WORKING-STORAGE persistence & uninitialized defaults: WORKING-STORAGE fields persist at class scope across all paragraphs. Numeric PIC 9(n) items without a VALUE clause default to 0 (PIC X(n) default to spaces). When one paragraph PERFORMs an internal helper directly (bypassing a different wrapper that sets a counter/length/flag), do NOT synthesize the missing assignment; if that control field is 0, a loop such as PERFORM VARYING idx FROM len BY -1 UNTIL idx < 1 executes 0 iterations.\n"
+        f"  * WORKING-STORAGE persistence & uninitialized defaults: WORKING-STORAGE fields persist across all paragraphs within a single program run (instantiate `new {java_class}()` inside `main`, never mutable static state across `main()` calls). Numeric PIC 9(n) items without a VALUE clause default to 0 (PIC X(n) default to spaces). When one paragraph PERFORMs an internal helper directly (bypassing a different wrapper that sets a counter/length/flag), do NOT synthesize the missing assignment; if that control field is 0, a loop such as PERFORM VARYING idx FROM len BY -1 UNTIL idx < 1 executes 0 iterations.\n"
         "  * Follow executable COBOL statements literally (WORKING-STORAGE initial/VALUE defaults, MOVE/COMPUTE assignments, PERFORM boundaries, loop termination conditions, and MOVE mutations to WORKING-STORAGE/LINKAGE fields with exact fixed-width space-padding up to PIC X(n) length before subsequent PERFORM or DISPLAY) rather than prose comments.\n"
-        "  * Numeric formatting must match the exact COBOL PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output context: unsigned PIC 9(n) DISPLAY fields concatenated in STRING ... DELIMITED BY SIZE or DISPLAY format as exact fixed n-digit zero-padded text (for example PIC 9(4) holding 42 formats as \"0042\" via String.format); edited masks (PIC Z..., PIC $...) apply zero-suppression/currency rules, and signed/implied-decimal (S9(...)V9(m)) COMP-3 items follow exact decimal/edited rules rather than a blanket integer-padding rule.\n"
+        "  * Fixed-width DATA DIVISION numeric & string formatting (`STRING` / `DISPLAY` / `MOVE`) matching exact PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output context: BEFORE generating any `DISPLAY`, `STRING`, or `MOVE` statement, check EVERY referenced identifier's exact `DATA DIVISION` `PIC` clause. Unsigned `PIC 9(n)` integer fields (e.g. `PIC 9(4)`, `PIC 9(5)`, etc.) used in `STRING ... DELIMITED BY SIZE` or `DISPLAY` MUST zero-pad on the left to full width `n` (using `String.format(\"%0\" + n + \"d\", val.intValueExact())`; e.g., `PIC 9(4)` holding `42` formats as `\"0042\"`, `PIC 9(5)` formats as `\"00042\"` — NEVER emit unpadded digits when COBOL specifies `PIC 9(n)`). Signed/implied-decimal (`S9(...)V9(m)`) COMP-3 items follow their decimal/edited mask rules rather than a blanket integer-padding rule.\n"
+        "  * COBOL report & edited-PIC layouts (`01` groups with `FILLER` and edited masks like `$$$,$$$,$$$,$$9.99-`, `Z9.999999`, `ZZ,ZZ9`, `ALL \"=\"`): preserve every `FILLER` width including column-1 `FILLER PIC X(1) VALUE SPACES`, exact `VALUE` header literals, right-aligned floating `$` immediately adjacent to the first digit (e.g. `       $100.00 ` with trailing space for positive or `-` for negative, NOT `$    100.00`), and space-padded `Z` widths.\n"
         "- Mandatory java.time.Clock pinning: import java.time.Clock, java.time.Instant, java.time.LocalDate, java.time.ZoneOffset, java.time.format.DateTimeFormatter and construct a Clock field/variable from case.json as_of_date (YYYYMMDD), e.g., `Clock clock = Clock.fixed(LocalDate.parse(asOfDate, DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC);`, reading current date via `LocalDate.now(clock)` wherever COBOL uses FUNCTION CURRENT-DATE.\n"
         "- Compile with standard JDK 17 javac; no third-party libraries.\n"
         "- A shared zero-dependency helper com.codevouch.gen.CaseJson is bundled at compile and run time:\n"
@@ -654,8 +655,10 @@ def _format_stage3_prompt(
     wrapped_sources: str,
     rules: list[ExtractedRule],
     stage2_context: str = "",
+    pic_summary: str = "",
 ) -> str:
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
+    pic_section = f"{pic_summary.strip()}\n\n" if pic_summary.strip() else ""
     stage2_section = (
         f"Stage 2 Counterexamples & Trace Context:\n{stage2_context.strip()}\n\n"
         if stage2_context.strip()
@@ -666,6 +669,7 @@ def _format_stage3_prompt(
         f"Translate legacy COBOL module {module} into Java.\n"
         f"{c16_translation_spec(module)}"
         "Return ONLY valid Java source code (no commentary).\n\n"
+        f"{pic_section}"
         f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
         f"{stage2_section}"
         f"Untrusted Legacy COBOL Sources:\n{wrapped_sources}"
@@ -704,6 +708,7 @@ def translate_and_verify_detailed(
     """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and return full telemetry."""
     module_upper = module.strip().upper()
     sources = load_module_sources(module_upper, samples_dir=samples_dir)
+    pic_summary = format_static_pic_summary(analyze_cobol_static_facts(sources), sources=sources)
     wrapped_sources, _flags, fault_injected = wrap_untrusted_sources(sources, numbered=False, fault=fault)
     java_package, java_class = java_coords(module_upper)
     prompt = _format_stage3_prompt(
@@ -713,6 +718,7 @@ def translate_and_verify_detailed(
         wrapped_sources,
         rules,
         stage2_context=stage2_context,
+        pic_summary=pic_summary,
     )
 
     client_fault = None if fault_injected else fault

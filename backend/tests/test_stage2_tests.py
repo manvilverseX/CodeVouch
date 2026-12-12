@@ -811,3 +811,57 @@ def test_stage2_pic_boundary_and_gemini_generators_plus_copybook_predictions() -
     assert "Stage 2 COBOL Characterization Summary" in summary_txt
     assert val_bounds[0].case_id in summary_txt
 
+
+def test_stage2_counterexamples_preserve_interest_rpt_leading_spaces() -> None:
+    from backend.core.contracts import OutputChannel, ParityResult, ParityVerdict
+    from backend.stages.stage2_tests import (
+        CaseValidationResult,
+        CobolTraceCoverage,
+        Stage2Outcome,
+        format_stage2_counterexamples,
+    )
+
+    fake_outcome = Stage2Outcome(
+        module="INTCALC",
+        total_cases=1,
+        passed_cases=0,
+        failed_cases=1,
+        rule_validation_pass_rate=0.0,
+        mismatch_count=1,
+        mismatch_flags=[],
+        case_results=[
+            CaseValidationResult(
+                test_id="T-INTCALC-0001",
+                case_id="INTCALC-0001",
+                function_code="INTCALC",
+                rule_ids=["R-INTCALC-001"],
+                passed=False,
+                actual_interest_rpt=(
+                    " INTEREST ACCRUAL REPORT\n"
+                    " ===================================================================================================================================\n"
+                    " ACCOUNT          TYPE BALANCE\n"
+                ),
+                parity_results=[
+                    ParityResult(
+                        case_id="INTCALC-0001",
+                        channel=OutputChannel.INTEREST_RPT,
+                        verdict=ParityVerdict.MISMATCH,
+                    )
+                ],
+            )
+        ],
+        rule_breakdown=[],
+        coverage=CobolTraceCoverage(
+            module="INTCALC",
+            source_file="INTCALC.cbl",
+            total_paragraphs=8,
+            paragraph_coverage=1.0,
+            total_statement_lines=236,
+            statement_coverage=0.72,
+            trace_event_count=100,
+        ),
+    )
+    txt = format_stage2_counterexamples(fake_outcome)
+    assert "| INTEREST ACCRUAL REPORT|" in txt
+    assert "| ACCOUNT          TYPE BALANCE|" in txt
+

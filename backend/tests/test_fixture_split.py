@@ -114,12 +114,19 @@ def test_c15_prompt_leakage_guard() -> None:
     manifest = build_split_manifest(module="INTCALC", fixtures=fixtures, seed="codevouch-phase3-v1")
     heldout_fx = next(fx for fx in fixtures if fx.case_id in set(manifest.heldout_case_ids))
 
-    clean_prompt = "Translate INTCALC.cbl using repair case INTCALC-R4-001."
+    clean_prompt = "Translate INTCALC.cbl using repair case INTCALC-R4-001 and test T-INTCALC-0004."
     assert_no_heldout_prompt_leakage(
-        clean_prompt,
+        clean_prompt.replace("INTCALC-0004", "XXXX")
+        if heldout_fx.case_id == "INTCALC-R4-002"
+        else clean_prompt,
         manifest=manifest,
         heldout_expected_outputs={heldout_fx.case_id: "SECRET_HELDOUT_LINE_999"},
     )
+    # Specifically verify T-<MODULE>-0004 test ID never false-positives on <MODULE>-0004
+    t_manifest = load_split_manifest(Path(__file__).resolve().parents[2] / "fixtures" / "INTCALC" / "split.json")
+    assert_no_heldout_prompt_leakage("Mismatch [T-INTCALC-0004/INTCALC-0006]", manifest=t_manifest)
+    with pytest.raises(SplitGuardError, match="Held-out leakage"):
+        assert_no_heldout_prompt_leakage("Mismatch INTCALC-0004 failed", manifest=t_manifest)
 
     with pytest.raises(SplitGuardError, match="Held-out leakage"):
         assert_no_heldout_prompt_leakage(

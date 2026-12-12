@@ -1177,6 +1177,7 @@ def format_stage2_counterexamples(outcome: Stage2Outcome | None, *, max_items: i
         f"- COBOL coverage observed: {len(outcome.coverage.covered_paragraphs)}/{outcome.coverage.total_paragraphs} paragraphs, "
         f"{len(outcome.coverage.covered_statement_lines)}/{outcome.coverage.total_statement_lines} traced statement lines."
     )
+    sample_rpt_added = False
     for res in outcome.case_results[:max_items]:
         if res.actual_linkage:
             summary_out = (
@@ -1187,15 +1188,20 @@ def format_stage2_counterexamples(outcome: Stage2Outcome | None, *, max_items: i
             if res.actual_stdout.strip():
                 summary_out += f", STDOUT={res.actual_stdout.strip()}"
         elif res.actual_interest_rpt.strip():
-            rpt_tail = [ln.strip() for ln in res.actual_interest_rpt.splitlines() if ln.strip()][-2:]
-            summary_out = " | ".join(rpt_tail)
+            non_empty = [ln.rstrip("\r\n") for ln in res.actual_interest_rpt.splitlines() if ln.strip()]
+            if not sample_rpt_added:
+                sample_rpt_added = True
+                excerpt = non_empty[:8] if len(non_empty) <= 10 else (non_empty[:6] + non_empty[-2:])
+                summary_out = "exact INTEREST.RPT lines:\n" + "\n".join(f"    |{ln}|" for ln in excerpt)
+            else:
+                summary_out = " | ".join(non_empty[-2:])
         else:
             summary_out = res.actual_stdout.strip()[:160]
-        flag_note = (
-            f" [RULE PREDICTION MISMATCH vs COBOL: {res.mismatch_flags[0].message}]"
-            if res.mismatch_flags
-            else ""
-        )
+        if res.mismatch_flags:
+            raw_msg = re.sub(r"^\[[^\]]+\]\s*", "", res.mismatch_flags[0].message)
+            flag_note = f" [RULE PREDICTION MISMATCH vs COBOL: {raw_msg}]"
+        else:
+            flag_note = ""
         lines.append(f"  * {res.case_id} ({res.function_code}): COBOL observed -> {summary_out}{flag_note}")
     return "\n".join(lines)
 

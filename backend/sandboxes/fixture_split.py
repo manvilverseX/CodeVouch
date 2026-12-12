@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -240,7 +241,10 @@ def assert_no_heldout_prompt_leakage(
 ) -> None:
     """Verify repair/candidate prompts contain zero held-out case IDs or held-out expected outputs."""
     for heldout_id in manifest.heldout_case_ids:
-        if heldout_id and heldout_id in text_payload:
+        if not heldout_id:
+            continue
+        pattern = rf"(?<![A-Z0-9_-]){re.escape(heldout_id)}(?![A-Z0-9_-])"
+        if re.search(pattern, text_payload):
             raise SplitGuardError(
                 f"Held-out leakage detected: held-out case_id {heldout_id!r} appeared in prompt payload."
             )

@@ -149,7 +149,7 @@ def test_valengn_full_9_cases_http_integration_and_clock_determinism(
         phase: str,
     ) -> tuple[SandboxStatus, int, bytes, bytes]:
         if phase == "compile":
-            assert "-ftrace" in cmd
+            assert "-ftraceall" in cmd
             assert "-I" in cmd
             (cwd / "VALENGN_DRIVER").write_bytes(b"fake-bin")
             return SandboxStatus.OK, 0, b"", b""
@@ -310,7 +310,7 @@ def test_intcalc_full_stage2_http_gemini_c15_rounding_c4_and_unresolved_trace(
         phase: str,
     ) -> tuple[SandboxStatus, int, bytes, bytes]:
         if phase == "compile":
-            assert "-ftrace" in cmd
+            assert "-ftraceall" in cmd
             assert "-I" in cmd
             (cwd / "INTCALC_LOADER").write_bytes(b"fake-bin")
             return SandboxStatus.OK, 0, b"", b""
