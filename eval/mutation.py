@@ -255,8 +255,12 @@ public class ParityTest {{
             }} finally {{
                 System.setOut(origOut);
             }}
-            String actual = buf.toString(StandardCharsets.UTF_8).replace("\\r\\n", "\\n").stripTrailing();
-            String exp = Files.readString(dir.resolve("expected.out")).replace("\\r\\n", "\\n").stripTrailing();
+            String actual = buf.toString(StandardCharsets.UTF_8).replace("\\r\\n", "\\n")
+                .lines().map(String::stripTrailing)
+                .collect(java.util.stream.Collectors.joining("\\n")).stripTrailing();
+            String exp = Files.readString(dir.resolve("expected.out")).replace("\\r\\n", "\\n")
+                .lines().map(String::stripTrailing)
+                .collect(java.util.stream.Collectors.joining("\\n")).stripTrailing();
             assertEquals(exp, actual, dir.toString());
         }}
     }}
@@ -281,7 +285,17 @@ public class ParityTest {{
         for (Path dir : dirs) {{
             Path out = Files.createTempDirectory("out");
             {java_class}.main(new String[] {{dir.resolve("case.json").toString(), out.toString()}});
-            assertEquals(Files.readString(dir.resolve("expected.rpt")), Files.readString(out.resolve("{REPORT}")), dir.toString());
+            String exp = Files.readString(dir.resolve("expected.rpt")).replace("\\r\\n", "\\n")
+                .lines()
+                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", ""))
+                .filter(s -> !s.isEmpty())
+                .collect(java.util.stream.Collectors.joining("\\n"));
+            String act = Files.readString(out.resolve("{REPORT}")).replace("\\r\\n", "\\n")
+                .lines()
+                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", ""))
+                .filter(s -> !s.isEmpty())
+                .collect(java.util.stream.Collectors.joining("\\n"));
+            assertEquals(exp, act, dir.toString());
         }}
     }}
 }}

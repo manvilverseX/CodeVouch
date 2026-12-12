@@ -185,7 +185,7 @@ def test_intcalc_loader_runner_http_contract(monkeypatch: pytest.MonkeyPatch) ->
 
     def fake_run_subprocess(cmd, cwd, env, timeout_s, phase):
         if phase == "compile":
-            assert "-ftrace" in cmd
+            assert "-ftraceall" in cmd
             assert "-I" in cmd
             assert any(str(arg).endswith("INTCALC.cbl") for arg in cmd)
             (cwd / "INTCALC_LOADER").write_bytes(b"fake-bin")

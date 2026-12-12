@@ -41,6 +41,7 @@ from backend.core.evidence import (
     change_evidence,
     fixture_evidence,
     module_source_digest,
+    persist_run_artifacts,
     rules_digest,
     sha256_canonical,
     sha256_text,
@@ -51,10 +52,11 @@ from backend.stages.stage1_rules import Stage1Error, extract_rules_detailed
 from backend.stages.stage2_tests import (
     Stage2Error,
     Stage2Outcome,
+    format_stage2_counterexamples,
     load_module_cases,
     validate_rules_against_cobol,
 )
-from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify
+from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify_detailed
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = REPO_ROOT / "samples" / "cobol-banking-masterclass"
@@ -336,7 +338,6 @@ def create_app(
             stage2_fixtures = [fx for fx in fixtures if fx.split == FixtureSplit.REPAIR]
             if (
                 compare_legacy
-                and run.module == "VALENGN"
                 and stage2_fixtures
                 and (canonical_loaded or (payload and payload.fixtures))
             ):
@@ -351,7 +352,8 @@ def create_app(
                     run_id=run_id_str,
                 )
 
-            changes, stage3_ledger = translate_and_verify(
+            stage2_context = format_stage2_counterexamples(stage2_outcome) if stage2_outcome is not None else ""
+            stage3_outcome = translate_and_verify_detailed(
                 module=run.module,
                 run_id=run_id_str,
                 rules=rules,
@@ -362,7 +364,10 @@ def create_app(
                 compare_legacy=compare_legacy,
                 enable_repair=enable_repair,
                 fixtures_dir=FIXTURES_DIR,
+                stage2_context=stage2_context,
             )
+            changes = stage3_outcome.changes
+            stage3_ledger = stage3_outcome.ledger_entry
         except GeminiClientError as exc:
             _record_run_failure(run_id_str, run.module, exc.code, exc.message)
             raise APIError(
@@ -416,6 +421,13 @@ def create_app(
                     "mismatch_count": stage2_outcome.mismatch_count,
                     "statement_coverage": str(stage2_outcome.coverage.statement_coverage),
                     "paragraph_coverage": str(stage2_outcome.coverage.paragraph_coverage),
+                    "mismatch_flags": [f.model_dump(mode="json") for f in stage2_outcome.mismatch_flags],
+                    "uncovered_paragraphs": list(stage2_outcome.coverage.uncovered_paragraphs),
+                    "unverified_rule_ids": [
+                        rb.rule_id
+                        for rb in stage2_outcome.rule_breakdown
+                        if rb.failed_cases > 0 or rb.tested_cases == 0
+                    ],
                     "case_ids": [c.case_id for c in stage2_outcome.case_results],
                     "case_results_sha256": sha256_canonical(
                         [c.model_dump(mode="json") for c in stage2_outcome.case_results]
@@ -429,6 +441,9 @@ def create_app(
                 "module": run.module,
                 "change_count": len(changes),
                 "evidence_valid": all(c.evidence_valid for c in changes),
+                "repair_attempts": stage3_outcome.repair_attempts,
+                "rollbacks": stage3_outcome.rollbacks,
+                "repair_status": stage3_outcome.repair_status,
                 "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
                 "rules_sha256": rules_digest(rules),
                 **fixture_evidence(fixtures, module=run.module, fixtures_dir=FIXTURES_DIR),
@@ -441,6 +456,18 @@ def create_app(
         if stage2_outcome is not None and stage2_outcome.ledger_entry is not None:
             ledger_entries.append(stage2_outcome.ledger_entry)
         ledger_entries.append(stage3_ledger)
+        ledger_entries.extend(stage3_outcome.repair_ledger_entries)
+
+        persist_run_artifacts(
+            run_id=run_id_str,
+            module=run.module,
+            rules=rules,
+            stage2_outcome=stage2_outcome,
+            stage3_outcome=stage3_outcome,
+            token_ledger=ledger_entries,
+            audit_head_hash=ev_last.event_hash,
+            repo_root=REPO_ROOT,
+        )
 
         updated_run = run.model_copy(
             update={
@@ -449,6 +476,7 @@ def create_app(
                 "rules": rules,
                 "changes": changes,
                 "parity_results": all_parity,
+                "repair_attempts": stage3_outcome.repair_attempts,
                 "token_ledger": ledger_entries,
                 "audit_head_hash": ev_last.event_hash,
                 "audit_event_count": (ev_last.seq + 1) if ev_last.seq is not None else run.audit_event_count + len(ledger_entries),

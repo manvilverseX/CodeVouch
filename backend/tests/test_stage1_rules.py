@@ -128,4 +128,13 @@ def test_stage1_static_facts_and_grounding_checks() -> None:
     assert ok2 is False
     assert "statement_identifier_ungrounded:WS-BOGUS-FIELD" in flags2
 
+    # Static PIC width regex preserves full digit counts (e.g. PIC 9(5), PIC X(20)) & STRING sites
+    from backend.stages.stage1_rules import format_static_pic_summary
+
+    assert facts.data_items["WS-LUHN-SUM"].pic == "9(5)"
+    assert facts.data_items["WS-LUHN-INPUT"].pic == "X(20)"
+    pic_summary = format_static_pic_summary(facts, sources=valengn_sources)
+    assert "WS-LUHN-SUM: PIC 9(5)" in pic_summary
+    assert 'String.format("%05d"' in pic_summary
+
 

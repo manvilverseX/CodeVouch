@@ -130,7 +130,7 @@ def test_execute_valengn_runs_stage1_stage2_canonical_fixtures_and_stage3(
     run_id = created.json()["run_id"]
 
     executed = client.post(f"/api/runs/{run_id}/execute", json={"compare_legacy": True})
-    assert executed.status_code == 200
+    assert executed.status_code == 200, executed.text
     body = executed.json()
     assert body["run"]["status"] == "completed"
     # Stage 3 ran against all 9 canonical fixtures/VALENGN cases
@@ -168,3 +168,113 @@ def test_execute_valengn_runs_stage1_stage2_canonical_fixtures_and_stage3(
     )
     assert "pass_rate" in s2_payload
     assert "statement_coverage" in s2_payload
+    assert "mismatch_flags" in s2_payload
+    assert "unverified_rule_ids" in s2_payload
+
+
+def test_execute_intcalc_wires_stage2_repair_telemetry_and_artifacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_db(tmp_path, monkeypatch)
+    art_dir = tmp_path / "artifacts"
+    monkeypatch.setenv("CODEVOUCH_ARTIFACTS_DIR", str(art_dir))
+
+    valid_intcalc = """package com.codevouch.gen.intcalc;
+
+import java.math.BigDecimal;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+public class IntcalcTranslation {
+    public static void main(String[] args) {
+        Clock clock = Clock.fixed(Instant.parse("2026-03-29T00:00:00Z"), ZoneOffset.UTC);
+        BigDecimal amt = BigDecimal.ZERO;
+        System.out.println("VALID");
+    }
+}
+"""
+    stage3_calls = {"n": 0}
+
+    def fake_sdk(_model: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        if "Extract business rules" in prompt:
+            return (
+                json.dumps(
+                    {
+                        "rules": [
+                            {
+                                "statement": "Computes daily interest with ROUNDED half-away-from-zero.",
+                                "category": "rounding",
+                                "lines": [{"file": "INTCALC.cbl", "start": 565, "end": 580}],
+                                "risk_flags": [],
+                                "comment_claims": [],
+                            }
+                        ]
+                    }
+                ),
+                400,
+                100,
+            )
+        if "predicting expected COBOL" in prompt:
+            preds = [
+                {
+                    "case_id": f"INTCALC-{i:04d}",
+                    "rule_ids": ["R-INTCALC-001"],
+                    "expected_linkage": {},
+                    "expected_stdout": "REPORT=OK",
+                }
+                for i in range(1, 11)
+            ]
+            return json.dumps({"predictions": preds}), 450, 120
+        stage3_calls["n"] += 1
+        if "Repair the Java translation" in prompt:
+            return valid_intcalc, 500, 150
+        return valid_intcalc.replace("VALID", "BAD"), 500, 150
+
+    def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if target == "cobol":
+            return SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.OK,
+                exit_code=0,
+                duration_ms=10,
+                outputs={
+                    "INTEREST.RPT": base64.b64encode(b"REPORT=OK\n").decode("ascii"),
+                    "stdout": base64.b64encode(b"INTEREST.RPT=OK\n").decode("ascii"),
+                    "trace": base64.b64encode(b"INTCALC.cbl:571: INTCALC 3100-CALC-ACCOUNT-INTEREST\n").decode("ascii"),
+                },
+            )
+        out = "REPORT=OK\n" if "repair" in req.job_id or stage3_calls["n"] >= 2 else "REPORT=BAD\n"
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=10,
+            outputs={"out/INTEREST.RPT": base64.b64encode(out.encode("utf-8")).decode("ascii")},
+        )
+
+    client = TestClient(
+        create_app(
+            gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+            sandbox_client=SandboxClient(handler=fake_sandbox),
+        )
+    )
+    run_id = client.post("/api/runs", json={"module": "INTCALC"}).json()["run_id"]
+    executed = client.post(
+        f"/api/runs/{run_id}/execute",
+        json={"compare_legacy": True, "enable_repair": True},
+    )
+    assert executed.status_code == 200, executed.text
+    body = executed.json()
+    assert body["run"]["repair_attempts"] == 1
+    assert [e["stage"] for e in body["run"]["token_ledger"]] == ["stage1", "stage2", "stage3", "repair"]
+
+    run_art = art_dir / run_id
+    assert (run_art / "manifest.json").is_file()
+    assert (run_art / "stage1_rules.json").is_file()
+    assert (run_art / "stage2_outcome.json").is_file()
+    assert (run_art / "repair_history.json").is_file()
+    assert (run_art / "final_translation.java").is_file()
+    assert json.loads((run_art / "manifest.json").read_text(encoding="utf-8"))["repair_attempts"] == 1

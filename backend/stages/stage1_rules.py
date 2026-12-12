@@ -305,8 +305,8 @@ def analyze_cobol_static_facts(sources: dict[str, list[str]]) -> StaticCobolFact
                 next_code = file_lines[line_no][:72].strip().upper()
                 if not _COBOL_DATA_ITEM_RE.match(file_lines[line_no][:72]):
                     combined_rest = f"{rest} {next_code}"
-            pic_m = re.search(r"\bPIC(?:TURE)?\s+(?:IS\s+)?([S9XAVZ$*,.\-+()]+)", combined_rest)
-            pic_raw = pic_m.group(1) if pic_m else None
+            pic_m = re.search(r"\bPIC(?:TURE)?\s+(?:IS\s+)?([0-9SXAVZ$*,.\-+()/]+)", combined_rest)
+            pic_raw = pic_m.group(1).rstrip(".") if pic_m else None
             has_value = bool(re.search(r"\bVALUES?\b", combined_rest))
             is_numeric = bool(pic_raw and ("9" in pic_raw) and ("X" not in pic_raw))
             if name not in data_items:
@@ -564,6 +564,100 @@ def verify_rule_static(
     return sorted_symbols, static_verified, extra_flags
 
 
+def _extract_pic9_string_sites(
+    facts: StaticCobolFacts,
+    sources: dict[str, list[str]],
+) -> list[str]:
+    """Identify PROCEDURE DIVISION STRING/DISPLAY statements formatting unsigned PIC 9(n) fields."""
+    sites: list[str] = []
+    main_files = [fn for fn in sources if fn.upper().endswith((".CBL", ".COB"))]
+    for fname in main_files:
+        in_proc = False
+        active_verb: str | None = None
+        site_line = 0
+        buf: list[str] = []
+
+        def flush_site() -> None:
+            nonlocal active_verb, buf
+            if active_verb is None or not buf:
+                active_verb = None
+                buf = []
+                return
+            joined = " ".join(buf)
+            expr = re.split(r"\bINTO\b", joined, maxsplit=1)[0] if active_verb == "STRING" else joined
+            hints: list[str] = []
+            seen: set[str] = set()
+            for sym in _COBOL_SYMBOL_RE.findall(expr):
+                base = sym.split("(")[0]
+                if base in seen:
+                    continue
+                seen.add(base)
+                item = facts.data_items.get(base)
+                if item and item.pic:
+                    m_w = re.fullmatch(r"9\((\d+)\)", item.pic.upper())
+                    if m_w:
+                        width = int(m_w.group(1))
+                        hints.append(f"{base} (PIC {item.pic} -> String.format(\"%0{width}d\", ...))")
+            if hints:
+                sites.append(f"- {fname}:{site_line} {active_verb}: " + ", ".join(hints))
+            active_verb = None
+            buf = []
+
+        for line_no, raw in enumerate(sources[fname], start=1):
+            if _is_cobol_comment(raw):
+                continue
+            code = raw[:72].rstrip()
+            if not in_proc:
+                if _PROCEDURE_DIV_RE.search(code):
+                    in_proc = True
+                continue
+            upper = re.sub(r"\s+", " ", code).strip().upper()
+            if not upper:
+                continue
+            verb_m = re.match(r"^(STRING|DISPLAY)\b", upper)
+            if verb_m:
+                flush_site()
+                active_verb = verb_m.group(1)
+                site_line = line_no
+                buf = [upper.rstrip(".")]
+            elif active_verb is not None:
+                if _PARAGRAPH_HEADER_RE.match(code) or re.match(
+                    r"^(MOVE|COMPUTE|IF|ELSE|END-IF|PERFORM|ADD|SUBTRACT|MULTIPLY|DIVIDE|SET|STOP|GOBACK|EVALUATE|WHEN|WRITE|OPEN|CLOSE|READ)\b",
+                    upper,
+                ):
+                    flush_site()
+                    continue
+                buf.append(upper.rstrip("."))
+            if active_verb is not None and upper.endswith("."):
+                flush_site()
+        flush_site()
+    return sites
+
+
+def format_static_pic_summary(
+    facts: StaticCobolFacts,
+    sources: dict[str, list[str]] | None = None,
+) -> str:
+    """Format statically declared DATA DIVISION PIC widths cleanly for prompt grounding."""
+    pic_entries = [
+        f"- {item.name}: PIC {item.pic} ({item.file}:{item.line}, {item.section}"
+        f"{', VALUE' if item.has_value else ', no VALUE'})"
+        for item in facts.data_items.values()
+        if item.pic
+    ]
+    sections: list[str] = []
+    if sources:
+        sites = _extract_pic9_string_sites(facts, sources)
+        if sites:
+            sections.append(
+                "PROCEDURE DIVISION STRING/DISPLAY Unsigned PIC 9(n) Formatting Sites:\n"
+                + "\n".join(sites)
+            )
+    if pic_entries:
+        sections.append("Static DATA DIVISION PIC Table (from COBOL source/copybooks):\n" + "\n".join(pic_entries))
+    return "\n\n".join(sections)
+
+
 def _format_static_facts_context(facts: StaticCobolFacts) -> str:
     """Summarize deterministic static COBOL facts for Stage 1 prompt grounding (non-authoritative helper context)."""
     lines: list[str] = ["Static COBOL Structure Summary (statically observed from source + copybooks):"]
@@ -588,6 +682,13 @@ def _format_static_facts_context(facts: StaticCobolFacts) -> str:
     ]
     if loop_paras:
         lines.append(f"- Paragraphs with PERFORM loop conditions: {', '.join(loop_paras)}")
+    fixed_num = [
+        f"{item.name} (PIC {item.pic})"
+        for item in facts.data_items.values()
+        if item.pic and item.is_numeric
+    ]
+    if fixed_num:
+        lines.append(f"- Numeric DATA DIVISION PIC declarations: {', '.join(fixed_num[:25])}")
     return "\n".join(lines)
 
 
