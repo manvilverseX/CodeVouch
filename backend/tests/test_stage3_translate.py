@@ -599,4 +599,94 @@ def test_c16_spec_and_comparator_cover_all_four_valengn_mismatch_classes() -> No
     assert [d.record for d in r9.diffs] == [2, 3]
 
 
+def test_valengn_stdout_diff_gets_c4_legacy_source_and_detailed_outcome() -> None:
+    """VALENGN stdout diffs must map to traced COBOL lines and translate_and_verify_detailed tracks repair telemetry."""
+    from backend.stages.stage3_translate import compare_case_outputs, translate_and_verify_detailed
+
+    def _b64(text: str) -> dict[str, str]:
+        return {"stdout": base64.b64encode(text.encode("utf-8")).decode("ascii")}
+
+    # Compare VALENGN stdout against a real VALENGN.cbl write line in trace output
+    res = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0007",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs={
+            **_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=00081, mod=1)\nAS_OF_DATE=20260329\n"),
+            "trace": base64.b64encode(
+                b"VALENGN.cbl:118: VALENGN 1000-MAIN\n"
+                b"VALENGN.cbl:416: VALENGN 2300-VALIDATE-LUHN\n"
+                b"VALENGN.cbl:417: VALENGN 2300-VALIDATE-LUHN\n"
+            ).decode("ascii"),
+        },
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=81, mod=1)\nAS_OF_DATE=20260329\n"),
+    )
+    assert res.verdict == ParityVerdict.MISMATCH
+    assert res.diffs[0].field == "ERROR_MESSAGE"
+    assert res.diffs[0].legacy_source is not None
+    assert res.diffs[0].legacy_source.file == "VALENGN.cbl"
+
+    prompts_seen: list[str] = []
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        if len(prompts_seen) == 1:
+            return VALID_VALENGN_JAVA.replace("VALID", "BAD"), 200, 100
+        return VALID_VALENGN_JAVA, 210, 110
+
+    def fake_sandbox(_target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if _target == "cobol":
+            return SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.OK,
+                exit_code=0,
+                duration_ms=10,
+                outputs=_b64("RESULT=VALID\nAS_OF_DATE=20260329\n"),
+            )
+        out = "RESULT=VALID\nAS_OF_DATE=20260329\n" if "repair" in req.job_id else "RESULT=BAD\nAS_OF_DATE=20260329\n"
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=10,
+            outputs=_b64(out),
+        )
+
+    outcome = translate_and_verify_detailed(
+        module="VALENGN",
+        run_id="run-detailed-001",
+        rules=[
+            ExtractedRule(
+                rule_id="R-VALENGN-001",
+                module="VALENGN",
+                statement="Validate amount.",
+                lines=[SourceLineRange(file="VALENGN.cbl", start=118, end=125)],
+                category=RuleCategory.VALIDATION,
+            )
+        ],
+        fixtures=[
+            CanonicalFixture(
+                case_id="VALENGN-0001",
+                module="VALENGN",
+                split=FixtureSplit.REPAIR,
+                as_of_date="20260329",
+                origin=FixtureOrigin.MANUAL,
+                inputs={"function_code": "VAMT", "input_data": "000100.00"},
+            )
+        ],
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+        enable_repair=True,
+        stage2_context="Stage 2 mismatch note on VAMT zero-padding",
+    )
+    assert outcome.repair_attempts == 1
+    assert outcome.repair_status == "repaired"
+    assert len(outcome.repair_ledger_entries) == 1
+    assert "Stage 2 mismatch note on VAMT zero-padding" in outcome.stage3_prompt
+    assert "Stage 2 mismatch note on VAMT zero-padding" in outcome.repair_prompts[0]
+    assert outcome.changes[0].evidence_valid is True
+
+
 

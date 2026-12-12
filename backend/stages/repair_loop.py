@@ -32,6 +32,7 @@ from backend.stages.stage3_translate import (
     Stage3Error,
     _compile_and_run_java,
     _strip_code_fences,
+    c16_translation_spec,
     java_coords,
 )
 
@@ -78,6 +79,7 @@ class RepairOutcome(ContractModel):
     status: Literal["already_passing", "repaired", "escalated", "compile_failed", "runtime_failed"]
     attempt_logs: list[RepairAttemptLog] = Field(default_factory=list)
     ledger_entries: list[TokenLedgerEntry] = Field(default_factory=list)
+    repair_prompts: list[str] = Field(default_factory=list)
 
 
 class SplitManifestGuardError(Stage3Error):
@@ -146,7 +148,7 @@ def _classify_candidate_error(results: list[ParityResult]) -> tuple[str, str]:
 def _select_failing_repair_samples(
     fixtures: list[CanonicalFixture],
     failing_results: list[ParityResult],
-    limit: int = 2,
+    limit: int = 7,
 ) -> list[dict[str, object]]:
     """Return up to `limit` repair-split fixture payloads matching failing cases (never heldout)."""
     assert_repair_split_only(fixtures)
@@ -165,6 +167,7 @@ def _format_repair_prompt(
     repair_samples: list[dict[str, object]],
     attempt_history: list[RepairAttemptLog],
     wrapped_sources: str,
+    stage2_context: str = "",
 ) -> str:
     diffs_json = json.dumps([r.model_dump(mode="json") for r in failing_results], indent=2)
     samples_json = json.dumps(repair_samples, indent=2)
@@ -175,19 +178,23 @@ def _format_repair_prompt(
         )
         or "None yet (initial baseline attempt)."
     )
+    stage2_block = (
+        f"Stage 2 validation counterexamples & trace context:\n{stage2_context.strip()}\n\n"
+        if stage2_context.strip()
+        else ""
+    )
     return (
         f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
         f"Repair the Java translation for COBOL module {module}.\n"
-        f"Preserve C16 packaging: package {java_package}; public class {java_class}; "
-        "main(String[] args) reading args[0] with com.codevouch.gen.CaseJson.parseFile(Path.of(args[0])), "
-        "BigDecimal (RoundingMode.HALF_UP for ROUNDED, RoundingMode.DOWN for truncation), "
-        "and java.time.Clock from as_of_date.\n"
+        f"{c16_translation_spec(module)}"
+        f"Keep package {java_package} and public class {java_class}.\n"
         "Before editing, trace the numbered COBOL lines against the failing repair inputs and observed COBOL outputs:\n"
         "1) Verify WORKING-STORAGE initial/zero defaults and whether counters/flags are assigned before PERFORM.\n"
         "2) Trace MOVE/COMPUTE assignments and mutations to WORKING-STORAGE or LINKAGE fields before subsequent PERFORM/DISPLAY.\n"
         "3) Check PERFORM ... UNTIL loop entry and termination conditions.\n"
         "4) Match exact PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output formatting (e.g. PIC 9(n) zero-padding vs PIC X(n) trailing spaces).\n"
         "Return ONLY the complete corrected Java source file.\n\n"
+        f"{stage2_block}"
         f"Prior attempt diagnostics:\n{history_lines}\n\n"
         f"Sample failing repair fixture inputs (split=='repair'):\n{samples_json}\n\n"
         f"Observed failures on repair fixtures:\n{diffs_json}\n\n"
@@ -209,6 +216,8 @@ def run_bounded_repair(
     fault: str | FaultMode | None = None,
     max_attempts: int = MAX_REPAIR_ATTEMPTS,
     fixtures_dir: Path | None = None,
+    stage2_context: str = "",
+    initial_parity_results: list[ParityResult] | None = None,
 ) -> RepairOutcome:
     """Run bounded repair (max 3 attempts) on repair-split fixtures with 4-way state tracking."""
     manifest = guard_repair_fixtures(fixtures, fixtures_dir=fixtures_dir)
@@ -218,16 +227,24 @@ def run_bounded_repair(
     module_upper = module.strip().upper()
     java_package, java_class = java_coords(module_upper)
 
-    baseline_results, baseline_ok = _compile_and_run_java(
-        run_id=f"{run_id}-baseline",
-        module=module_upper,
-        java_package=java_package,
-        java_class=java_class,
-        java_code=initial_java_code,
-        fixtures=fixtures,
-        sandbox_client=sandbox_client,
-        compare_legacy=compare_legacy,
-    )
+    if initial_parity_results is not None:
+        baseline_results = list(initial_parity_results)
+        baseline_ok = (
+            bool(baseline_results)
+            and compare_legacy
+            and all(r.verdict == ParityVerdict.MATCH for r in baseline_results)
+        )
+    else:
+        baseline_results, baseline_ok = _compile_and_run_java(
+            run_id=f"{run_id}-baseline",
+            module=module_upper,
+            java_package=java_package,
+            java_class=java_class,
+            java_code=initial_java_code,
+            fixtures=fixtures,
+            sandbox_client=sandbox_client,
+            compare_legacy=compare_legacy,
+        )
     baseline_error = any(r.verdict == ParityVerdict.CANDIDATE_ERROR for r in baseline_results)
     baseline_passed_ids = _passing_case_ids(baseline_results) if not baseline_error else set()
 
@@ -242,6 +259,7 @@ def run_bounded_repair(
             status="already_passing",
             attempt_logs=[],
             ledger_entries=[],
+            repair_prompts=[],
         )
 
     best_passing_code: str | None = initial_java_code if baseline_passed_ids else None
@@ -266,6 +284,7 @@ def run_bounded_repair(
     wrapped_sources, _flags, _fault_injected = wrap_untrusted_sources(sources, numbered=True, fault=fault)
     attempt_logs: list[RepairAttemptLog] = []
     ledger_entries: list[TokenLedgerEntry] = []
+    repair_prompts: list[str] = []
     rollbacks = 0
 
     for attempt in range(1, max_attempts + 1):
@@ -284,10 +303,12 @@ def run_bounded_repair(
             repair_samples=repair_samples,
             attempt_history=attempt_logs,
             wrapped_sources=wrapped_sources,
+            stage2_context=stage2_context,
         )
         if baseline_note and not attempt_logs:
             prompt = f"{prompt}\n\nInitial baseline failure detail:\n{baseline_note}"
         _assert_prompt_has_no_heldout(prompt, manifest)
+        repair_prompts.append(prompt)
 
         call_res = gemini_client.generate(
             run_id=run_id,
@@ -334,6 +355,7 @@ def run_bounded_repair(
                 status="repaired",
                 attempt_logs=attempt_logs,
                 ledger_entries=ledger_entries,
+                repair_prompts=repair_prompts,
             )
 
         regressed = (not best_passing_ids.issubset(cand_passed_ids)) or (
@@ -418,6 +440,7 @@ def run_bounded_repair(
             status="escalated",
             attempt_logs=attempt_logs,
             ledger_entries=ledger_entries,
+            repair_prompts=repair_prompts,
         )
 
     if best_valid_code is not None and best_valid_results is not None:
@@ -431,6 +454,7 @@ def run_bounded_repair(
             status="escalated",
             attempt_logs=attempt_logs,
             ledger_entries=ledger_entries,
+            repair_prompts=repair_prompts,
         )
 
     return RepairOutcome(
@@ -443,4 +467,5 @@ def run_bounded_repair(
         status=last_error_kind,
         attempt_logs=attempt_logs,
         ledger_entries=ledger_entries,
+        repair_prompts=repair_prompts,
     )

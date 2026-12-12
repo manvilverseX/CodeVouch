@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import json
 import re
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
@@ -156,14 +157,27 @@ def compare_channel_outputs(
     if not compared_as_dict:
         leg_lines = leg_clean.splitlines()
         cand_lines = cand_clean.splitlines()
+        driver_kv_re = re.compile(r"^(RESULT|ERROR_CODE|ERROR_MESSAGE|AS_OF_DATE)=(.*)$")
         for idx in range(max(len(leg_lines), len(cand_lines))):
             l_line = leg_lines[idx] if idx < len(leg_lines) else ""
             c_line = cand_lines[idx] if idx < len(cand_lines) else ""
             if l_line.strip() != c_line.strip():
+                l_kv = driver_kv_re.match(l_line)
+                c_kv = driver_kv_re.match(c_line)
+                if l_kv:
+                    field_label = l_kv.group(1)
+                elif c_kv and idx == 0 and l_line.strip():
+                    field_label = "DISPLAY"
+                elif c_kv:
+                    field_label = c_kv.group(1)
+                elif "Full validation passed" in l_line or "Full validation passed" in c_line:
+                    field_label = "DISPLAY"
+                else:
+                    field_label = "line"
                 diffs.append(
                     FieldDiff(
                         record=idx + 1,
-                        field="line",
+                        field=field_label,
                         pic="X",
                         legacy=l_line,
                         candidate=c_line,
@@ -303,12 +317,13 @@ def compare_case_outputs(
     if channel == OutputChannel.INTEREST_RPT:
         parity = compare_interest_rpt(case_id=case_id, legacy=legacy_text, candidate=candidate_text)
         return _attribute_diffs_to_cobol_lines(parity, module=module, legacy_outputs=legacy_outputs)
-    return compare_channel_outputs(
+    parity = compare_channel_outputs(
         case_id=case_id,
         channel=channel,
         legacy_text=legacy_text,
         candidate_text=candidate_text,
     )
+    return _attribute_diffs_to_cobol_lines(parity, module=module, legacy_outputs=legacy_outputs)
 
 
 def _validate_c16_structure(java_code: str, java_package: str, java_class: str) -> list[str]:
@@ -582,9 +597,10 @@ def c16_translation_spec(module: str) -> str:
         "- Use java.math.BigDecimal for every monetary/numeric value (never float or double).\n"
         "- COBOL language semantics:\n"
         "  * Bare ROUNDED (no ROUNDED MODE clause) rounds half away from zero (RoundingMode.HALF_UP); COMPUTE/MOVE without ROUNDED truncates (RoundingMode.DOWN).\n"
-        "  * Follow executable COBOL statements literally (WORKING-STORAGE initial/VALUE defaults, MOVE/COMPUTE assignments, PERFORM boundaries, loop termination conditions, and MOVE mutations to WORKING-STORAGE/LINKAGE fields before subsequent PERFORM or DISPLAY) rather than prose comments.\n"
-        "  * Numeric formatting must match the exact COBOL PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output context: unsigned PIC 9(n) DISPLAY fields format with fixed n-digit zero-padding in STRING/DISPLAY outputs; signed (PIC S9(...)) and implied-decimal (V9(m)) fields must follow their exact COBOL sign/USAGE/edited-mask rules rather than a blanket integer-padding rule.\n"
-        "- Use a java.time.Clock pinned to case.json as_of_date (YYYYMMDD) wherever COBOL reads the current date.\n"
+        "  * WORKING-STORAGE persistence & uninitialized defaults: WORKING-STORAGE fields persist at class scope across all paragraphs. Numeric PIC 9(n) items without a VALUE clause default to 0 (PIC X(n) default to spaces). When one paragraph PERFORMs an internal helper directly (bypassing a different wrapper that sets a counter/length/flag), do NOT synthesize the missing assignment; if that control field is 0, a loop such as PERFORM VARYING idx FROM len BY -1 UNTIL idx < 1 executes 0 iterations.\n"
+        "  * Follow executable COBOL statements literally (WORKING-STORAGE initial/VALUE defaults, MOVE/COMPUTE assignments, PERFORM boundaries, loop termination conditions, and MOVE mutations to WORKING-STORAGE/LINKAGE fields with exact fixed-width space-padding up to PIC X(n) length before subsequent PERFORM or DISPLAY) rather than prose comments.\n"
+        "  * Numeric formatting must match the exact COBOL PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output context: unsigned PIC 9(n) DISPLAY fields concatenated in STRING ... DELIMITED BY SIZE or DISPLAY format as exact fixed n-digit zero-padded text (for example PIC 9(4) holding 42 formats as \"0042\" via String.format); edited masks (PIC Z..., PIC $...) apply zero-suppression/currency rules, and signed/implied-decimal (S9(...)V9(m)) COMP-3 items follow exact decimal/edited rules rather than a blanket integer-padding rule.\n"
+        "- Mandatory java.time.Clock pinning: import java.time.Clock, java.time.Instant, java.time.LocalDate, java.time.ZoneOffset, java.time.format.DateTimeFormatter and construct a Clock field/variable from case.json as_of_date (YYYYMMDD), e.g., `Clock clock = Clock.fixed(LocalDate.parse(asOfDate, DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC);`, reading current date via `LocalDate.now(clock)` wherever COBOL uses FUNCTION CURRENT-DATE.\n"
         "- Compile with standard JDK 17 javac; no third-party libraries.\n"
         "- A shared zero-dependency helper com.codevouch.gen.CaseJson is bundled at compile and run time:\n"
         "  import com.codevouch.gen.CaseJson;\n"
@@ -615,20 +631,43 @@ def c16_translation_spec(module: str) -> str:
     return spec
 
 
+@dataclass
+class Stage3Outcome:
+    """Full Stage 3 execution output including repair telemetry and prompt artifacts."""
+
+    changes: list[ChangeUnit]
+    ledger_entry: TokenLedgerEntry
+    repair_attempts: int = 0
+    rollbacks: int = 0
+    repair_status: str = "passed_first_time"
+    repair_ledger_entries: list[TokenLedgerEntry] = field(default_factory=list)
+    attempt_logs: list[Any] = field(default_factory=list)
+    stage3_prompt: str = ""
+    initial_java_code: str = ""
+    repair_prompts: list[str] = field(default_factory=list)
+
+
 def _format_stage3_prompt(
     module: str,
     java_package: str,
     java_class: str,
     wrapped_sources: str,
     rules: list[ExtractedRule],
+    stage2_context: str = "",
 ) -> str:
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
+    stage2_section = (
+        f"Stage 2 Counterexamples & Trace Context:\n{stage2_context.strip()}\n\n"
+        if stage2_context.strip()
+        else ""
+    )
     return (
         f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
         f"Translate legacy COBOL module {module} into Java.\n"
         f"{c16_translation_spec(module)}"
         "Return ONLY valid Java source code (no commentary).\n\n"
         f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
+        f"{stage2_section}"
         f"Untrusted Legacy COBOL Sources:\n{wrapped_sources}"
     )
 
@@ -647,7 +686,7 @@ def _mint_change_id(run_id: str, seq: int = 1) -> str:
     return f"C-{token}-{seq:03d}"
 
 
-def translate_and_verify(
+def translate_and_verify_detailed(
     *,
     module: str,
     run_id: str,
@@ -660,16 +699,21 @@ def translate_and_verify(
     compare_legacy: bool = True,
     enable_repair: bool = False,
     fixtures_dir: Path | None = None,
-) -> tuple[list[ChangeUnit], TokenLedgerEntry]:
-    """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and build C5 ChangeUnit.
-
-    `fixtures_dir` locates the frozen fixtures/<MODULE>/split.json the repair loop checks (C15).
-    """
+    stage2_context: str = "",
+) -> Stage3Outcome:
+    """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and return full telemetry."""
     module_upper = module.strip().upper()
     sources = load_module_sources(module_upper, samples_dir=samples_dir)
     wrapped_sources, _flags, fault_injected = wrap_untrusted_sources(sources, numbered=False, fault=fault)
     java_package, java_class = java_coords(module_upper)
-    prompt = _format_stage3_prompt(module_upper, java_package, java_class, wrapped_sources, rules)
+    prompt = _format_stage3_prompt(
+        module_upper,
+        java_package,
+        java_class,
+        wrapped_sources,
+        rules,
+        stage2_context=stage2_context,
+    )
 
     client_fault = None if fault_injected else fault
     call_result = gemini_client.generate(
@@ -678,7 +722,8 @@ def translate_and_verify(
         prompt=prompt,
         fault=client_fault,
     )
-    java_code = _strip_code_fences(call_result.text)
+    initial_java_code = _strip_code_fences(call_result.text)
+    java_code = initial_java_code
 
     # C15: repair-split cases drive verification and the bounded repair loop; held-out cases are
     # run once, on the final Java, after repair has finished. They never reach a repair prompt.
@@ -686,6 +731,13 @@ def translate_and_verify(
 
     parity_results: list[ParityResult] = []
     repair_ok = True
+    repair_attempts = 0
+    rollbacks = 0
+    repair_status = "passed_first_time" if repair_fixtures else "no_repair_fixtures"
+    repair_ledger_entries: list[TokenLedgerEntry] = []
+    attempt_logs: list[Any] = []
+    repair_prompts: list[str] = []
+
     if repair_fixtures:
         parity_results, repair_ok = _compile_and_run_java(
             run_id=run_id,
@@ -698,24 +750,35 @@ def translate_and_verify(
             compare_legacy=compare_legacy,
         )
 
-        if enable_repair and not repair_ok:
-            from backend.stages.repair_loop import run_bounded_repair
+        if not repair_ok:
+            if enable_repair:
+                from backend.stages.repair_loop import run_bounded_repair
 
-            repair_outcome = run_bounded_repair(
-                run_id=run_id,
-                module=module_upper,
-                initial_java_code=java_code,
-                fixtures=repair_fixtures,
-                sources=sources,
-                gemini_client=gemini_client,
-                sandbox_client=sandbox_client,
-                compare_legacy=compare_legacy,
-                fault=fault,
-                fixtures_dir=fixtures_dir,
-            )
-            java_code = repair_outcome.final_java_code
-            parity_results = repair_outcome.final_parity_results
-            repair_ok = repair_outcome.evidence_valid
+                repair_outcome = run_bounded_repair(
+                    run_id=run_id,
+                    module=module_upper,
+                    initial_java_code=java_code,
+                    fixtures=repair_fixtures,
+                    sources=sources,
+                    gemini_client=gemini_client,
+                    sandbox_client=sandbox_client,
+                    compare_legacy=compare_legacy,
+                    fault=fault,
+                    fixtures_dir=fixtures_dir,
+                    stage2_context=stage2_context,
+                    initial_parity_results=parity_results,
+                )
+                java_code = repair_outcome.final_java_code
+                parity_results = repair_outcome.final_parity_results
+                repair_ok = repair_outcome.evidence_valid
+                repair_attempts = repair_outcome.attempts
+                rollbacks = repair_outcome.rollbacks
+                repair_status = repair_outcome.status
+                repair_ledger_entries = list(repair_outcome.ledger_entries)
+                attempt_logs = list(repair_outcome.attempt_logs)
+                repair_prompts = list(repair_outcome.repair_prompts)
+            else:
+                repair_status = "repair_disabled"
 
     heldout_ok = True
     if heldout_fixtures:
@@ -751,7 +814,54 @@ def translate_and_verify(
         evidence_valid=evidence_valid,
         updated_at=datetime.now(timezone.utc).isoformat(),
     )
-    return [change], call_result.ledger_entry
+    return Stage3Outcome(
+        changes=[change],
+        ledger_entry=call_result.ledger_entry,
+        repair_attempts=repair_attempts,
+        rollbacks=rollbacks,
+        repair_status=repair_status,
+        repair_ledger_entries=repair_ledger_entries,
+        attempt_logs=attempt_logs,
+        stage3_prompt=prompt,
+        initial_java_code=initial_java_code,
+        repair_prompts=repair_prompts,
+    )
+
+
+def translate_and_verify(
+    *,
+    module: str,
+    run_id: str,
+    rules: list[ExtractedRule],
+    fixtures: list[CanonicalFixture],
+    gemini_client: GeminiClient,
+    sandbox_client: SandboxClient,
+    samples_dir: Path | None = None,
+    fault: str | FaultMode | None = None,
+    compare_legacy: bool = True,
+    enable_repair: bool = False,
+    fixtures_dir: Path | None = None,
+    stage2_context: str = "",
+) -> tuple[list[ChangeUnit], TokenLedgerEntry]:
+    """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and build C5 ChangeUnit.
+
+    `fixtures_dir` locates the frozen fixtures/<MODULE>/split.json the repair loop checks (C15).
+    """
+    outcome = translate_and_verify_detailed(
+        module=module,
+        run_id=run_id,
+        rules=rules,
+        fixtures=fixtures,
+        gemini_client=gemini_client,
+        sandbox_client=sandbox_client,
+        samples_dir=samples_dir,
+        fault=fault,
+        compare_legacy=compare_legacy,
+        enable_repair=enable_repair,
+        fixtures_dir=fixtures_dir,
+        stage2_context=stage2_context,
+    )
+    return outcome.changes, outcome.ledger_entry
 
 
 def reverify_change(

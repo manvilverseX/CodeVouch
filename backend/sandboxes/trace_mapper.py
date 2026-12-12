@@ -40,6 +40,15 @@ REPORT_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "DAYS": ("WS-RD-DAYS", "WS-DAYS-IN-PERIOD"),
     "TOTAL-INT-ACCRUED": ("WS-RT-TOTAL", "WS-TOTAL-INT-ACCRUED"),
     "ACCOUNTS-PROCESSED": ("WS-RT-COUNT", "WS-ACCTS-PROCESSED"),
+    "RESULT": ("LS-RESULT-CODE",),
+    "LS-RESULT-CODE": ("LS-RESULT-CODE",),
+    "ERROR_CODE": ("LS-ERROR-CODE",),
+    "LS-ERROR-CODE": ("LS-ERROR-CODE",),
+    "ERROR_MESSAGE": ("LS-ERROR-MESSAGE",),
+    "LS-ERROR-MESSAGE": ("LS-ERROR-MESSAGE",),
+    "LS-INPUT-DATA": ("LS-INPUT-DATA",),
+    "DISPLAY": ("DISPLAY", "LS-INPUT-DATA"),
+    "STDOUT": ("DISPLAY", "LS-INPUT-DATA"),
 }
 
 
@@ -341,7 +350,7 @@ def _record_write_site(
     statement_text: str,
 ) -> None:
     cleaned_target = _clean_ident(target)
-    if not _is_cobol_var(cleaned_target):
+    if cleaned_target != "DISPLAY" and not _is_cobol_var(cleaned_target):
         return
     writes.setdefault(cleaned_target, []).append(
         CobolWriteSite(
@@ -462,6 +471,50 @@ def _extract_writes_from_statement(
             end_line=end_line,
             paragraph=paragraph,
             verb="WRITE",
+            source_var=None,
+            statement_text=stmt_text,
+        )
+        return
+
+    string_match = re.match(r"^STRING\b.+\bINTO\s+([A-Z0-9_-]+)", upper)
+    if string_match:
+        _record_write_site(
+            writes,
+            target=string_match.group(1),
+            file_name=file_name,
+            start_line=start_line,
+            end_line=end_line,
+            paragraph=paragraph,
+            verb="STRING",
+            source_var=None,
+            statement_text=stmt_text,
+        )
+        return
+
+    if re.match(r"^DISPLAY\b", upper):
+        _record_write_site(
+            writes,
+            target="DISPLAY",
+            file_name=file_name,
+            start_line=start_line,
+            end_line=end_line,
+            paragraph=paragraph,
+            verb="DISPLAY",
+            source_var=None,
+            statement_text=stmt_text,
+        )
+        return
+
+    set_match = re.match(r"^SET\s+([A-Z0-9_-]+)\s+TO\s+", upper)
+    if set_match:
+        _record_write_site(
+            writes,
+            target=set_match.group(1),
+            file_name=file_name,
+            start_line=start_line,
+            end_line=end_line,
+            paragraph=paragraph,
+            verb="SET",
             source_var=None,
             statement_text=stmt_text,
         )
