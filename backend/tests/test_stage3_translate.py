@@ -494,7 +494,7 @@ def test_case_json_compiles_and_runs_with_translation_in_java_runner() -> None:
         "import java.nio.file.Path;\n"
         "import java.util.Map;\n"
         "public class ValengnTranslation {\n"
-        "    public static void main(String[] args) throws Exception {\n"
+        "    public static void main(String[] args) {\n"
         "        Map<String, Object> root = CaseJson.parseFile(Path.of(args[0]));\n"
         "        Map<String, Object> inputs = CaseJson.getObject(root, \"inputs\");\n"
         "        String fn = CaseJson.getString(inputs, \"function_code\", \"\");\n"
@@ -526,5 +526,77 @@ def test_case_json_compiles_and_runs_with_translation_in_java_runner() -> None:
     assert body["exit_code"] == 0
     stdout = base64.b64decode(body["outputs"]["stdout"]).decode("utf-8").strip()
     assert stdout == "LUHN|80|20260329"
+
+    # Missing file still fails closed via UncheckedIOException (runtime_error, non-zero exit).
+    req_missing = req.model_copy(update={"job_id": "casejson-missing-file", "args": ["does_not_exist.json", "out"]})
+    resp_missing = TestClient(java_runner.app).post("/run", json=req_missing.model_dump(mode="json"))
+    assert resp_missing.status_code == 200
+    body_missing = resp_missing.json()
+    assert body_missing["status"] == "runtime_error"
+    assert body_missing["exit_code"] != 0
+    stderr_missing = base64.b64decode(body_missing["outputs"]["stderr"]).decode("utf-8", "replace")
+    assert "UncheckedIOException" in stderr_missing
+
+
+def test_c16_spec_and_comparator_cover_all_four_valengn_mismatch_classes() -> None:
+    """Verify general C16 formatting/semantic clauses and exact C3 detection of all 4 VALENGN mismatch shapes."""
+    from backend.stages.stage3_translate import c16_translation_spec, compare_case_outputs
+
+    spec = c16_translation_spec("VALENGN")
+    assert "UncheckedIOException" in spec
+    assert "blanket integer-padding" in spec
+    assert "SIGN" in spec or "sign clause" in spec
+    assert "USAGE (DISPLAY vs COMP-3)" in spec
+    assert "PERFORM boundaries" in spec
+    # Strictly general COBOL rules — no VALENGN variable/literal hardcoding
+    for leaked in ("WS-LUHN-LENGTH", "00081", "VALENGN-0003", "Full validation passed for"):
+        assert leaked not in spec
+
+    def _b64(text: str) -> dict[str, str]:
+        return {"stdout": base64.b64encode(text.encode("utf-8")).decode("ascii")}
+
+    # 1. VALENGN-0003 shape (unexecuted PERFORM loop returns Y vs spurious 1010)
+    r3 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0003",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("RESULT=Y\nERROR_CODE=    \nERROR_MESSAGE=\nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed\nAS_OF_DATE=20260329\n"),
+    )
+    assert r3.verdict == ParityVerdict.MISMATCH
+
+    # 2. VALENGN-0008 shape (LINKAGE mutation before DISPLAY)
+    r8 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0008",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("  Full validation passed for 20260329        \nRESULT=Y\nERROR_CODE=    \nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("  Full validation passed for BNKA000100000011\nRESULT=Y\nERROR_CODE=    \nAS_OF_DATE=20260329\n"),
+    )
+    assert r8.verdict == ParityVerdict.MISMATCH
+    assert r8.diffs[0].record == 1
+
+    # 3. VALENGN-0007 shape (PIC 9(5) zero-padding 00081 vs 81)
+    r7 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0007",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=00081, mod=1)\nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=81, mod=1)\nAS_OF_DATE=20260329\n"),
+    )
+    assert r7.verdict == ParityVerdict.MISMATCH
+    assert r7.diffs[0].record == 3
+
+    # 4. VALENGN-0009 shape (step 1 pass -> step 2 VDAT 1005 vs aborted step 1 1010)
+    r9 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0009",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("RESULT=N\nERROR_CODE=1005\nERROR_MESSAGE=Day must be between 01 and 28 for month 02\nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=4, mod=4)\nAS_OF_DATE=20260329\n"),
+    )
+    assert r9.verdict == ParityVerdict.MISMATCH
+    assert [d.record for d in r9.diffs] == [2, 3]
+
 
 

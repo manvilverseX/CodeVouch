@@ -9,6 +9,7 @@ CASE_JSON_HELPER_PATH = "src/com/codevouch/gen/CaseJson.java"
 CASE_JSON_JAVA = """package com.codevouch.gen;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -30,8 +31,12 @@ public final class CaseJson {
         this.pos = 0;
     }
 
-    public static Map<String, Object> parseFile(Path path) throws IOException {
-        return parseObject(Files.readString(path, StandardCharsets.UTF_8));
+    public static Map<String, Object> parseFile(Path path) {
+        try {
+            return parseObject(Files.readString(path, StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            throw new UncheckedIOException("Failed to read case.json at " + path, e);
+        }
     }
 
     @SuppressWarnings("unchecked")

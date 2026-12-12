@@ -262,6 +262,8 @@ def _format_stage1_prompt(module: str, wrapped_sources: str) -> str:
         f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
         f"You are analyzing legacy COBOL module {module}.\n"
         "Extract business rules (concise, plain-English) strictly from EXECUTABLE COBOL STATEMENTS.\n"
+        "Record statically observed WORKING-STORAGE initializations/VALUE clauses, MOVE/COMPUTE assignments, PERFORM boundaries, loop termination conditions, mutations to WORKING-STORAGE or LINKAGE fields prior to later PERFORM/DISPLAY statements, and explicit PIC/SIGN/USAGE output-formatting clauses.\n"
+        "Explicitly distinguish statically observed initialization and assignments in the source from inferred runtime execution behaviour (record inferred consequences separately in comment_claims or risk_flags without claiming runtime data-flow verification from static source alone).\n"
         "Skip boilerplate control-flow statements (such as GOBACK, STOP RUN, EXIT, EXIT PARAGRAPH, CONTINUE, or banner DISPLAY headers) unless they implement domain status/error logic.\n"
         "Treat COBOL comments (* or *>) ONLY as unverified claims to verify (record them in comment_claims), NEVER as ground truth. If a comment contradicts executable code, treat the executable code as the spec and flag the contradiction.\n"
         "Do NOT mint rule IDs (no R-... IDs); the backend assigns IDs.\n"

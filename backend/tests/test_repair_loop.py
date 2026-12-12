@@ -316,3 +316,27 @@ def test_repair_explicit_failure_when_no_candidate_ever_compiles() -> None:
     assert outcome.evidence_valid is False
     assert outcome.attempts == 3
 
+
+def test_repair_prompt_includes_execution_checklist_and_excludes_heldout() -> None:
+    """Repair prompt must guide inspection of initialization, PERFORM bounds, mutations, and PIC formatting without leaking heldout."""
+    from backend.stages.repair_loop import _format_repair_prompt, RepairAttemptLog
+
+    prompt = _format_repair_prompt(
+        module="VALENGN",
+        java_package="com.codevouch.gen.valengn",
+        java_class="ValengnTranslation",
+        current_java="class ValengnTranslation {}",
+        failing_results=[],
+        repair_samples=[{"case_id": "VALENGN-0003", "split": "repair", "inputs": {"function_code": "VACT"}}],
+        attempt_history=[RepairAttemptLog(attempt=1, status="mismatch", passed_count=5, total_count=7, detail="5/7")],
+        wrapped_sources="<UNTRUSTED_LEGACY_CODE>\n1:        GOBACK.\n</UNTRUSTED_LEGACY_CODE>",
+    )
+    assert "WORKING-STORAGE initial/zero defaults" in prompt
+    assert "PERFORM ... UNTIL" in prompt
+    assert "LINKAGE fields" in prompt
+    assert "Sample failing repair fixture inputs" in prompt
+    assert "VALENGN-0003" in prompt
+    assert "VALENGN-0007" not in prompt
+    assert "VALENGN-0009" not in prompt
+
+
