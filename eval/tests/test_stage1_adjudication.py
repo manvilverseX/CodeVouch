@@ -91,3 +91,32 @@ def test_lines_overlap_and_pre_reconciliation_agreement() -> None:
     assert agr["matched_a"] == 1
     assert agr["matched_b"] == 1
     assert agr["agreement"] == round(1 / 3, 4)
+
+
+def test_intcalc_ground_truth_schema_and_line_bounds() -> None:
+    gt_path = REPO_ROOT / "eval" / "ground_truth" / "intcalc_rules.json"
+    data = json.loads(gt_path.read_text(encoding="utf-8"))
+    assert data["module"] == "INTCALC"
+    rules = data["rules"]
+    assert len(rules) >= 12
+
+    samples_dir = REPO_ROOT / "samples" / "cobol-banking-masterclass"
+    line_counts = {
+        fn: len((samples_dir / fn).read_text(encoding="utf-8").splitlines())
+        for fn in ("INTCALC.cbl", "ACCTREC.cpy", "DATEUTIL.cpy")
+    }
+    valid_categories = {"rounding", "daycount", "validation", "tiering", "status", "io"}
+    seen_ids: set[str] = set()
+    for rule in rules:
+        assert rule["rule_id"].startswith("GT-INTCALC-")
+        assert rule["rule_id"] not in seen_ids
+        seen_ids.add(rule["rule_id"])
+        assert rule["module"] == "INTCALC"
+        assert rule["category"] in valid_categories
+        assert rule["statement"]
+        assert rule["labeled_by"] == ["CodeVouch-Audit"]
+        assert rule["agreed"] is False
+        for span in rule["lines"]:
+            assert span["file"] in line_counts
+            assert 1 <= span["start"] <= span["end"] <= line_counts[span["file"]]
+
