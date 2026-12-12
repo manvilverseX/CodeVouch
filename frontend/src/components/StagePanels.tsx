@@ -475,17 +475,20 @@ export function Stage1RulesPanel({
 export interface Stage2ParityPanelProps {
   run: RunResponse | null;
   parityResults: ParityResult[];
+  audit?: AuditTrailResponse | null;
   compareLegacyEnabled: boolean;
   onJumpToSource: (target: SourceJumpTarget) => void;
 }
 
 /**
  * Burgundy-enterprise Stage 2/3 Parity panel rendering real backend verdicts,
+ * Stage 2 COBOL characterization & -ftraceall coverage from audit events,
  * field-level comparisons, and token ledger without fabricating evidence.
  */
 export function Stage2ParityPanel({
   run,
   parityResults,
+  audit,
   compareLegacyEnabled,
   onJumpToSource,
 }: Stage2ParityPanelProps) {
@@ -560,6 +563,13 @@ export function Stage2ParityPanel({
     }
   })();
 
+  const stage2Event = (audit?.events ?? []).find((ev) => ev.event_type === 'stage2_completed');
+  const stage2Payload = stage2Event?.payload as Record<string, unknown> | undefined;
+  const stage2PassCount = stage2Payload?.passed_cases;
+  const stage2TotalCases = stage2Payload?.fixture_count;
+  const stage2StmtCov = stage2Payload?.statement_coverage;
+  const stage2ParaCov = stage2Payload?.paragraph_coverage;
+
   return (
     <div className="flex flex-col gap-4">
       <div role="note" className={`flex items-start gap-3 rounded-xl border p-4 ${bannerConfig.tone}`}>
@@ -569,6 +579,28 @@ export function Stage2ParityPanel({
           <p className="leading-relaxed opacity-90">{bannerConfig.body}</p>
         </div>
       </div>
+
+      {stage2Payload && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3.5">
+            <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
+              Stage 2 COBOL Rule Characterization
+            </div>
+            <div className="mt-1 font-mono text-sm font-semibold text-[#FFF9F2]">
+              {String(stage2PassCount ?? 0)} / {String(stage2TotalCases ?? 0)} predictions matched COBOL
+            </div>
+          </div>
+          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3.5">
+            <div className="font-mono text-[11px] uppercase tracking-wider text-[#CFA69F]">
+              COBOL -ftraceall Physical Coverage
+            </div>
+            <div className="mt-1 font-mono text-sm font-semibold text-emerald-200">
+              stmt: {stage2StmtCov !== undefined ? `${(Number(stage2StmtCov) * 100).toFixed(1)}%` : 'N/A'} · para:{' '}
+              {stage2ParaCov !== undefined ? `${(Number(stage2ParaCov) * 100).toFixed(0)}%` : 'N/A'}
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16] p-3.5">

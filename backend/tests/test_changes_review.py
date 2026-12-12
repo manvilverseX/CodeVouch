@@ -217,3 +217,31 @@ def test_execute_edit_reverify_reject_and_audit_anchor(tmp_path: Path, monkeypat
     assert "/api/runs/{run_id}/changes/{change_id}/review" in openapi["paths"]
     assert "/api/runs/{run_id}/audit" in openapi["paths"]
     assert "AuditTrailResponse" in openapi["components"]["schemas"]
+
+    # Restart persistence: a fresh create_app() instance on the same DB retains runs, review state, and edit re-verification
+    sandbox_state["compile_ok"] = True
+    restarted_app = create_app(
+        gemini_client=client.app.state if hasattr(client.app, "state") else None,  # type: ignore[arg-type]
+        sandbox_client=SandboxClient(
+            handler=lambda target, req: SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.OK,
+                exit_code=0,
+                duration_ms=10,
+                outputs={"stdout": base64.b64encode(b"Y").decode("ascii")},
+            )
+        ),
+    )
+    restarted_client = TestClient(restarted_app)
+    fetched = restarted_client.get(f"/api/runs/{run_id}")
+    assert fetched.status_code == 200
+    assert fetched.json()["changes"][0]["state"] == "rejected"
+    assert fetched.json()["changes"][0]["review_reason"] == "Needs alternate rounding strategy"
+    reedit = restarted_client.post(
+        f"/api/runs/{run_id}/changes/{change_id}/review",
+        json={"action": "edit", "edited_code": VALID_JAVA},
+    )
+    assert reedit.status_code == 200
+    assert reedit.json()["reverify_triggered"] is True
+    assert reedit.json()["change"]["state"] == "rechecked"
+    assert reedit.json()["change"]["evidence_valid"] is True

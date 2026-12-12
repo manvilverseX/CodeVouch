@@ -137,3 +137,31 @@ def test_pricing_loaded_from_eval_pricing_json() -> None:
     rates = load_pricing_rates()
     assert rates["gemini-2.5-flash"] == (Decimal("0.30"), Decimal("2.50"))
     assert estimate_cost_usd("gemini-2.5-flash", 1_000_000, 1_000_000) == "2.800000"
+
+
+def test_vertex_ai_client_initialization_and_location(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Verify GEMINI_PROVIDER=vertex_ai wires vertexai=True, VERTEX_PROJECT_ID, and VERTEX_LOCATION=asia-south1."""
+    import sys
+    from types import ModuleType
+
+    captured: list[dict[str, object]] = []
+
+    def fake_client(**kwargs: object) -> str:
+        captured.append(dict(kwargs))
+        return "mock-vertex-client"
+
+    fake_genai = ModuleType("google.genai")
+    fake_genai.Client = fake_client  # type: ignore[attr-defined]
+    fake_google = ModuleType("google")
+    fake_google.genai = fake_genai  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "google", fake_google)
+    monkeypatch.setitem(sys.modules, "google.genai", fake_genai)
+
+    monkeypatch.setenv("GEMINI_PROVIDER", "vertex_ai")
+    monkeypatch.setenv("VERTEX_PROJECT_ID", "demo-project-123")
+    monkeypatch.setenv("VERTEX_LOCATION", "asia-south1")
+
+    client = GeminiClient(sleep_fn=lambda _: None)
+    resolved = client._get_client()
+    assert resolved == "mock-vertex-client"
+    assert captured == [{"vertexai": True, "project": "demo-project-123", "location": "asia-south1"}]
