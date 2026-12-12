@@ -173,7 +173,7 @@ def _build_compile_command(
     mode_flag = "-m" if "-m" in extra_flags else "-x"
     extra_flags = [flag for flag in extra_flags if flag not in ("-x", "-m")]
 
-    cmd = ["cobc", mode_flag, "-ftrace"]
+    cmd = ["cobc", mode_flag, "-ftraceall"]
     for inc_dir in _collect_include_dirs(workdir):
         cmd.extend(["-I", str(inc_dir)])
 

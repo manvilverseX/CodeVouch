@@ -1,0 +1,12 @@
+# shorten initial Luhn scan width (line 364)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -361,7 +361,7 @@
+       *    Find the length (strip trailing spaces)
+       *    COBOL LESSON: FUNCTION LENGTH returns the defined
+       *    length. We use INSPECT to find actual content length.
+-           MOVE 20 TO WS-LUHN-LENGTH
++           MOVE 10 TO WS-LUHN-LENGTH
+            PERFORM UNTIL WS-LUHN-LENGTH < 1
+                OR WS-LUHN-INPUT(WS-LUHN-LENGTH:1) NOT = SPACE
+                SUBTRACT 1 FROM WS-LUHN-LENGTH

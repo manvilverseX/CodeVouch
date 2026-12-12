@@ -1,0 +1,12 @@
+# corrupt unknown function error code (line 172)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -169,7 +169,7 @@
+                    PERFORM 5000-FULL-VALIDATION
+                WHEN OTHER
+                    MOVE "N" TO LS-RESULT-CODE
+-                   MOVE "9999" TO LS-ERROR-CODE
++                   MOVE "0000" TO LS-ERROR-CODE
+                    MOVE "Unknown validation function"
+                        TO LS-ERROR-MESSAGE
+            END-EVALUATE

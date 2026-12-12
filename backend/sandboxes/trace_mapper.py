@@ -206,22 +206,49 @@ def normalize_trace_to_jsonl(
     samples_dir: Path = DEFAULT_SAMPLES_DIR,
     output_path: Path | None = None,
 ) -> NormalizedTraceBundle:
-    """Normalize GnuCOBOL -ftrace output into C4 trace.jsonl without fabricating line numbers."""
+    """Normalize GnuCOBOL -ftrace/-ftraceall output into C4 trace.jsonl without fabricating line numbers."""
     sources = _load_source_lines(module, samples_dir)
     records: list[NormalizedTraceRecord] = []
     trace_events: list[TraceEvent] = []
     malformed_lines: list[str] = []
+    sticky_file: str | None = None
+    sticky_para: str | None = None
+    sticky_prog: str | None = None
 
     for raw_line in raw_trace.splitlines():
-        if not raw_line.strip():
+        stripped = raw_line.strip()
+        if not stripped:
             continue
+
+        # Handle GnuCOBOL 3.x standalone header lines ("Source: '...'" / "Program-Id: PROG").
+        if stripped.lower().startswith("source:") and _TRACE_KV_LINE_RE.search(stripped) is None:
+            src_only = _TRACE_KV_SRC_RE.search(stripped)
+            if src_only:
+                sticky_file = _normalize_filename(src_only.group(1))
+                sticky_para = None
+            continue
+        if re.fullmatch(r"Program(?:-Id)?\s*[:=]\s*[A-Z0-9_-]+", stripped, re.IGNORECASE):
+            prog_only = _TRACE_KV_PROG_RE.match(stripped)
+            if prog_only:
+                sticky_prog = prog_only.group(1).upper()
+            continue
+
         parsed = _parse_single_trace_line(raw_line)
         if parsed is None:
             malformed_lines.append(raw_line)
             continue
 
         prog, para, fname, line_num = parsed
-        prog_name = prog or module.strip().upper()
+        if para is not None:
+            sticky_para = para
+        if fname is not None:
+            sticky_file = fname
+        elif line_num is not None and sticky_file is not None:
+            fname = sticky_file
+        if para is None and line_num is not None and sticky_para is not None:
+            para = sticky_para
+
+        prog_name = prog or sticky_prog or module.strip().upper()
         stmt = _lookup_statement(sources, fname, line_num)
         complete = bool(prog_name and para and fname and line_num is not None and line_num >= 1)
 

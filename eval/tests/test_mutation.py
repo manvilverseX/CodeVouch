@@ -64,3 +64,19 @@ def test_kill_rate_counts_killed_survived_and_invalid(tmp_path, monkeypatch):
 def test_parse_pit_xml():
     xml = "<mutations><mutation detected='true'/><mutation detected='false'/></mutations>"
     assert parse_pit_xml(xml) == {"killed": 1, "tested": 2, "kill_rate": "0.5000"}
+
+
+def test_every_valengn_mutant_applies_to_temp_copy():
+    from eval.mutation import valengn_request
+
+    source = _lf(SAMPLES_DIR / "VALENGN.cbl")
+    patches = sorted((MUTANTS_DIR / "VALENGN").glob("M-*.patch"))
+    assert len(patches) == 10
+    for patch in patches:
+        mutated = apply_patch(source, patch.read_text(encoding="utf-8"), filename="VALENGN.cbl")
+        assert mutated != source
+    assert _lf(SAMPLES_DIR / "VALENGN.cbl") == source
+
+    case = load_cases(MUTANTS_DIR / "VALENGN" / "cases.json")[0]
+    req = valengn_request(mutated, case)
+    assert req.entrypoint == "VALENGN_DRIVER.cbl"

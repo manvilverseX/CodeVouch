@@ -116,8 +116,12 @@ def format_valengn_input_line(fixture: CanonicalFixture) -> str:
 def build_valengn_workdir_files(
     fixture: CanonicalFixture,
     samples_dir: Path = DEFAULT_SAMPLES_DIR,
+    valengn_source: str | None = None,
 ) -> dict[str, str]:
-    """Assemble base64 workdir_files with unmodified VALENGN.cbl and ERRCODES.cpy."""
+    """Assemble base64 workdir_files with VALENGN.cbl and ERRCODES.cpy.
+
+    `valengn_source` replaces pinned VALENGN.cbl only in temporary mutation test sandboxes.
+    """
     valengn_path = samples_dir / "VALENGN.cbl"
     errcodes_path = samples_dir / "ERRCODES.cpy"
     if not valengn_path.is_file():
@@ -125,9 +129,14 @@ def build_valengn_workdir_files(
     if not errcodes_path.is_file():
         raise FileNotFoundError(f"Missing ERRCODES.cpy at {errcodes_path}")
 
+    cbl_text = (
+        valengn_source.replace("\r\n", "\n")
+        if valengn_source is not None
+        else valengn_path.read_text(encoding="utf-8").replace("\r\n", "\n")
+    )
     return {
         DRIVER_FILENAME: _b64_text(VALENGN_DRIVER_COBOL),
-        f"{SAMPLES_REL_INCLUDE}/VALENGN.cbl": _b64_bytes(valengn_path.read_bytes()),
+        f"{SAMPLES_REL_INCLUDE}/VALENGN.cbl": _b64_text(cbl_text),
         f"{SAMPLES_REL_INCLUDE}/ERRCODES.cpy": _b64_bytes(errcodes_path.read_bytes()),
         INPUT_FILENAME: _b64_text(format_valengn_input_line(fixture) + "\n"),
         "case.json": _b64_text(fixture.model_dump_json(indent=2)),
@@ -157,13 +166,18 @@ def build_valengn_run_request(
     case_source: Path | dict[str, Any],
     samples_dir: Path = DEFAULT_SAMPLES_DIR,
     job_id: str | None = None,
+    valengn_source: str | None = None,
 ) -> SandboxRunRequest:
     """Build a deterministic C1 run SandboxRunRequest with AS_OF_DATE clock pinning."""
     fixture = load_valengn_case(case_source)
     return SandboxRunRequest(
         job_id=job_id or f"valengn-run-{fixture.case_id}-{fixture.as_of_date}",
         kind=SandboxKind.RUN,
-        workdir_files=build_valengn_workdir_files(fixture, samples_dir=samples_dir),
+        workdir_files=build_valengn_workdir_files(
+            fixture,
+            samples_dir=samples_dir,
+            valengn_source=valengn_source,
+        ),
         entrypoint=DRIVER_FILENAME,
         args=[],
         env={"AS_OF_DATE": fixture.as_of_date},
