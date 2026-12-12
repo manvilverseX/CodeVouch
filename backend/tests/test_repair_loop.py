@@ -338,5 +338,55 @@ def test_repair_prompt_includes_execution_checklist_and_excludes_heldout() -> No
     assert "VALENGN-0003" in prompt
     assert "VALENGN-0007" not in prompt
     assert "VALENGN-0009" not in prompt
+    # Full C16 spec (canonical case.json keys and formatting rules) preserved inside repair prompt
+    assert "as_of_date" in prompt
+    assert "function_code" in prompt
+    assert "CaseJson.parseFile" in prompt
+
+
+def test_repair_skips_duplicate_baseline_when_initial_parity_supplied() -> None:
+    """When Stage 3 supplies initial_parity_results, repair must reuse them rather than re-running baseline."""
+    from backend.core.contracts import OutputChannel, ParityResult
+
+    calls: list[str] = []
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        assert "Stage 2 trace failure note" in prompt
+        return JAVA_TEMPLATE.replace("__VER__", "V1_FIXED"), 100, 50
+
+    def fake_sandbox(_target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        calls.append(f"{_target}:{req.kind.value}:{req.job_id}")
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=5)
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=5,
+            outputs={"INTEREST.RPT": base64.b64encode(b"OK").decode("ascii")},
+        )
+
+    precomputed = [
+        ParityResult(
+            case_id="INTCALC-0001",
+            channel=OutputChannel.INTEREST_RPT,
+            verdict=ParityVerdict.MISMATCH,
+            diffs=[],
+        )
+    ]
+    outcome = run_bounded_repair(
+        run_id="run-no-dup-base",
+        module="INTCALC",
+        initial_java_code=JAVA_TEMPLATE.replace("__VER__", "V0"),
+        fixtures=_repair_fixtures(1),
+        sources={"INTCALC.cbl": ["       GOBACK."]},
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+        stage2_context="Stage 2 trace failure note",
+        initial_parity_results=precomputed,
+    )
+    assert outcome.status == "repaired"
+    assert not any("baseline" in c for c in calls)
+    assert len(outcome.repair_prompts) == 1
 
 
