@@ -362,12 +362,15 @@ def run_baseline(
 
             heldout_results = score_heldout(module, java_source, heldout, sandbox_client or SandboxClient())
 
+    from backend.core.case_json import CASE_JSON_HELPER_SHA256
+
     manifest = {
         "run_id": run_id,
         "commit_sha": _git_sha(),
         "arm": norm_arm,
         "module": module.upper(),
         "model_ids": sorted(model_ids),
+        "case_json_helper_sha256": CASE_JSON_HELPER_SHA256,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,
         "cost_usd": f"{total_cost:.6f}",

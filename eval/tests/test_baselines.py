@@ -174,4 +174,6 @@ def test_sandbox_caller_sends_c1_request_and_does_not_retry_infra_errors(tmp_pat
         runs_dir=tmp_path,
     )
     assert (manifest["status"], manifest["retry_count"]) == ("infra_failed", 0)
+    from backend.core.case_json import CASE_JSON_HELPER_SHA256
+    assert manifest["case_json_helper_sha256"] == CASE_JSON_HELPER_SHA256
 

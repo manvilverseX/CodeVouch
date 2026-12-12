@@ -434,3 +434,97 @@ def test_stage3_prompts_include_canonical_c2_case_json_schema() -> None:
         assert key in prompts["VALENGN"]
     for key in ("as_of_date", "inputs", "accounts", "ACCT-CURRENT-BAL"):
         assert key in prompts["INTCALC"]
+
+
+def test_case_json_helper_integrity_and_identical_across_arms() -> None:
+    from backend.core.case_json import CASE_JSON_HELPER_PATH, CASE_JSON_HELPER_SHA256, CASE_JSON_JAVA
+    from backend.stages.stage3_translate import build_java_run_request, c16_translation_spec
+    from eval.baselines import build_c16_prompt, java_request
+
+    # Pure JSON parsing/access only — zero COBOL domain logic, rounding, or date math.
+    for forbidden in ("VALENGN", "INTCALC", "RoundingMode", "HALF_UP", "Clock", "LocalDate", "ChronoUnit"):
+        assert forbidden not in CASE_JSON_JAVA
+
+    case_dict = {
+        "case_id": "VALENGN-0007",
+        "module": "VALENGN",
+        "split": "heldout",
+        "as_of_date": "20260329",
+        "origin": "boundary",
+        "inputs": {"function_code": "LUHN", "input_data": "4539148803436468".ljust(80)},
+    }
+    stage3_req = build_java_run_request(
+        module="VALENGN",
+        java_code="package com.codevouch.gen.valengn; public class ValengnTranslation { public static void main(String[] a) {} }",
+        case_json=json.dumps(case_dict),
+        as_of_date="20260329",
+        job_id="s3-job",
+    )
+    baseline_req = java_request(
+        "VALENGN",
+        "package com.codevouch.gen.valengn; public class ValengnTranslation { public static void main(String[] a) {} }",
+        case_dict,
+    )
+
+    assert CASE_JSON_HELPER_PATH in stage3_req.workdir_files
+    assert CASE_JSON_HELPER_PATH in baseline_req.workdir_files
+    assert stage3_req.workdir_files[CASE_JSON_HELPER_PATH] == baseline_req.workdir_files[CASE_JSON_HELPER_PATH]
+    decoded_helper = base64.b64decode(stage3_req.workdir_files[CASE_JSON_HELPER_PATH]).decode("utf-8")
+    assert decoded_helper == CASE_JSON_JAVA
+    assert len(CASE_JSON_HELPER_SHA256) == 64
+
+    b0_b1_prompt = build_c16_prompt("VALENGN", "       GOBACK.", {})
+    assert c16_translation_spec("VALENGN") in b0_b1_prompt
+    assert "CaseJson.parseFile" in c16_translation_spec("VALENGN")
+
+
+def test_case_json_compiles_and_runs_with_translation_in_java_runner() -> None:
+    """Actual sandbox compilation compiles both CaseJson.java and ValengnTranslation.java together."""
+    import shutil
+    from fastapi.testclient import TestClient
+    from backend.sandboxes.java_jacoco import runner as java_runner
+    from backend.stages.stage3_translate import build_java_run_request
+
+    if shutil.which("javac") is None:
+        pytest.skip("Host javac not installed; sandbox-java container verification runs in Docker step")
+
+    translation = (
+        "package com.codevouch.gen.valengn;\n"
+        "import com.codevouch.gen.CaseJson;\n"
+        "import java.nio.file.Path;\n"
+        "import java.util.Map;\n"
+        "public class ValengnTranslation {\n"
+        "    public static void main(String[] args) throws Exception {\n"
+        "        Map<String, Object> root = CaseJson.parseFile(Path.of(args[0]));\n"
+        "        Map<String, Object> inputs = CaseJson.getObject(root, \"inputs\");\n"
+        "        String fn = CaseJson.getString(inputs, \"function_code\", \"\");\n"
+        "        String data = CaseJson.getString(inputs, \"input_data\", \"\");\n"
+        "        String dt = CaseJson.getString(root, \"as_of_date\", \"\");\n"
+        "        System.out.println(fn + \"|\" + data.length() + \"|\" + dt);\n"
+        "    }\n"
+        "}\n"
+    )
+    case_dict = {
+        "case_id": "VALENGN-0007",
+        "module": "VALENGN",
+        "split": "heldout",
+        "as_of_date": "20260329",
+        "origin": "boundary",
+        "inputs": {"function_code": "LUHN", "input_data": "4539148803436468".ljust(80)},
+    }
+    req = build_java_run_request(
+        module="VALENGN",
+        java_code=translation,
+        case_json=json.dumps(case_dict),
+        as_of_date="20260329",
+        job_id="casejson-real-compile",
+    )
+    resp = TestClient(java_runner.app).post("/run", json=req.model_dump(mode="json"))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["exit_code"] == 0
+    stdout = base64.b64decode(body["outputs"]["stdout"]).decode("utf-8").strip()
+    assert stdout == "LUHN|80|20260329"
+
+

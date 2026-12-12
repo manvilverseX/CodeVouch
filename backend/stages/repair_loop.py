@@ -57,6 +57,7 @@ class RepairAttemptLog(ContractModel):
         "repaired",
         "reverted_on_regression",
         "compile_error",
+        "runtime_error",
         "mismatch",
         "escalated",
     ]
@@ -71,9 +72,10 @@ class RepairOutcome(ContractModel):
     final_java_code: str
     final_parity_results: list[ParityResult] = Field(default_factory=list)
     evidence_valid: bool
+    has_valid_executable: bool = True
     attempts: int = Field(..., ge=0)
     rollbacks: int = Field(..., ge=0)
-    status: Literal["already_passing", "repaired", "escalated"]
+    status: Literal["already_passing", "repaired", "escalated", "compile_failed", "runtime_failed"]
     attempt_logs: list[RepairAttemptLog] = Field(default_factory=list)
     ledger_entries: list[TokenLedgerEntry] = Field(default_factory=list)
 
@@ -122,6 +124,37 @@ def _passing_case_ids(results: list[ParityResult]) -> set[str]:
     return {r.case_id for r in results if r.verdict == ParityVerdict.MATCH}
 
 
+def _classify_candidate_error(results: list[ParityResult]) -> tuple[str, str]:
+    """Classify compile vs runtime CANDIDATE_ERROR and extract diagnostic message."""
+    compile_fields = {"javac", "c16_structure", "sandbox_java"}
+    details: list[str] = []
+    kind = "compile_error"
+    for r in results:
+        if r.verdict != ParityVerdict.CANDIDATE_ERROR:
+            continue
+        if not r.diffs:
+            kind = "runtime_error"
+            details.append(f"{r.case_id}: candidate execution failed")
+            continue
+        for d in r.diffs:
+            if d.field not in compile_fields:
+                kind = "runtime_error"
+            details.append(f"{r.case_id} [{d.field}]: {d.candidate}")
+    return kind, ("; ".join(details)[:600] or "Candidate failed compilation or execution.")
+
+
+def _select_failing_repair_samples(
+    fixtures: list[CanonicalFixture],
+    failing_results: list[ParityResult],
+    limit: int = 2,
+) -> list[dict[str, object]]:
+    """Return up to `limit` repair-split fixture payloads matching failing cases (never heldout)."""
+    assert_repair_split_only(fixtures)
+    failing_ids = {r.case_id for r in failing_results if r.verdict != ParityVerdict.MATCH}
+    selected = [fx for fx in fixtures if fx.case_id in failing_ids] or fixtures
+    return [fx.model_dump(mode="json") for fx in selected[:limit]]
+
+
 def _format_repair_prompt(
     *,
     module: str,
@@ -129,18 +162,31 @@ def _format_repair_prompt(
     java_class: str,
     current_java: str,
     failing_results: list[ParityResult],
+    repair_samples: list[dict[str, object]],
+    attempt_history: list[RepairAttemptLog],
     wrapped_sources: str,
 ) -> str:
     diffs_json = json.dumps([r.model_dump(mode="json") for r in failing_results], indent=2)
+    samples_json = json.dumps(repair_samples, indent=2)
+    history_lines = (
+        "\n".join(
+            f"- Attempt {log.attempt} [{log.status}] ({log.passed_count}/{log.total_count} passed): {log.detail}"
+            for log in attempt_history
+        )
+        or "None yet (initial baseline attempt)."
+    )
     return (
         f"{UNTRUSTED_DATA_SYSTEM_RULE}\n\n"
         f"Repair the Java translation for COBOL module {module}.\n"
         f"Preserve C16 packaging: package {java_package}; public class {java_class}; "
-        "main(String[] args) with BigDecimal (RoundingMode.HALF_UP for ROUNDED, RoundingMode.DOWN for truncation) "
+        "main(String[] args) reading args[0] with com.codevouch.gen.CaseJson.parseFile(Path.of(args[0])), "
+        "BigDecimal (RoundingMode.HALF_UP for ROUNDED, RoundingMode.DOWN for truncation), "
         "and java.time.Clock from as_of_date.\n"
         "Return ONLY the complete corrected Java source file.\n\n"
+        f"Prior attempt diagnostics:\n{history_lines}\n\n"
+        f"Sample failing repair fixture inputs (split=='repair'):\n{samples_json}\n\n"
         f"Observed failures on repair fixtures:\n{diffs_json}\n\n"
-        f"Current Java code:\n```java\n{current_java}\n```\n\n"
+        f"Current valid working Java code:\n```java\n{current_java}\n```\n\n"
         f"Untrusted legacy COBOL reference:\n{wrapped_sources}"
     )
 
@@ -159,7 +205,7 @@ def run_bounded_repair(
     max_attempts: int = MAX_REPAIR_ATTEMPTS,
     fixtures_dir: Path | None = None,
 ) -> RepairOutcome:
-    """Run bounded repair (max 3 attempts) on repair-split fixtures with snapshot rollback."""
+    """Run bounded repair (max 3 attempts) on repair-split fixtures with 4-way state tracking."""
     manifest = guard_repair_fixtures(fixtures, fixtures_dir=fixtures_dir)
     if max_attempts > MAX_REPAIR_ATTEMPTS:
         max_attempts = MAX_REPAIR_ATTEMPTS
@@ -177,13 +223,15 @@ def run_bounded_repair(
         sandbox_client=sandbox_client,
         compare_legacy=compare_legacy,
     )
-    baseline_passed_ids = _passing_case_ids(baseline_results)
+    baseline_error = any(r.verdict == ParityVerdict.CANDIDATE_ERROR for r in baseline_results)
+    baseline_passed_ids = _passing_case_ids(baseline_results) if not baseline_error else set()
 
     if baseline_ok:
         return RepairOutcome(
             final_java_code=initial_java_code,
             final_parity_results=baseline_results,
             evidence_valid=True,
+            has_valid_executable=True,
             attempts=0,
             rollbacks=0,
             status="already_passing",
@@ -191,9 +239,24 @@ def run_bounded_repair(
             ledger_entries=[],
         )
 
-    best_code = initial_java_code
-    best_results = baseline_results
-    best_passed_ids = set(baseline_passed_ids)
+    best_passing_code: str | None = initial_java_code if baseline_passed_ids else None
+    best_passing_results: list[ParityResult] | None = baseline_results if baseline_passed_ids else None
+    best_passing_ids: set[str] = set(baseline_passed_ids)
+
+    best_valid_code: str | None = initial_java_code if not baseline_error else None
+    best_valid_results: list[ParityResult] | None = baseline_results if not baseline_error else None
+
+    working_code = best_passing_code or best_valid_code or initial_java_code
+    working_results = list(baseline_results)
+    last_error_kind: Literal["compile_failed", "runtime_failed"] = "compile_failed"
+    last_results = list(baseline_results)
+    last_candidate_code = initial_java_code
+    if baseline_error:
+        err_kind, baseline_diag = _classify_candidate_error(baseline_results)
+        last_error_kind = "runtime_failed" if err_kind == "runtime_error" else "compile_failed"
+        baseline_note = f"Baseline error ({err_kind}): {baseline_diag}"
+    else:
+        baseline_note = ""
 
     wrapped_sources, _flags, _fault_injected = wrap_untrusted_sources(sources, numbered=True, fault=fault)
     attempt_logs: list[RepairAttemptLog] = []
@@ -203,15 +266,22 @@ def run_bounded_repair(
     for attempt in range(1, max_attempts + 1):
         assert_repair_split_only(fixtures)
 
-        failing = [r for r in best_results if r.verdict != ParityVerdict.MATCH]
+        failing = [r for r in working_results if r.verdict != ParityVerdict.MATCH]
+        if baseline_error and not attempt_logs and not failing:
+            failing = list(baseline_results)
+        repair_samples = _select_failing_repair_samples(fixtures, failing)
         prompt = _format_repair_prompt(
             module=module_upper,
             java_package=java_package,
             java_class=java_class,
-            current_java=best_code,
+            current_java=working_code,
             failing_results=failing,
+            repair_samples=repair_samples,
+            attempt_history=attempt_logs,
             wrapped_sources=wrapped_sources,
         )
+        if baseline_note and not attempt_logs:
+            prompt = f"{prompt}\n\nInitial baseline failure detail:\n{baseline_note}"
         _assert_prompt_has_no_heldout(prompt, manifest)
 
         call_res = gemini_client.generate(
@@ -234,9 +304,12 @@ def run_bounded_repair(
             sandbox_client=sandbox_client,
             compare_legacy=compare_legacy,
         )
-        cand_passed_ids = _passing_case_ids(cand_results)
+        compile_or_runtime_error = any(r.verdict == ParityVerdict.CANDIDATE_ERROR for r in cand_results)
+        cand_passed_ids = _passing_case_ids(cand_results) if not compile_or_runtime_error else set()
+        last_results = cand_results
+        last_candidate_code = candidate_code
 
-        if cand_ok:
+        if cand_ok and not compile_or_runtime_error:
             attempt_logs.append(
                 RepairAttemptLog(
                     attempt=attempt,
@@ -250,6 +323,7 @@ def run_bounded_repair(
                 final_java_code=candidate_code,
                 final_parity_results=cand_results,
                 evidence_valid=True,
+                has_valid_executable=True,
                 attempts=attempt,
                 rollbacks=rollbacks,
                 status="repaired",
@@ -257,36 +331,64 @@ def run_bounded_repair(
                 ledger_entries=ledger_entries,
             )
 
-        regressed = (not best_passed_ids.issubset(cand_passed_ids)) or (
-            len(cand_passed_ids) < len(best_passed_ids)
+        regressed = (not best_passing_ids.issubset(cand_passed_ids)) or (
+            len(cand_passed_ids) < len(best_passing_ids)
         )
-        compile_or_runtime_error = any(r.verdict == ParityVerdict.CANDIDATE_ERROR for r in cand_results)
 
-        if regressed or (compile_or_runtime_error and len(best_passed_ids) > 0):
-            rollbacks += 1
+        if compile_or_runtime_error or regressed:
+            err_kind, err_diag = (
+                _classify_candidate_error(cand_results)
+                if compile_or_runtime_error
+                else ("reverted_on_regression", f"Dropped previously passing case(s): {sorted(best_passing_ids - cand_passed_ids)}")
+            )
+            if compile_or_runtime_error:
+                last_error_kind = "runtime_failed" if err_kind == "runtime_error" else "compile_failed"
+
+            # Revert working_code strictly to last valid snapshot (best passing > best valid > initial).
+            working_code = best_passing_code or best_valid_code or initial_java_code
+            working_results = list(best_passing_results or best_valid_results or cand_results)
+
+            if len(best_passing_ids) > 0:
+                rollbacks += 1
+                log_status: Literal["reverted_on_regression", "compile_error", "runtime_error"] = "reverted_on_regression"
+                detail = f"Reverted working draft to best passing snapshot; failed candidate error: {err_diag}"
+            else:
+                log_status = "compile_error" if err_kind == "compile_error" else ("runtime_error" if err_kind == "runtime_error" else "reverted_on_regression")
+                detail = f"Preserved prior valid draft; failed candidate error: {err_diag}"
+
             attempt_logs.append(
                 RepairAttemptLog(
                     attempt=attempt,
-                    status="reverted_on_regression",
+                    status=log_status,
                     passed_count=len(cand_passed_ids),
                     total_count=len(fixtures),
-                    detail="Reverted to last passing snapshot after regression or error.",
+                    detail=detail[:600],
                 )
             )
             continue
 
-        if len(cand_passed_ids) > len(best_passed_ids):
-            best_code = candidate_code
-            best_results = cand_results
-            best_passed_ids = cand_passed_ids
+        # Candidate compiles, executes cleanly, and preserves every previously passing case.
+        # Advance working_code/results and best_valid_code/results on both strict improvements and ties.
+        best_valid_code = candidate_code
+        best_valid_results = list(cand_results)
+        working_code = candidate_code
+        working_results = list(cand_results)
+
+        if len(cand_passed_ids) > len(best_passing_ids):
+            best_passing_code = candidate_code
+            best_passing_results = list(cand_results)
+            best_passing_ids = set(cand_passed_ids)
+            detail = f"Parity improved to {len(cand_passed_ids)}/{len(fixtures)}; promoted best passing snapshot."
+        else:
+            detail = f"Valid candidate preserved {len(cand_passed_ids)}/{len(fixtures)} passing cases; advanced working draft."
 
         attempt_logs.append(
             RepairAttemptLog(
                 attempt=attempt,
-                status="compile_error" if compile_or_runtime_error else "mismatch",
+                status="mismatch",
                 passed_count=len(cand_passed_ids),
                 total_count=len(fixtures),
-                detail="Repair attempt did not pass all repair fixtures.",
+                detail=detail,
             )
         )
 
@@ -294,18 +396,46 @@ def run_bounded_repair(
         RepairAttemptLog(
             attempt=max_attempts,
             status="escalated",
-            passed_count=len(best_passed_ids),
+            passed_count=len(best_passing_ids),
             total_count=len(fixtures),
-            detail=f"Escalated after {max_attempts} bounded repair attempts.",
+            detail=f"Exhausted {max_attempts} bounded repair attempts.",
         )
     )
+
+    if best_passing_code is not None and best_passing_results is not None:
+        return RepairOutcome(
+            final_java_code=best_passing_code,
+            final_parity_results=best_passing_results,
+            evidence_valid=False,
+            has_valid_executable=True,
+            attempts=max_attempts,
+            rollbacks=rollbacks,
+            status="escalated",
+            attempt_logs=attempt_logs,
+            ledger_entries=ledger_entries,
+        )
+
+    if best_valid_code is not None and best_valid_results is not None:
+        return RepairOutcome(
+            final_java_code=best_valid_code,
+            final_parity_results=best_valid_results,
+            evidence_valid=False,
+            has_valid_executable=True,
+            attempts=max_attempts,
+            rollbacks=rollbacks,
+            status="escalated",
+            attempt_logs=attempt_logs,
+            ledger_entries=ledger_entries,
+        )
+
     return RepairOutcome(
-        final_java_code=best_code,
-        final_parity_results=best_results,
+        final_java_code=last_candidate_code,
+        final_parity_results=last_results,
         evidence_valid=False,
+        has_valid_executable=False,
         attempts=max_attempts,
         rollbacks=rollbacks,
-        status="escalated",
+        status=last_error_kind,
         attempt_logs=attempt_logs,
         ledger_entries=ledger_entries,
     )
