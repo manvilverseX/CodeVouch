@@ -146,6 +146,46 @@
         }
       }
     },
+    "/api/benchmarks/run": {
+      "post": {
+        "tags": [
+          "audit"
+        ],
+        "summary": "Run Benchmark Endpoint",
+        "description": "Execute a B0/B1 baseline run, write reports/runs/<run_id>.jsonl, and record an audit event.",
+        "operationId": "run_benchmark_endpoint_api_benchmarks_run_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BenchmarkRunRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/health": {
       "get": {
         "tags": [
@@ -626,6 +666,57 @@
         ],
         "title": "AuditTrailResponse",
         "description": "Response schema for GET /api/runs/{run_id}/audit."
+      },
+      "BenchmarkRunRequest": {
+        "properties": {
+          "arm": {
+            "type": "string",
+            "enum": [
+              "B0",
+              "B1",
+              "B2"
+            ],
+            "title": "Arm"
+          },
+          "module": {
+            "type": "string",
+            "title": "Module",
+            "default": "VALENGN"
+          },
+          "run_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Run Id"
+          },
+          "cases": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cases"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "arm"
+        ],
+        "title": "BenchmarkRunRequest",
+        "description": "Request schema for POST /api/benchmarks/run."
       },
       "CanonicalFixture": {
         "properties": {

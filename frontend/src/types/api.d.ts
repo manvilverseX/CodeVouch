@@ -44,6 +44,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/benchmarks/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Run Benchmark Endpoint
+         * @description Execute a B0/B1 baseline run, write reports/runs/<run_id>.jsonl, and record an audit event.
+         */
+        post: operations["run_benchmark_endpoint_api_benchmarks_run_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/health": {
         parameters: {
             query?: never;
@@ -195,6 +215,28 @@ export interface components {
             tamper_detail?: string | null;
             /** Events */
             events: components["schemas"]["AuditEvent"][];
+        };
+        /**
+         * BenchmarkRunRequest
+         * @description Request schema for POST /api/benchmarks/run.
+         */
+        BenchmarkRunRequest: {
+            /**
+             * Arm
+             * @enum {string}
+             */
+            arm: "B0" | "B1" | "B2";
+            /**
+             * Module
+             * @default VALENGN
+             */
+            module: string;
+            /** Run Id */
+            run_id?: string | null;
+            /** Cases */
+            cases?: {
+                [key: string]: unknown;
+            }[] | null;
         };
         /** CanonicalFixture */
         CanonicalFixture: {
@@ -598,6 +640,39 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    run_benchmark_endpoint_api_benchmarks_run_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BenchmarkRunRequest"];
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {

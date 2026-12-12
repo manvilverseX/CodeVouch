@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from backend.audit.db import AuditBase, get_engine, resolve_database_url
 from backend.audit.ledger import append_event
@@ -123,6 +124,89 @@ def _ensure_sqlite_audit_table() -> None:
             AuditBase.metadata.create_all(bind=engine)
 
 
+def _ensure_run_snapshots_table():
+    """Ensure lightweight ANSI SQL persistence table for runs + fixtures exists on audit DB."""
+    engine = get_engine()
+    if not inspect(engine).has_table("run_snapshots"):
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS run_snapshots ("
+                    "run_id VARCHAR(64) PRIMARY KEY, "
+                    "run_json TEXT NOT NULL, "
+                    "fixtures_json TEXT NOT NULL, "
+                    "updated_at VARCHAR(64) NOT NULL"
+                    ")"
+                )
+            )
+    return engine
+
+
+def _persist_run_snapshot(run: RunResponse, fixtures: list[CanonicalFixture]) -> None:
+    try:
+        engine = _ensure_run_snapshots_table()
+        run_id_str = str(run.run_id)
+        run_payload = run.model_dump_json()
+        fixtures_payload = json.dumps([fx.model_dump(mode="json") for fx in fixtures])
+        updated_str = run.updated_at.isoformat()
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM run_snapshots WHERE run_id = :run_id"), {"run_id": run_id_str})
+            conn.execute(
+                text(
+                    "INSERT INTO run_snapshots (run_id, run_json, fixtures_json, updated_at) "
+                    "VALUES (:run_id, :run_json, :fixtures_json, :updated_at)"
+                ),
+                {
+                    "run_id": run_id_str,
+                    "run_json": run_payload,
+                    "fixtures_json": fixtures_payload,
+                    "updated_at": updated_str,
+                },
+            )
+    except Exception:
+        pass
+
+
+def _load_all_run_snapshots() -> tuple[dict[UUID, RunResponse], dict[UUID, list[CanonicalFixture]]]:
+    runs: dict[UUID, RunResponse] = {}
+    fixtures_map: dict[UUID, list[CanonicalFixture]] = {}
+    try:
+        engine = _ensure_run_snapshots_table()
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT run_id, run_json, fixtures_json FROM run_snapshots ORDER BY updated_at ASC")
+            ).fetchall()
+        for rid_raw, run_json, fixtures_json in rows:
+            try:
+                rid = UUID(str(rid_raw))
+                runs[rid] = RunResponse.model_validate_json(run_json)
+                raw_fx = json.loads(fixtures_json) if fixtures_json else []
+                fixtures_map[rid] = [CanonicalFixture.model_validate(item) for item in raw_fx]
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return runs, fixtures_map
+
+
+def _load_single_run_snapshot(run_id: UUID) -> tuple[RunResponse | None, list[CanonicalFixture] | None]:
+    try:
+        engine = _ensure_run_snapshots_table()
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT run_json, fixtures_json FROM run_snapshots WHERE run_id = :run_id"),
+                {"run_id": str(run_id)},
+            ).fetchone()
+        if row is None:
+            return None, None
+        run_obj = RunResponse.model_validate_json(row[0])
+        raw_fx = json.loads(row[1]) if row[1] else []
+        fx_list = [CanonicalFixture.model_validate(item) for item in raw_fx]
+        return run_obj, fx_list
+    except Exception:
+        return None, None
+
+
 def _record_run_failure(run_id: str, module: str, code: str, message: str) -> None:
     """Append a run_failed C8 event so failed runs leave evidence too. Never masks the original error."""
     try:
@@ -192,8 +276,25 @@ def create_app(
     active_gemini = gemini_client or GeminiClient()
     active_sandbox = sandbox_client or SandboxClient()
 
-    runs_store: dict[UUID, RunResponse] = {}
-    run_fixtures_store: dict[UUID, list[CanonicalFixture]] = {}
+    runs_store, run_fixtures_store = _load_all_run_snapshots()
+
+    def _get_persisted_run(run_id: UUID) -> RunResponse | None:
+        run = runs_store.get(run_id)
+        if run is not None:
+            return run
+        loaded_run, loaded_fx = _load_single_run_snapshot(run_id)
+        if loaded_run is not None:
+            runs_store[run_id] = loaded_run
+            if loaded_fx is not None:
+                run_fixtures_store[run_id] = loaded_fx
+        return loaded_run
+
+    def _save_persisted_run(run: RunResponse, fixtures: list[CanonicalFixture] | None = None) -> None:
+        runs_store[run.run_id] = run
+        if fixtures is not None:
+            run_fixtures_store[run.run_id] = fixtures
+        active_fx = run_fixtures_store.get(run.run_id, [])
+        _persist_run_snapshot(run, active_fx)
 
     @application.exception_handler(APIError)
     async def handle_api_error(_request: Request, exc: APIError) -> JSONResponse:
@@ -267,11 +368,14 @@ def create_app(
             created_at=now,
             updated_at=now,
         )
-        runs_store[run.run_id] = run
+        _save_persisted_run(run, [])
         return run
 
     @application.get("/api/runs", response_model=list[RunResponse], tags=["runs"])
     async def list_runs() -> list[RunResponse]:
+        persisted, _fx = _load_all_run_snapshots()
+        if persisted:
+            runs_store.update(persisted)
         return list(runs_store.values())
 
     @application.get(
@@ -281,7 +385,7 @@ def create_app(
         tags=["runs"],
     )
     async def get_run(run_id: UUID) -> RunResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -300,7 +404,7 @@ def create_app(
         run_id: UUID,
         payload: RunExecuteRequest | None = Body(default=None),
     ) -> RunExecuteResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -482,7 +586,7 @@ def create_app(
                 "audit_event_count": (ev_last.seq + 1) if ev_last.seq is not None else run.audit_event_count + len(ledger_entries),
             }
         )
-        runs_store[run_id] = updated_run
+        _save_persisted_run(updated_run, fixtures)
         return RunExecuteResponse(run=updated_run, rules=rules, changes=changes)
 
     @application.get(
@@ -492,7 +596,7 @@ def create_app(
         tags=["changes"],
     )
     async def list_run_changes(run_id: UUID) -> ChangeListResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -512,7 +616,7 @@ def create_app(
         change_id: str,
         payload: ChangeReviewRequest,
     ) -> ChangeReviewResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -604,7 +708,7 @@ def create_app(
         new_head = ev.event_hash
         new_count = (ev.seq + 1) if ev.seq is not None else run.audit_event_count + 1
 
-        runs_store[run_id] = run.model_copy(
+        persisted_run = run.model_copy(
             update={
                 "changes": new_changes,
                 "parity_results": all_parity,
@@ -613,6 +717,7 @@ def create_app(
                 "audit_event_count": new_count,
             }
         )
+        _save_persisted_run(persisted_run)
         return ChangeReviewResponse(
             change=updated_change,
             reverify_triggered=reverify_triggered,

@@ -339,7 +339,7 @@ export function BaselineShowdownPanel({
             {EVAL_SNAPSHOT.scoredRunsRecorded} / {EVAL_SNAPSHOT.scoredRunsTarget} recorded
           </div>
           <p className="mt-0.5 text-xs text-[#DFBDBA]">
-            From <code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> ({EVAL_SNAPSHOT.protocolNote})
+            From <code className="font-mono text-[#F5DABF]">eval/RESULTS_REMEDIATION.md</code> ({EVAL_SNAPSHOT.protocolNote})
           </p>
         </div>
 
@@ -600,8 +600,8 @@ export function BaselineShowdownPanel({
                 Mutation Testing Results ({mutationRun.runId})
               </h2>
               <p className="text-xs text-[#DFBDBA]">
-                Repository snapshot from <code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> and{' '}
-                <code className="font-mono text-[#F5DABF]">reports/runs/mutation-intcalc-001.jsonl</code>
+                Repository snapshot from <code className="font-mono text-[#F5DABF]">eval/RESULTS_REMEDIATION.md</code> and{' '}
+                <code className="font-mono text-[#F5DABF]">reports/runs/remediation/rem-mutation-intcalc.jsonl</code>
               </p>
             </div>
           </div>

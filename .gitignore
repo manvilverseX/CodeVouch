@@ -35,3 +35,7 @@ Thumbs.db
 *.log
 *.db
 pgdata/
+
+# Live runtime artifacts (keep committed remediation suite)
+reports/artifacts/*
+!reports/artifacts/remediation/
