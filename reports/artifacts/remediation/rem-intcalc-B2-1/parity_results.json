@@ -1,0 +1,71 @@
+[
+  {
+    "case_id": "INTCALC-0001",
+    "channel": "INTEREST.RPT",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "INTCALC-0002",
+    "channel": "INTEREST.RPT",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "INTCALC-0003",
+    "channel": "INTEREST.RPT",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "INTCALC-0006",
+    "channel": "INTEREST.RPT",
+    "verdict": "mismatch",
+    "diffs": [
+      {
+        "record": 1,
+        "field": "BAL",
+        "pic": "S9(13)V99",
+        "legacy": "$9,999,999,999.99",
+        "candidate": ",999,999,999.99",
+        "kind": "truncation",
+        "legacy_source": {
+          "file": "INTCALC.cbl",
+          "line": 588
+        },
+        "candidate_source": null
+      },
+      {
+        "record": 1,
+        "field": "NEW-BAL",
+        "pic": "S9(13)V99",
+        "legacy": "$10,045,208,333.32",
+        "candidate": ",045,208,333.32",
+        "kind": "truncation",
+        "legacy_source": {
+          "file": "INTCALC.cbl",
+          "line": 593
+        },
+        "candidate_source": null
+      }
+    ]
+  },
+  {
+    "case_id": "INTCALC-0007",
+    "channel": "INTEREST.RPT",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "INTCALC-0008",
+    "channel": "INTEREST.RPT",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "INTCALC-0009",
+    "channel": "INTEREST.RPT",
+    "verdict": "match",
+    "diffs": []
+  }
+]

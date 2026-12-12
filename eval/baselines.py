@@ -272,6 +272,7 @@ def run_baseline(
     error_msg: str | None = None
     case_verdicts: list[dict[str, Any]] = []
 
+    stage2_meta: dict[str, Any] | None = None
     if norm_arm == "B2":
         from backend.core.gemini_client import GeminiClient
         from backend.core.sandbox_client import SandboxClient
@@ -284,6 +285,7 @@ def run_baseline(
             java_source, status, error_msg = result["java_source"], result["status"], result["error"]
             retry_count, rollback_count = result["retry_count"], result["rollback_count"]
             repair_status = result["repair_status"]
+            stage2_meta = result.get("stage2")
         except Exception as exc:
             status = "llm_failed"
             error_msg = str(exc)
@@ -353,7 +355,7 @@ def run_baseline(
 
     heldout_results: list[dict[str, str]] = []
     if heldout:
-        if status in {"llm_failed", "compile_failed"}:
+        if status in {"llm_failed", "compile_failed", "stage2_failed"} or not java_source.strip():
             # No runnable Java: every held-out case counts as failed, none are dropped.
             heldout_results = [{"case_id": c["case_id"], "verdict": "candidate_error"} for c in heldout]
         else:
@@ -388,6 +390,8 @@ def run_baseline(
         "cases": case_verdicts,
         "error": error_msg,
     }
+    if stage2_meta is not None:
+        manifest["stage2"] = stage2_meta
 
     runs_dir = runs_dir or RUNS_DIR
     runs_dir.mkdir(parents=True, exist_ok=True)

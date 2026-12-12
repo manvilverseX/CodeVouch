@@ -1,0 +1,215 @@
+[
+  {
+    "rule_id": "R-INTCALC-001",
+    "module": "INTCALC",
+    "statement": "Store current date formatted as YYYYMMDD into WS-CURRENT-DATE-INT using FUNCTION CURRENT-DATE.",
+    "category": "io",
+    "lines": [
+      {
+        "file": "INTCALC.cbl",
+        "start": 266,
+        "end": 267
+      }
+    ],
+    "risk_flags": [],
+    "comment_claims": [],
+    "verified_symbols": [
+      "CURRENT-DATE",
+      "DATEUTIL.cpy:WS-CURRENT-DATE-INT",
+      "MOVE",
+      "WS-CURRENT-DATE-INT"
+    ],
+    "static_verified": true
+  },
+  {
+    "rule_id": "R-INTCALC-002",
+    "module": "INTCALC",
+    "statement": "Select day-count convention ACT/360 for Money Market and CD account types.",
+    "category": "daycount",
+    "lines": [
+      {
+        "file": "INTCALC.cbl",
+        "start": 526,
+        "end": 529
+      }
+    ],
+    "risk_flags": [],
+    "comment_claims": [],
+    "verified_symbols": [
+      "ACCT-IS-CD",
+      "ACCT-IS-MONEY-MARKET",
+      "ACCTREC.cpy:ACCT-IS-CD",
+      "ACCTREC.cpy:ACCT-IS-MONEY-MARKET",
+      "MOVE",
+      "SET",
+      "WHEN",
+      "WS-DC-ACT-360",
+      "WS-DC-CONVENTION"
+    ],
+    "static_verified": true
+  },
+  {
+    "rule_id": "R-INTCALC-003",
+    "module": "INTCALC",
+    "statement": "Select day-count convention ACT/365 for Checking, Savings, and other unrecognized account types.",
+    "category": "daycount",
+    "lines": [
+      {
+        "file": "INTCALC.cbl",
+        "start": 522,
+        "end": 525
+      },
+      {
+        "file": "INTCALC.cbl",
+        "start": 534,
+        "end": 536
+      }
+    ],
+    "risk_flags": [],
+    "comment_claims": [],
+    "verified_symbols": [
+      "ACCT-IS-CHECKING",
+      "ACCT-IS-SAVINGS",
+      "ACCTREC.cpy:ACCT-IS-CHECKING",
+      "ACCTREC.cpy:ACCT-IS-SAVINGS",
+      "MOVE",
+      "SET",
+      "WHEN",
+      "WS-DC-ACT-365",
+      "WS-DC-CONVENTION"
+    ],
+    "static_verified": true
+  },
+  {
+    "rule_id": "R-INTCALC-004",
+    "module": "INTCALC",
+    "statement": "Select day-count convention 30/360 for Loan and Mortgage account types.",
+    "category": "daycount",
+    "lines": [
+      {
+        "file": "INTCALC.cbl",
+        "start": 530,
+        "end": 533
+      }
+    ],
+    "risk_flags": [],
+    "comment_claims": [],
+    "verified_symbols": [
+      "ACCT-IS-LOAN",
+      "ACCT-IS-MORTGAGE",
+      "ACCTREC.cpy:ACCT-IS-LOAN",
+      "ACCTREC.cpy:ACCT-IS-MORTGAGE",
+      "MOVE",
+      "SET",
+      "WHEN",
+      "WS-DC-30-360",
+      "WS-DC-CONVENTION"
+    ],
+    "static_verified": true
+  },
+  {
+    "rule_id": "R-INTCALC-005",
+    "module": "INTCALC",
+    "statement": "Calculate actual days between start date and end date using the difference of their integer dates via FUNCTION INTEGER-OF-DATE.",
+    "category": "daycount",
+    "lines": [
+      {
+        "file": "INTCALC.cbl",
+        "start": 401,
+        "end": 404
+      }
+    ],
+    "risk_flags": [],
+    "comment_claims": [],
+    "verified_symbols": [
+      "COMPUTE",
+      "INTEGER-OF-DATE",
+      "WS-DC-ACTUAL-DAYS",
+      "WS-DC-END-DATE",
+      "WS-DC-START-DATE"
+    ],
+    "static_verified": true
+  },
+  {
+    "rule_id": "R-INTCALC-006",
+    "module": "INTCALC",
+    "statement": "Apply US 30/360 day-count adjustment rules: if start day D1 is 31, set D1 to 30; if D1 is 30 and end day D2 is 31, set D2 to 30; then compute 30/360 days as (Y2 - Y1) * 360 + (M2 - M1) * 30 + (D2 - D1).",
+    "category": "daycount",
+    "lines": [
+      {
+        "file": "INTCALC.cbl",
+        "start": 427,
+        "end": 439
+      }
+    ],
+    "risk_flags": [],
+    "comment_claims": [],
+    "verified_symbols": [
+      "COMPUTE",
+      "END-IF",
+      "IF",
+      "MOVE",
+      "WS-DC-30-360-DAYS",
+      "WS-DC-D1",
+      "WS-DC-D2",
+      "WS-DC-M1",
+      "WS-DC-M2",
+      "WS-DC-Y1",
+      "WS-DC-Y2"
+    ],
+    "static_verified": true
+  },
+  {
+    "rule_id": "R-INTCALC-007",
+    "module": "INTCALC",
+    "statement": "Perform interest calculation computations using the ROUNDED phrase, which applies standard COBOL rounding (half away from zero) rather than banker's half-to-even rounding.",
+    "category": "rounding",
+    "lines": [
+      {
+        "file": "INTCALC.cbl",
+        "start": 303,
+        "end": 304
+      },
+      {
+        "file": "INTCALC.cbl",
+        "start": 313,
+        "end": 314
+      },
+      {
+        "file": "INTCALC.cbl",
+        "start": 323,
+        "end": 324
+      },
+      {
+        "file": "INTCALC.cbl",
+        "start": 366,
+        "end": 367
+      },
+      {
+        "file": "INTCALC.cbl",
+        "start": 571,
+        "end": 575
+      }
+    ],
+    "risk_flags": [
+      "Comment at lines 354-357 claims banker's rounding (round half to even), but COBOL ROUNDED implements standard rounding (half away from zero).",
+      "comment_contradicts_code:rounded_half_away_from_zero"
+    ],
+    "comment_claims": [
+      "The ROUNDED phrase ensures proper banker's rounding (round half to even)",
+      "Comment claims banker's rounding (half to even), whereas bare COBOL ROUNDED rounds half away from zero."
+    ],
+    "verified_symbols": [
+      "COMPUTE",
+      "ROUNDED",
+      "WS-ANNUAL-RATE",
+      "WS-DAYS-IN-YEAR",
+      "WS-DC-30-360-DAYS",
+      "WS-DC-ACTUAL-DAYS",
+      "WS-INTEREST-AMOUNT",
+      "WS-PRINCIPAL",
+      "WS-RUNNING-BALANCE"
+    ],
+    "static_verified": true
+  }
+]

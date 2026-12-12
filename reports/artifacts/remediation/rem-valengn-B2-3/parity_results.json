@@ -1,0 +1,58 @@
+[
+  {
+    "case_id": "VALENGN-0001",
+    "channel": "linkage",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "VALENGN-0002",
+    "channel": "linkage",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "VALENGN-0003",
+    "channel": "linkage",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "VALENGN-0004",
+    "channel": "linkage",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "VALENGN-0005",
+    "channel": "linkage",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "VALENGN-0006",
+    "channel": "linkage",
+    "verdict": "match",
+    "diffs": []
+  },
+  {
+    "case_id": "VALENGN-0008",
+    "channel": "linkage",
+    "verdict": "mismatch",
+    "diffs": [
+      {
+        "record": 1,
+        "field": "DISPLAY",
+        "pic": "X",
+        "legacy": "Full validation passed for 20260329        ",
+        "candidate": "Full validation passed for 2026032900000011",
+        "kind": "other",
+        "legacy_source": {
+          "file": "VALENGN.cbl",
+          "line": 445
+        },
+        "candidate_source": null
+      }
+    ]
+  }
+]
