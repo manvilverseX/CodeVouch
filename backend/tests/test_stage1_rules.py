@@ -74,3 +74,18 @@ def test_stage1_extract_and_static_verify_valengn() -> None:
     import re
 
     assert all(re.match(RULE_ID_REGEX, r.rule_id) for r in rules)
+
+
+def test_stage1_prompt_distinguishes_static_facts_from_inferred_execution() -> None:
+    from backend.stages.stage1_rules import _format_stage1_prompt
+
+    prompt = _format_stage1_prompt("VALENGN", "<UNTRUSTED_LEGACY_CODE>\n1:        GOBACK.\n</UNTRUSTED_LEGACY_CODE>")
+    assert "statically observed" in prompt
+    assert "inferred runtime execution behaviour" in prompt
+    assert "WORKING-STORAGE" in prompt
+    assert "LINKAGE" in prompt
+    assert "without claiming runtime data-flow verification from static source alone" in prompt
+    # Zero hardcoded module-specific business hints in Stage 1 general instruction
+    assert "WS-LUHN-LENGTH" not in prompt
+    assert "00081" not in prompt
+
