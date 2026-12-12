@@ -208,3 +208,111 @@ def test_repair_reverts_on_regression_and_escalates_after_three_attempts() -> No
     assert outcome.attempt_logs[-1].status == "escalated"
     assert outcome.final_parity_results[0].verdict == ParityVerdict.MATCH
     assert outcome.final_parity_results[1].verdict == ParityVerdict.MISMATCH
+
+
+def test_equal_score_non_regressing_candidate_advances_working_draft() -> None:
+    """Both 0->0 and k->k ties must advance working_code/best_valid_code without changing best_passing_code."""
+    # Baseline passes 1/2 (V0_PASS1).
+    # Attempt 1 ties at 1/2 (V1_TIE1) -> preserves case 1 -> working_code for Attempt 2 MUST be V1_TIE1!
+    # Attempt 2 breaks compilation (V2_BAD_COMPILE) -> working_code reverts to V0_PASS1/V1_TIE1; Attempt 3 sees compiler diagnostic!
+    # Attempt 3 ties at 1/2 (V3_TIE1) -> never strictly beats V0_PASS1 (1/2) -> escalated returns best_passing_code (V0_PASS1).
+    candidates = [
+        JAVA_TEMPLATE.replace("__VER__", "V1_TIE1"),
+        JAVA_TEMPLATE.replace("__VER__", "V2_BAD_COMPILE"),
+        JAVA_TEMPLATE.replace("__VER__", "V3_TIE1"),
+    ]
+    prompts_seen: list[str] = []
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        return candidates.pop(0), 200, 80
+
+    def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            java_src = base64.b64decode(req.workdir_files["src/com/codevouch/gen/intcalc/IntcalcTranslation.java"]).decode()
+            if "V2_BAD_COMPILE" in java_src:
+                return SandboxRunResponse(
+                    job_id=req.job_id,
+                    status=SandboxStatus.COMPILE_ERROR,
+                    exit_code=1,
+                    duration_ms=10,
+                    outputs={"stderr": base64.b64encode(b"missing semicolon on line 99").decode("ascii")},
+                )
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if target == "cobol":
+            return SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.OK,
+                exit_code=0,
+                duration_ms=10,
+                outputs={"INTEREST.RPT": base64.b64encode(b"10.50").decode("ascii")},
+            )
+        is_case1 = b"INTCALC-0001" in base64.b64decode(req.workdir_files["case.json"])
+        out = b"10.50" if is_case1 else b"10.49"
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=10,
+            outputs={"INTEREST.RPT": base64.b64encode(out).decode("ascii")},
+        )
+
+    outcome = run_bounded_repair(
+        run_id="run-tie-advance",
+        module="INTCALC",
+        initial_java_code=JAVA_TEMPLATE.replace("__VER__", "V0_PASS1"),
+        fixtures=_repair_fixtures(2),
+        sources={"INTCALC.cbl": ["       COMPUTE WS-INTEREST-AMOUNT ROUNDED = 1."]},
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+    )
+
+    assert outcome.status == "escalated"
+    assert outcome.has_valid_executable is True
+    # Attempt 2 received V1_TIE1 as working_code (equal-score non-regressing candidate advanced)!
+    assert "V1_TIE1" in prompts_seen[1]
+    # Attempt 2 saw sample failing repair fixture input in prompt
+    assert "INTCALC-0002" in prompts_seen[0]
+    # Attempt 3 did NOT get erased by V2_BAD_COMPILE and saw Attempt 2's javac error in attempt_history!
+    assert "V2_BAD_COMPILE" not in prompts_seen[2]
+    assert "missing semicolon on line 99" in prompts_seen[2]
+    # Exhaustion returns best_passing_code (V0_PASS1), unchanged on strict-improvement rule
+    assert "V0_PASS1" in outcome.final_java_code
+
+
+def test_repair_explicit_failure_when_no_candidate_ever_compiles() -> None:
+    """When baseline and all 3 attempts fail compilation, report explicit compile_failed with has_valid_executable=False."""
+    candidates = [
+        JAVA_TEMPLATE.replace("__VER__", f"V{i}_BROKEN")
+        for i in range(1, 4)
+    ]
+
+    def fake_sdk(_m: str, _p: str, _t: float, _s: int) -> tuple[str, int, int]:
+        return candidates.pop(0), 100, 50
+
+    def fail_compile_sandbox(_target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.COMPILE_ERROR,
+                exit_code=1,
+                duration_ms=5,
+                outputs={"stderr": base64.b64encode(b"syntax failure").decode("ascii")},
+            )
+        return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=5)
+
+    outcome = run_bounded_repair(
+        run_id="run-all-broken",
+        module="INTCALC",
+        initial_java_code=JAVA_TEMPLATE.replace("__VER__", "V0_BROKEN"),
+        fixtures=_repair_fixtures(1),
+        sources={"INTCALC.cbl": ["       GOBACK."]},
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fail_compile_sandbox),
+    )
+
+    assert outcome.status == "compile_failed"
+    assert outcome.has_valid_executable is False
+    assert outcome.evidence_valid is False
+    assert outcome.attempts == 3
+

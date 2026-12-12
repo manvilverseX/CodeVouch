@@ -29,6 +29,7 @@ from backend.core.contracts import (
     SourceLineRange,
     TokenLedgerEntry,
 )
+from backend.core.case_json import CASE_JSON_HELPER_PATH, CASE_JSON_JAVA
 from backend.core.gemini_client import GeminiClient
 from backend.core.prompt_guard import UNTRUSTED_DATA_SYSTEM_RULE, wrap_untrusted_sources
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
@@ -206,6 +207,7 @@ def build_java_run_request(
         kind=SandboxKind.RUN,
         workdir_files={
             f"src/com/codevouch/gen/{module_lower}/{java_class}.java": _b64_encode(java_code),
+            CASE_JSON_HELPER_PATH: _b64_encode(CASE_JSON_JAVA),
             "case.json": _b64_encode(case_json),
             _JAVA_OUTDIR_KEEP: "",
         },
@@ -366,7 +368,10 @@ def _compile_and_run_java(
     compile_req = SandboxRunRequest(
         job_id=f"{run_id}-compile",
         kind=SandboxKind.COMPILE,
-        workdir_files={src_rel_path: _b64_encode(java_code)},
+        workdir_files={
+            src_rel_path: _b64_encode(java_code),
+            CASE_JSON_HELPER_PATH: _b64_encode(CASE_JSON_JAVA),
+        },
         entrypoint=f"{java_package}.{java_class}",
         timeout_s=SANDBOX_TIMEOUT_COMPILE_S,
         collect=["stdout", "stderr"],
@@ -578,7 +583,13 @@ def c16_translation_spec(module: str) -> str:
         "- COBOL language semantics: a COMPUTE with bare ROUNDED (no ROUNDED MODE clause) rounds half away "
         "from zero (RoundingMode.HALF_UP); a COMPUTE/MOVE without ROUNDED truncates (RoundingMode.DOWN).\n"
         "- Use a java.time.Clock pinned to case.json as_of_date (YYYYMMDD) wherever COBOL reads the current date.\n"
-        "- Compile with standard JDK 17 javac; no third-party libraries (parse JSON by hand).\n"
+        "- Compile with standard JDK 17 javac; no third-party libraries.\n"
+        "- A shared zero-dependency helper com.codevouch.gen.CaseJson is bundled at compile and run time:\n"
+        "  import com.codevouch.gen.CaseJson;\n"
+        "  Map<String, Object> root = CaseJson.parseFile(Path.of(args[0]));\n"
+        "  String asOfDate = CaseJson.getString(root, \"as_of_date\", \"\");\n"
+        "  Map<String, Object> inputs = CaseJson.getObject(root, \"inputs\");\n"
+        "  // Use CaseJson.getString(inputs, key, \"\") and CaseJson.getArray(inputs, \"accounts\"); spaces and numeric strings are preserved verbatim.\n"
         "Canonical C2 case.json schema at args[0]:\n"
         "- Top-level fields: case_id (string), module (string), split (\"repair\"|\"heldout\"), "
         "as_of_date (\"YYYYMMDD\" string), origin (\"gemini\"|\"boundary\"|\"manual\"), inputs (object).\n"
