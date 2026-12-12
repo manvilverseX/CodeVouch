@@ -1,0 +1,159 @@
+{
+  "module": "INTCALC",
+  "source_file": "samples/cobol-banking-masterclass/INTCALC.cbl",
+  "pre_reconciliation_agreement": null,
+  "rules": [
+    {
+      "rule_id": "GT-INTCALC-001",
+      "module": "INTCALC",
+      "statement": "Execute 0000-MAIN-CONTROL sequentially across 1000-INITIALIZE, 2000-DEMONSTRATE-CONVENTIONS, 3000-PROCESS-ACCOUNTS, and 9000-TERMINATE before STOP RUN.",
+      "lines": [{"file": "INTCALC.cbl", "start": 248, "end": 254}],
+      "category": "status",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": "Authored directly from executable COBOL statements; awaiting second human annotator reconciliation per C6."
+    },
+    {
+      "rule_id": "GT-INTCALC-002",
+      "module": "INTCALC",
+      "statement": "Capture system date via FUNCTION CURRENT-DATE(1:8) into WS-CURRENT-DATE-INT (DATEUTIL.cpy) as the YYYYMMDD interest calculation end date.",
+      "lines": [
+        {"file": "INTCALC.cbl", "start": 266, "end": 267},
+        {"file": "DATEUTIL.cpy", "start": 16, "end": 21}
+      ],
+      "category": "io",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": "R3 clock dependency: requires AS_OF_DATE pinning via COB_CURRENT_DATE / java.time.Clock."
+    },
+    {
+      "rule_id": "GT-INTCALC-003",
+      "module": "INTCALC",
+      "statement": "In 2000-DEMONSTRATE-CONVENTIONS, compute simple interest demos for ACT/360, ACT/365, and 30/360 over $100,000.00 at 0.05 using ROUNDED half away from zero.",
+      "lines": [{"file": "INTCALC.cbl", "start": 300, "end": 325}],
+      "category": "daycount",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-INTCALC-004",
+      "module": "INTCALC",
+      "statement": "In the 12-period compound schedule loop, compute monthly WS-INTEREST-AMOUNT using bare ROUNDED (half away from zero), accumulate into WS-RUNNING-BALANCE, and compute unrounded net interest WS-RUNNING-BALANCE - WS-PRINCIPAL.",
+      "lines": [{"file": "INTCALC.cbl", "start": 341, "end": 389}],
+      "category": "rounding",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": "R4 contradiction: lines 354-357 comment claims banker's rounding (half to even), whereas executable COMPUTE ... ROUNDED at line 366 rounds half away from zero."
+    },
+    {
+      "rule_id": "GT-INTCALC-005",
+      "module": "INTCALC",
+      "statement": "In 2100-CALC-ACTUAL-DAYS, compute WS-DC-ACTUAL-DAYS as FUNCTION INTEGER-OF-DATE(WS-DC-END-DATE) minus FUNCTION INTEGER-OF-DATE(WS-DC-START-DATE).",
+      "lines": [{"file": "INTCALC.cbl", "start": 400, "end": 404}],
+      "category": "daycount",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-INTCALC-006",
+      "module": "INTCALC",
+      "statement": "In 2200-CALC-30-360-DAYS, clamp start day D1=31 to 30, clamp end day D2=31 to 30 when D1=30, and compute (Y2-Y1)*360 + (M2-M1)*30 + (D2-D1).",
+      "lines": [{"file": "INTCALC.cbl", "start": 418, "end": 439}],
+      "category": "daycount",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-INTCALC-007",
+      "module": "INTCALC",
+      "statement": "Open indexed ACCTMAST.DAT I-O and INTEREST.RPT OUTPUT, write 4 header lines, START at LOW-VALUES, iterate accounts sequentially until EOF performing 3100-CALC-ACCOUNT-INTEREST, then write footer and total accrued line.",
+      "lines": [
+        {"file": "INTCALC.cbl", "start": 450, "end": 489},
+        {"file": "ACCTREC.cpy", "start": 15, "end": 17}
+      ],
+      "category": "io",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-INTCALC-008",
+      "module": "INTCALC",
+      "statement": "In 3100-CALC-ACCOUNT-INTEREST, exit immediately without incrementing WS-ACCTS-PROCESSED when ACCT-INTEREST-RATE = ZEROS or ACCT-CLOSED (ACCT-STATUS = 'C').",
+      "lines": [
+        {"file": "INTCALC.cbl", "start": 505, "end": 516},
+        {"file": "ACCTREC.cpy", "start": 42, "end": 47},
+        {"file": "ACCTREC.cpy", "start": 83, "end": 83}
+      ],
+      "category": "validation",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-INTCALC-009",
+      "module": "INTCALC",
+      "statement": "Assign day-count convention by ACCT-TYPE: CH/SV/OTHER -> ACT/365, MM/CD -> ACT/360, LN/MG -> '30/360 '.",
+      "lines": [
+        {"file": "INTCALC.cbl", "start": 521, "end": 537},
+        {"file": "ACCTREC.cpy", "start": 28, "end": 41}
+      ],
+      "category": "daycount",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": "CC (credit card) falls into WHEN OTHER -> ACT/365."
+    },
+    {
+      "rule_id": "GT-INTCALC-010",
+      "module": "INTCALC",
+      "statement": "Set period start date WS-DC-START-DATE to ACCT-LAST-STMT-DATE when > ZEROS, otherwise fallback to ACCT-OPEN-DATE, with end date set to WS-CURRENT-DATE-INT.",
+      "lines": [
+        {"file": "INTCALC.cbl", "start": 540, "end": 545},
+        {"file": "ACCTREC.cpy", "start": 92, "end": 95}
+      ],
+      "category": "daycount",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-INTCALC-011",
+      "module": "INTCALC",
+      "statement": "Compute WS-DAYS-IN-PERIOD using 2100-CALC-ACTUAL-DAYS for ACT/360 or ACT/365 and 2200-CALC-30-360-DAYS for 30/360; set WS-DAYS-IN-YEAR to 365 for ACT/365 else 360.",
+      "lines": [{"file": "INTCALC.cbl", "start": 548, "end": 563}],
+      "category": "daycount",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": ""
+    },
+    {
+      "rule_id": "GT-INTCALC-012",
+      "module": "INTCALC",
+      "statement": "When WS-PRINCIPAL > ZEROS and WS-DAYS-IN-PERIOD > ZEROS, compute WS-INTEREST-AMOUNT ROUNDED = WS-PRINCIPAL * WS-ANNUAL-RATE * WS-DAYS-IN-PERIOD / WS-DAYS-IN-YEAR (half away from zero, COMP-3 S9(13)V99); otherwise set WS-INTEREST-AMOUNT to zeros.",
+      "lines": [
+        {"file": "INTCALC.cbl", "start": 567, "end": 578},
+        {"file": "ACCTREC.cpy", "start": 78, "end": 83}
+      ],
+      "category": "rounding",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": "Negative or zero balances and non-positive day counts yield 0.00 interest."
+    },
+    {
+      "rule_id": "GT-INTCALC-013",
+      "module": "INTCALC",
+      "statement": "Accumulate WS-INTEREST-AMOUNT into ACCT-ACCRUED-INT and WS-TOTAL-INT-ACCRUED, format WS-RD-RATE as WS-ANNUAL-RATE * 100 and WS-RD-NEWBAL as ACCT-CURRENT-BAL + WS-INTEREST-AMOUNT, and write formatted WS-RPT-DETAIL line to INTEREST.RPT.",
+      "lines": [
+        {"file": "INTCALC.cbl", "start": 204, "end": 222},
+        {"file": "INTCALC.cbl", "start": 581, "end": 595}
+      ],
+      "category": "io",
+      "labeled_by": ["CodeVouch-Audit"],
+      "agreed": false,
+      "notes": "WS-RD-RATE uses PIC Z9.999999 followed by literal '%' (RATE column)."
+    }
+  ]
+}

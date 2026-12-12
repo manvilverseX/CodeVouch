@@ -89,3 +89,43 @@ def test_stage1_prompt_distinguishes_static_facts_from_inferred_execution() -> N
     assert "WS-LUHN-LENGTH" not in prompt
     assert "00081" not in prompt
 
+
+def test_stage1_static_facts_and_grounding_checks() -> None:
+    from backend.core.contracts import SourceLineRange
+    from backend.stages.stage1_rules import analyze_cobol_static_facts, load_module_sources, verify_rule_static
+
+    valengn_sources = load_module_sources("VALENGN")
+    facts = analyze_cobol_static_facts(valengn_sources)
+    assert "ERR-INVALID-ACCT-NUM" in facts.data_items
+    assert facts.data_items["ERR-INVALID-ACCT-NUM"].file == "ERRCODES.cpy"
+    assert "WS-LUHN-LENGTH" in facts.ws_uninitialized_numeric
+    assert any(
+        r["caller"] == "1000-VALIDATE-ACCOUNT-NUMBER"
+        and r["callee"] == "4100-CALCULATE-LUHN"
+        and r["variable"] == "WS-LUHN-LENGTH"
+        for r in facts.ws_uninitialized_callee_risks
+    )
+    assert any(m["target"] == "LS-INPUT-DATA" and m["line"] == 439 for m in facts.linkage_mutations)
+
+    # Copybook symbol resolution & static flags on real executable lines
+    syms, ok, flags = verify_rule_static(
+        [SourceLineRange(file="VALENGN.cbl", start=202, end=237)],
+        valengn_sources,
+        statement="Uses ERR-INVALID-ACCT-NUM and calls 4100-CALCULATE-LUHN.",
+        facts=facts,
+    )
+    assert ok is True
+    assert "ERRCODES.cpy:ERR-INVALID-ACCT-NUM" in syms
+    assert any("static_ws_no_value_dependency:WS-LUHN-LENGTH->4100-CALCULATE-LUHN" in f for f in flags)
+
+    # Statement naming an ungrounded COBOL identifier fails static grounding
+    _syms2, ok2, flags2 = verify_rule_static(
+        [SourceLineRange(file="VALENGN.cbl", start=202, end=208)],
+        valengn_sources,
+        statement="Checks WS-BOGUS-FIELD before rejecting.",
+        facts=facts,
+    )
+    assert ok2 is False
+    assert "statement_identifier_ungrounded:WS-BOGUS-FIELD" in flags2
+
+
