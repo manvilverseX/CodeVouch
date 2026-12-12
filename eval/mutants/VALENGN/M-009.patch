@@ -1,0 +1,12 @@
+# shift Luhn >9 threshold (line 398)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -395,7 +395,7 @@
+                            GIVING WS-LUHN-DOUBLED
+       *                If result > 9, subtract 9
+       *                (equivalent to summing the two digits)
+-                       IF WS-LUHN-DOUBLED > 9
++                       IF WS-LUHN-DOUBLED > 10
+                            SUBTRACT 9 FROM WS-LUHN-DOUBLED
+                        END-IF
+                        ADD WS-LUHN-DOUBLED TO WS-LUHN-SUM

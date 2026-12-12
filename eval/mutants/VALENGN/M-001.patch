@@ -1,0 +1,12 @@
+# invert default result code (line 155)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -152,7 +152,7 @@
+       * in order, size, and type.
+       ******************************************************************
+        0000-MAIN-DISPATCH.
+-           MOVE "Y" TO LS-RESULT-CODE
++           MOVE "N" TO LS-RESULT-CODE
+            MOVE SPACES TO LS-ERROR-CODE
+            MOVE SPACES TO LS-ERROR-MESSAGE
+ 

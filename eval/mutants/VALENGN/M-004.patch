@@ -1,0 +1,12 @@
+# weaken branch space check (line 217)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -214,7 +214,7 @@
+            MOVE ZEROS TO WS-STR-TALLY
+            INSPECT WS-AV-BRANCH-CODE
+                TALLYING WS-STR-TALLY FOR ALL SPACES
+-           IF WS-STR-TALLY > 0
++           IF WS-STR-TALLY > 1
+                MOVE "N" TO LS-RESULT-CODE
+                MOVE ERR-INVALID-ACCT-NUM TO LS-ERROR-CODE
+                MOVE "Branch code contains spaces"

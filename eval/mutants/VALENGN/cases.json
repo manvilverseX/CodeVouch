@@ -1,0 +1,112 @@
+[
+  {
+    "case_id": "VALENGN-MUT-001",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "manual",
+    "inputs": {
+      "function_code": "VACT",
+      "input_data": "BNKA000100000011                                                                "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-002",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "VACT",
+      "input_data": "BNKA0 0100000011                                                                "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-003",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "VDAT",
+      "input_data": "20000229                                                                        "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-004",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "VDAT",
+      "input_data": "20500115                                                                        "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-005",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "VAMT",
+      "input_data": "00000000000001A                                                                 "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-006",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "LUHN",
+      "input_data": "4539148803436468                                                                "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-007",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "LUHN",
+      "input_data": "000000000005                                                                    "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-008",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "manual",
+    "inputs": {
+      "function_code": "FULL",
+      "input_data": "BNKA000100000011    20260329                                                    "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-009",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "NOOP",
+      "input_data": "TEST                                                                            "
+    }
+  },
+  {
+    "case_id": "VALENGN-MUT-010",
+    "module": "VALENGN",
+    "split": "repair",
+    "as_of_date": "20260329",
+    "origin": "boundary",
+    "inputs": {
+      "function_code": "LUHN",
+      "input_data": "000000000050                                                                    "
+    }
+  }
+]

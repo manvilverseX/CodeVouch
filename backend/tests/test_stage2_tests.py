@@ -375,7 +375,7 @@ def test_stage2_with_gnucobol_runner_http_contract(monkeypatch) -> None:
 
     def fake_run_subprocess(cmd, cwd, env, timeout_s, phase):
         if phase == "compile":
-            assert "-ftrace" in cmd
+            assert "-ftraceall" in cmd
             assert "-I" in cmd
             (cwd / "VALENGN_DRIVER").write_bytes(b"fake-bin")
             return SandboxStatus.OK, 0, b"", b""
@@ -703,3 +703,111 @@ def test_stage2_rejects_unknown_module_and_propagates_driver_errors() -> None:
             sandbox_client=dummy_sandbox,
         )
     assert int_exc.value.code == "INVALID_FIXTURE"
+
+
+def test_stage2_pic_boundary_and_gemini_generators_plus_copybook_predictions() -> None:
+    from backend.core.contracts import TraceEvent
+    from backend.sandboxes.fixture_split import generate_pic_boundary_fixtures
+    from backend.stages.stage2_tests import (
+        compute_cobol_trace_coverage,
+        format_stage2_counterexamples,
+        generate_gemini_fixtures,
+        predict_expectations_from_rules,
+    )
+
+    val_bounds, val_manifest = generate_pic_boundary_fixtures("VALENGN")
+    int_bounds, int_manifest = generate_pic_boundary_fixtures("INTCALC")
+    assert all(fx.origin == FixtureOrigin.BOUNDARY for fx in val_bounds + int_bounds)
+    assert val_manifest.repair_case_ids and val_manifest.heldout_case_ids
+    assert int_manifest.repair_case_ids and int_manifest.heldout_case_ids
+
+    prompts_seen: list[str] = []
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        if "input generator" in prompt or "edge-case test fixtures" in prompt:
+            return (
+                json.dumps(
+                    {
+                        "cases": [
+                            {
+                                "as_of_date": "20260329",
+                                "inputs": {"function_code": "VACT", "input_data": "BNKA000100000011".ljust(80)},
+                            },
+                            {
+                                "as_of_date": "20260329",
+                                "inputs": {"function_code": "VDAT", "input_data": "20230229".ljust(80)},
+                            },
+                        ]
+                    }
+                ),
+                400,
+                120,
+            )
+        return (
+            json.dumps(
+                {
+                    "predictions": [
+                        {
+                            "case_id": val_bounds[0].case_id,
+                            "rule_ids": ["R-VALENGN-001"],
+                            "expected_linkage": {"LS-RESULT-CODE": "Y", "LS-ERROR-CODE": "", "LS-ERROR-MESSAGE": ""},
+                            "expected_stdout": "",
+                        }
+                    ]
+                }
+            ),
+            350,
+            100,
+        )
+
+    gemini = GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None)
+    gen_cases, gen_ledger, gen_manifest = generate_gemini_fixtures(
+        module="VALENGN",
+        rules=_sample_valengn_rules(),
+        gemini_client=gemini,
+        count=2,
+    )
+    assert len(gen_cases) == 2
+    assert all(fx.origin == FixtureOrigin.GEMINI for fx in gen_cases)
+    assert gen_ledger.stage == "stage2_gen"
+    assert gen_manifest.total_cases == 2
+
+    # Prediction prompt includes ERRCODES.cpy constants for VALENGN
+    preds, pred_ledger = predict_expectations_from_rules(
+        module="VALENGN",
+        rules=_sample_valengn_rules(),
+        fixtures=val_bounds[:1],
+        gemini_client=gemini,
+    )
+    assert len(preds) == 1
+    assert pred_ledger.stage == "stage2"
+    assert "ERR-LUHN-CHECK-FAILED" in prompts_seen[-1]
+    assert '"1010"' in prompts_seen[-1]
+
+    # Coverage excludes driver harness events (VALENGN_DRIVER.cbl / VALENGNDRV)
+    cov = compute_cobol_trace_coverage(
+        module="VALENGN",
+        trace_events=[
+            TraceEvent(seq=0, program="VALENGNDRV", paragraph="0000-MAIN", file="VALENGN_DRIVER.cbl", line=60),
+            TraceEvent(seq=1, program="VALENGN", paragraph="0000-MAIN", file="VALENGN_DRIVER.cbl", line=60),
+            TraceEvent(seq=2, program="VALENGN", paragraph="0000-MAIN-DISPATCH", file="VALENGN.cbl", line=155),
+        ],
+    )
+    assert cov.covered_statement_lines == [155]
+    assert cov.covered_paragraphs == ["0000-MAIN-DISPATCH"]
+
+    # Counterexamples helper formats repair summary cleanly
+    sandbox = SandboxClient(handler=lambda _t, req: _simulate_valengn_cobol(req))
+    outcome = validate_rules_against_cobol(
+        module="VALENGN",
+        rules=_sample_valengn_rules(),
+        fixtures=val_bounds[:1],
+        predictions=preds,
+        sandbox_client=sandbox,
+        run_id="run-s2-cex",
+    )
+    summary_txt = format_stage2_counterexamples(outcome)
+    assert "Stage 2 COBOL Characterization Summary" in summary_txt
+    assert val_bounds[0].case_id in summary_txt
+
