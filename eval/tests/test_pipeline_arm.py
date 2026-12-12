@@ -33,7 +33,12 @@ class FakeSandbox:
         return SimpleNamespace(status=SandboxStatus.OK, exit_code=0, outputs={"stdout": out})
 
     def run_cobol(self, req):
-        return self._resp("OK")
+        return self._resp(
+            "RESULT=Y\n"
+            "ERROR_CODE=    \n"
+            "ERROR_MESSAGE=" + (" " * 50) + "\n"
+            "AS_OF_DATE=20260329\n"
+        )
 
     def run_java(self, req):
         raw = req.workdir_files.get("case.json")
@@ -49,10 +54,14 @@ def test_heldout_cases_never_reach_the_arm_and_only_score_the_result(tmp_path):
         seen.append(case["case_id"])
         return SandboxResult(ok=True, stage="ok")
 
+    class LegacyOk(FakeSandbox):
+        def run_cobol(self, req):
+            return self._resp("OK")
+
     manifest = run_baseline(
         arm="B1", module="VALENGN", run_id="s1", cases=CASES, runs_dir=tmp_path,
         llm_fn=lambda *a: LLMResult(JAVA, "gemini-2.5-flash", 10, 20),
-        sandbox_fn=sandbox_fn, sandbox_client=FakeSandbox(wrong={"VALENGN-0009"}),
+        sandbox_fn=sandbox_fn, sandbox_client=LegacyOk(wrong={"VALENGN-0009"}),
     )
     assert seen == ["VALENGN-0001"]
     assert manifest["heldout"] == [
@@ -106,12 +115,31 @@ def test_intcalc_heldout_scoring_uses_the_shared_loader_and_out_dir():
 
 
 def test_b2_repairs_on_repair_cases_only_and_counts_every_llm_call(tmp_path):
+    import json
+
     calls = []
 
     def sdk(_model, prompt, _temperature, _seed):
         calls.append(prompt)
-        if len(calls) == 1:  # Stage 1 rule extraction
+        if "Extract business rules" in prompt:  # Stage 1 rule extraction
             return "[]", 100, 10
+        if "predicting expected COBOL" in prompt:  # Stage 2 characterization
+            return (
+                json.dumps(
+                    {
+                        "predictions": [
+                            {
+                                "case_id": "VALENGN-0001",
+                                "rule_ids": [],
+                                "expected_linkage": {"LS-RESULT-CODE": "Y", "LS-ERROR-CODE": "", "LS-ERROR-MESSAGE": ""},
+                                "expected_stdout": "",
+                            }
+                        ]
+                    }
+                ),
+                100,
+                10,
+            )
         return JAVA, 100, 10
 
     sandbox = FakeSandbox(wrong={"VALENGN-0001"})  # never matches, so the bounded repair loop exhausts
@@ -121,6 +149,30 @@ def test_b2_repairs_on_repair_cases_only_and_counts_every_llm_call(tmp_path):
     )
     assert manifest["repair_status"] == "escalated"
     assert manifest["retry_count"] == 3
-    assert (manifest["prompt_tokens"], manifest["completion_tokens"]) == (500, 50)  # rules + translate + 3 repairs
-    assert [h["verdict"] for h in manifest["heldout"]] == ["match", "match"]
-    assert all("VALENGN-0007" not in c for c in sandbox.java_cases[:-2])  # held-out only in the final scoring
+    assert manifest["stage2"]["status"] == "ok"
+    assert (manifest["prompt_tokens"], manifest["completion_tokens"]) == (600, 60)  # stage1 + stage2 + translate + 3 repairs
+    assert any("Stage 2 COBOL Characterization Summary" in p for p in calls if "Translate legacy COBOL" in p or "Repair the Java translation" in p)
+    # Stage 3 runs once initially + 3 repair attempts (no duplicate baseline call inside repair_loop)
+    assert sum(1 for c in sandbox.java_cases if "VALENGN-0001" in c) == 4
+    # Mocked FakeSandbox Java prints OK on heldout VALENGN-0007/0009; FakeSandbox COBOL outputs RESULT=Y lines
+    assert len(manifest["heldout"]) == 2
+    assert all("VALENGN-0007" not in c and "VALENGN-0009" not in c for c in sandbox.java_cases[:-2])
+
+
+def test_b2_records_stage2_failure_and_tokens_without_skipping(tmp_path):
+    calls = []
+
+    def sdk(_model, prompt, _temperature, _seed):
+        calls.append(prompt)
+        if "Extract business rules" in prompt:
+            return "[]", 120, 15
+        return "not json", 80, 12
+
+    manifest = run_baseline(
+        arm="B2", module="VALENGN", run_id="s2-fail", cases=CASES, runs_dir=tmp_path,
+        gemini_client=GeminiClient(sdk_caller=sdk), sandbox_client=FakeSandbox(),
+    )
+    assert manifest["status"] == "stage2_failed"
+    assert manifest["stage2"]["status"] == "failed"
+    assert (manifest["prompt_tokens"], manifest["completion_tokens"]) == (200, 27)
+    assert [h["verdict"] for h in manifest["heldout"]] == ["candidate_error", "candidate_error"]

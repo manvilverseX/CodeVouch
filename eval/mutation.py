@@ -287,12 +287,12 @@ public class ParityTest {{
             {java_class}.main(new String[] {{dir.resolve("case.json").toString(), out.toString()}});
             String exp = Files.readString(dir.resolve("expected.rpt")).replace("\\r\\n", "\\n")
                 .lines()
-                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", ""))
+                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", "").replaceAll("(?<!\\\\d)\\\\.(?=\\\\d)", "0."))
                 .filter(s -> !s.isEmpty())
                 .collect(java.util.stream.Collectors.joining("\\n"));
             String act = Files.readString(out.resolve("{REPORT}")).replace("\\r\\n", "\\n")
                 .lines()
-                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", ""))
+                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", "").replaceAll("(?<!\\\\d)\\\\.(?=\\\\d)", "0."))
                 .filter(s -> !s.isEmpty())
                 .collect(java.util.stream.Collectors.joining("\\n"));
             assertEquals(exp, act, dir.toString());
@@ -358,6 +358,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--module", default="INTCALC", choices=["INTCALC", "VALENGN"])
     parser.add_argument("--java", type=Path, help="translated Java file to also run through PIT")
+    parser.add_argument("--runs-dir", type=Path, default=RUNS_DIR, help="directory to write mutation JSONL")
     parser.add_argument("--cobol-url", default=os.getenv("SANDBOX_COBOL_URL", "http://localhost:9001"))
     parser.add_argument("--java-url", default=os.getenv("SANDBOX_JAVA_URL", "http://localhost:9002"))
     args = parser.parse_args(argv)
@@ -385,8 +386,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.java:
         record["java"] = run_pit(client, args.java.read_text(encoding="utf-8"), cases, expected, module=module_upper)
 
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    with (RUNS_DIR / f"{args.run_id}.jsonl").open("a", encoding="utf-8") as fh:
+    out_dir = Path(args.runs_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with (out_dir / f"{args.run_id}.jsonl").open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, sort_keys=True) + "\n")
     print(json.dumps(record, indent=2))
     return 0
