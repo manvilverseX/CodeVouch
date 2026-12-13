@@ -1,5 +1,13 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+// Bundled font files, so neither the build nor the page depends on a font service.
+import '@fontsource/big-shoulders-display/latin-700';
+import '@fontsource/big-shoulders-display/latin-900';
+import '@fontsource-variable/archivo/wdth';
+import '@fontsource/ibm-plex-mono/latin-400';
+import '@fontsource/ibm-plex-mono/latin-500';
+import '@fontsource/ibm-plex-mono/latin-600';
+import '@fontsource/instrument-serif/latin-400-italic';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -11,7 +19,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body className="min-h-screen bg-[#4A0D14] font-sans text-[#F5DABF] antialiased selection:bg-[#F5DABF] selection:text-[#4A0D14]">
+      <body className="min-h-screen bg-void font-sans text-bone antialiased selection:bg-phosphor selection:text-void">
         {children}
       </body>
     </html>

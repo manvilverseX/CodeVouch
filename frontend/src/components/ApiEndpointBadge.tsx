@@ -18,9 +18,9 @@ export function ApiEndpointBadge() {
   return (
     <span
       title="Resolved backend API endpoint"
-      className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[#F5DABF]/20 bg-[#3B0A10] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#DEC0BA]"
+      className="inline-flex w-fit items-center gap-1.5 rounded-sm border border-bone/20 bg-well px-2.5 py-0.5 font-mono text-[11px] font-medium text-ash"
     >
-      <Server className="h-3 w-3 text-[#C89D95]" />
+      <Server className="h-3 w-3 text-ash" />
       <span>{apiBaseUrl || 'Resolving API…'}</span>
     </span>
   );

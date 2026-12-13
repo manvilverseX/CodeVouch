@@ -38,6 +38,7 @@ import type {
   ParityResult,
   RunResponse,
 } from '@/lib/api-types';
+import { plural } from '@/lib/format';
 
 export type EvidenceSectionTab = 'comparison' | 'rules' | 'review' | 'audit';
 
@@ -90,8 +91,8 @@ function deriveResultVerdict(
       label: 'Execution Failed',
       description:
         'The backend run ended with status "failed". Review error diagnostics, repair attempts, and parity logs below.',
-      toneClasses: 'border-rose-300/40 bg-[#5E111B] text-rose-50',
-      badgeClasses: 'border-rose-300/35 bg-[#3B0A10] text-rose-200',
+      toneClasses: 'border-rose-300/40 bg-err-bg text-rose-50',
+      badgeClasses: 'border-rose-300/35 bg-well text-rose-200',
       icon: AlertTriangle,
     };
   }
@@ -101,9 +102,9 @@ function deriveResultVerdict(
   if (summary.status === 'error') {
     return {
       label: 'Execution Failed',
-      description: `${summary.errorCount} parity check(s) returned legacy_error or candidate_error. Inspect failing fields and source lines below.`,
-      toneClasses: 'border-rose-300/40 bg-[#5E111B] text-rose-50',
-      badgeClasses: 'border-rose-300/35 bg-[#3B0A10] text-rose-200',
+      description: `${plural(summary.errorCount, 'comparison')} could not finish because COBOL or Java reported an error. Inspect the failing fields and source lines below.`,
+      toneClasses: 'border-rose-300/40 bg-err-bg text-rose-50',
+      badgeClasses: 'border-rose-300/35 bg-well text-rose-200',
       icon: AlertTriangle,
     };
   }
@@ -111,9 +112,9 @@ function deriveResultVerdict(
   if (summary.status === 'mismatch') {
     return {
       label: 'Differences Detected',
-      description: `Observed behavioural differences in ${summary.mismatchCount} of ${parityResults.length} comparison record(s). Click any legacy_source link to inspect the COBOL line.`,
-      toneClasses: 'border-amber-300/35 bg-[#5C2511]/85 text-amber-50',
-      badgeClasses: 'border-amber-300/35 bg-[#3B1508] text-amber-200',
+      description: `Java differed from COBOL in ${summary.mismatchCount} of ${plural(parityResults.length, 'comparison')}. Open any COBOL reference below to inspect the line.`,
+      toneClasses: 'border-amber-300/35 bg-warn-bg/85 text-amber-50',
+      badgeClasses: 'border-amber-300/35 bg-warn-bg text-amber-200',
       icon: AlertTriangle,
     };
   }
@@ -121,9 +122,9 @@ function deriveResultVerdict(
   if (summary.status === 'match_confirmed') {
     return {
       label: 'Outputs Match',
-      description: `Observed parity on ${summary.matchCount} of ${parityResults.length} backend fixture comparison(s) with compare_legacy enabled and 0 field differences.`,
-      toneClasses: 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-50',
-      badgeClasses: 'border-emerald-400/35 bg-[#07221D] text-emerald-200',
+      description: `Observed parity on ${plural(new Set(parityResults.map((item) => item.case_id)).size, 'input')}, with no field differences. This covers the tested inputs only.`,
+      toneClasses: 'border-emerald-400/35 bg-ok-bg text-emerald-50',
+      badgeClasses: 'border-emerald-400/35 bg-ok-bg text-emerald-200',
       icon: CheckCircle2,
     };
   }
@@ -135,8 +136,8 @@ function deriveResultVerdict(
         summary.status === 'match_unconfirmed'
           ? `Java compiled and executed (${summary.matchCount}/${parityResults.length}), but compare_legacy=false was used — COBOL vs. Java parity is unconfirmed.`
           : `Legacy comparison was skipped (${summary.skippedCount} of ${parityResults.length}). Enable compare_legacy=true and re-run to compare COBOL and Java outputs.`,
-      toneClasses: 'border-[#F5DABF]/30 bg-[#6C151E] text-[#FFF9F2]',
-      badgeClasses: 'border-[#F5DABF]/30 bg-[#4A0D14] text-[#F5DABF]',
+      toneClasses: 'border-bone/30 bg-raised text-bone',
+      badgeClasses: 'border-bone/30 bg-well text-phosphor',
       icon: AlertCircle,
     };
   }
@@ -145,8 +146,8 @@ function deriveResultVerdict(
     return {
       label: 'Verification Incomplete',
       description: `Run status is "${run.status}". Complete stage execution to obtain full behavioural evidence.`,
-      toneClasses: 'border-amber-300/35 bg-[#5C2511]/85 text-amber-50',
-      badgeClasses: 'border-amber-300/35 bg-[#3B1508] text-amber-200',
+      toneClasses: 'border-amber-300/35 bg-warn-bg/85 text-amber-50',
+      badgeClasses: 'border-amber-300/35 bg-warn-bg text-amber-200',
       icon: Clock,
     };
   }
@@ -155,15 +156,14 @@ function deriveResultVerdict(
     label: 'Comparison Unavailable',
     description:
       'No ParityResult records were returned for this run. COBOL vs. Java comparison cannot be declared without backend comparison evidence.',
-    toneClasses: 'border-[#F5DABF]/25 bg-[#560F16] text-[#FFF9F2]',
-    badgeClasses: 'border-[#F5DABF]/25 bg-[#3D0910] text-[#E6C6BF]',
+    toneClasses: 'border-bone/25 bg-panel text-bone',
+    badgeClasses: 'border-bone/25 bg-well text-sand',
     icon: Clock,
   };
 }
 
 /**
- * View 3 — Evidence & Audit screen in the burgundy & warm-champagne theme:
- * judge-ready verdict banner, field-level COBOL vs Java comparisons, extracted
+ * View 3 — Evidence & Audit: verdict banner, field-level COBOL vs Java comparisons, extracted
  * rules, Risk Cards, human review gate, inline source reference preview, and SHA-256 audit log.
  */
 export function ResultsEvidenceView({
@@ -213,17 +213,17 @@ export function ResultsEvidenceView({
   if (!run) {
     return (
       <div className="flex flex-col gap-6">
-        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20">
+        <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-bone/15 bg-raised/80 backdrop-blur-md p-5 shadow-lg shadow-black/20">
           <div>
             <button
               type="button"
               onClick={() => onNavigate('workspace')}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#E6C6BF] transition hover:text-[#FFF9F2]"
+              className="inline-flex items-center gap-1 text-xs font-medium text-sand transition hover:text-bone"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Verification Workspace
             </button>
-            <h1 className="mt-1 font-serif text-2xl font-semibold tracking-tight text-[#FFF9F2]">
+            <h1 className="mt-1 font-display text-3xl font-bold uppercase tracking-wide text-bone">
               Evidence &amp; Audit
             </h1>
           </div>
@@ -236,7 +236,7 @@ export function ResultsEvidenceView({
             <button
               type="button"
               onClick={() => onNavigate('workspace')}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#F5DABF] px-4 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FFEBD6]"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-bone px-4 py-2 text-xs font-semibold text-void shadow-sm transition hover:bg-white"
             >
               <Play className="h-3.5 w-3.5" />
               Go to Verification Workspace
@@ -285,13 +285,13 @@ export function ResultsEvidenceView({
   return (
     <div className="flex flex-col gap-6">
       {/* Header + Navigation Breadcrumbs */}
-      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
+      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-bone/15 bg-raised/80 backdrop-blur-md p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
         <div className="space-y-1.5">
-          <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-[#E6C6BF]">
+          <div className="flex flex-wrap items-center gap-3 text-xs font-medium text-sand">
             <button
               type="button"
               onClick={() => onNavigate('overview')}
-              className="inline-flex items-center gap-1 transition hover:text-[#FFF9F2]"
+              className="inline-flex items-center gap-1 transition hover:text-bone"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Overview
@@ -300,32 +300,32 @@ export function ResultsEvidenceView({
             <button
               type="button"
               onClick={() => onNavigate('workspace')}
-              className="transition hover:text-[#FFF9F2]"
+              className="transition hover:text-bone"
             >
               Verification Workspace
             </button>
             <span>/</span>
-            <span className="text-[#FFF9F2]">Evidence &amp; Audit</span>
+            <span className="text-bone">Evidence &amp; Audit</span>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#FFF9F2]">
+            <h1 className="font-display text-3xl font-bold uppercase tracking-wide text-bone">
               Evidence &amp; Audit
             </h1>
-            <span className="rounded-full bg-[#F5DABF] px-2.5 py-0.5 font-mono text-xs font-semibold text-[#4A0D15]">
+            <span className="rounded-sm bg-bone px-2.5 py-0.5 font-mono text-xs font-semibold text-void">
               {run.module}
             </span>
-            <span className="rounded-full border border-[#F5DABF]/25 bg-[#4A0D14] px-2.5 py-0.5 font-mono text-xs text-[#E6C6BF]">
+            <span className="rounded-sm border border-bone/25 bg-well px-2.5 py-0.5 font-mono text-xs text-sand">
               {run.baseline}
             </span>
-            <span className="font-mono text-xs text-[#DFBDBA]">run_id: {run.run_id}</span>
+            <span className="font-mono text-xs text-sand">run_id: {run.run_id}</span>
           </div>
         </div>
 
         <button
           type="button"
           onClick={() => onNavigate('workspace')}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-[#F5DABF]/30 bg-[#4A0D14] px-3.5 py-2 text-xs font-medium text-[#F5DABF] transition hover:bg-[#560F16]"
+          className="inline-flex w-fit items-center gap-1.5 rounded-lg border border-bone/30 bg-well px-3.5 py-2 text-xs font-medium text-phosphor transition hover:bg-panel"
         >
           <Code2 className="h-3.5 w-3.5" />
           Open Source Explorer
@@ -347,9 +347,9 @@ export function ResultsEvidenceView({
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-lg font-semibold">{verdict.label}</h2>
                 <span
-                  className={`rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${verdict.badgeClasses}`}
+                  className={`rounded-sm border px-2.5 py-0.5 font-mono text-[11px] font-medium ${verdict.badgeClasses}`}
                 >
-                  run status: {run.status}
+                  run {run.status}
                 </span>
               </div>
               <p className="max-w-3xl text-sm leading-relaxed opacity-90">{verdict.description}</p>
@@ -384,19 +384,19 @@ export function ResultsEvidenceView({
       {(inlinePreviewOpen || sourceJumpNotice) && resolvedPreviewSource && (
         <section
           aria-label="Inline Highlighted COBOL Source Reference"
-          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/30 bg-[#560F16]/80 backdrop-blur-md p-4 shadow-lg shadow-black/20"
+          className="flex flex-col gap-3 rounded-2xl border border-bone/30 bg-panel/80 backdrop-blur-md p-4 shadow-lg shadow-black/20"
         >
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <LocateFixed className="h-4 w-4 text-[#F5DABF]" />
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#DFBDBA]">
+              <LocateFixed className="h-4 w-4 text-phosphor" />
+              <span className="text-xs font-semibold uppercase tracking-wider text-sand">
                 Source Reference Inspector
               </span>
-              <span className="font-mono text-xs font-semibold text-[#FFF9F2]">
+              <span className="font-mono text-xs font-semibold text-bone">
                 {resolvedPreviewSource.filename}
               </span>
               {highlightedTarget && (
-                <span className="rounded-full border border-[#F5DABF]/30 bg-[#3D0910] px-2.5 py-0.5 font-mono text-[11px] font-medium text-[#F5DABF]">
+                <span className="rounded-sm border border-bone/30 bg-well px-2.5 py-0.5 font-mono text-[11px] font-medium text-phosphor">
                   Lines {highlightedTarget.start}
                   {highlightedTarget.end && highlightedTarget.end !== highlightedTarget.start
                     ? `–${highlightedTarget.end}`
@@ -411,7 +411,7 @@ export function ResultsEvidenceView({
                 <button
                   type="button"
                   onClick={() => onOpenInFullExplorer(highlightedTarget)}
-                  className="rounded-lg bg-[#F5DABF] px-2.5 py-1 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FFEBD6]"
+                  className="rounded-lg bg-bone px-2.5 py-1 text-xs font-semibold text-void transition hover:bg-white"
                 >
                   Open in Full Source Explorer
                 </button>
@@ -423,7 +423,7 @@ export function ResultsEvidenceView({
                   onClearHighlight();
                 }}
                 aria-label="Close source reference preview"
-                className="inline-flex items-center gap-1 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-2.5 py-1 text-xs font-medium text-[#FFF9F2] hover:bg-[#6C151E]"
+                className="inline-flex items-center gap-1 rounded-lg border border-bone/25 bg-panel px-2.5 py-1 text-xs font-medium text-bone hover:bg-raised"
               >
                 <X className="h-3.5 w-3.5" />
                 Close
@@ -432,7 +432,7 @@ export function ResultsEvidenceView({
           </div>
 
           {sourceJumpNotice && (
-            <p className="rounded-lg border border-amber-300/35 bg-[#5C2511]/80 px-3 py-2 text-xs text-amber-100">
+            <p className="rounded-lg border border-amber-300/35 bg-warn-bg/80 px-3 py-2 text-xs text-amber-100">
               {sourceJumpNotice}
             </p>
           )}
@@ -462,7 +462,7 @@ export function ResultsEvidenceView({
       <div
         role="tablist"
         aria-label="Evidence Sections"
-        className="flex flex-wrap items-center gap-2 border-b border-[#F5DABF]/15 pb-3"
+        className="flex flex-wrap items-center gap-2 border-b border-bone/15 pb-3"
       >
         {subTabs.map((tab) => {
           const Icon = tab.icon;
@@ -476,17 +476,17 @@ export function ResultsEvidenceView({
               onClick={() => onChangeEvidenceTab(tab.id)}
               className={`inline-flex items-center gap-2 rounded-lg border px-3.5 py-2 text-xs font-medium transition ${
                 isActive
-                  ? 'border-[#F5DABF] bg-[#F5DABF] font-semibold text-[#4A0D15] shadow-sm'
-                  : 'border-[#F5DABF]/20 bg-[#560F16] text-[#E6C6BF] hover:bg-[#6C151E] hover:text-[#FFF9F2]'
+                  ? 'border-bone bg-bone font-semibold text-void shadow-sm'
+                  : 'border-bone/20 bg-panel text-sand hover:bg-raised hover:text-bone'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
               <span>{tab.label}</span>
               <span
-                className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${
+                className={`rounded-sm px-1.5 py-0.5 font-mono text-[10px] ${
                   isActive
-                    ? 'bg-[#4A0D15]/15 text-[#4A0D15]'
-                    : 'bg-[#3D0910] text-[#DFBDBA]'
+                    ? 'bg-void/15 text-void'
+                    : 'bg-well text-sand'
                 }`}
               >
                 {tab.countLabel}
