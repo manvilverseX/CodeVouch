@@ -76,6 +76,8 @@ export default function App() {
   );
 
   const reviewed = c.changes.filter((x) => ['accepted', 'rejected'].includes(x.state)).length;
+  const degraded = c.health?.status === 'degraded';
+  const services = Object.entries(c.health?.services ?? {}).map(([k, v]) => `${k}: ${v}`);
   const model = c.run?.token_ledger?.[0]?.model;
 
   const screen = () => {
@@ -164,8 +166,12 @@ export default function App() {
             <b>{model ?? '—'}</b>
           </div>
         </div>
-        <span className={`pill-mock ${c.health ? 'pill-live' : ''}`} role="status" title={c.healthChecked ? getApiBaseUrl() : undefined}>
-          {c.health ? 'API live' : c.healthChecked ? 'API offline' : 'Checking API'}
+        <span
+          className={`pill-mock ${c.health && !degraded ? 'pill-live' : ''}`}
+          role="status"
+          title={c.healthChecked ? [getApiBaseUrl(), ...services].join('\n') : undefined}
+        >
+          {degraded ? 'Service down' : c.health ? 'API live' : c.healthChecked ? 'API offline' : 'Checking API'}
         </span>
       </header>
 

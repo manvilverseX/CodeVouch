@@ -49,7 +49,9 @@ export default function Run({
   const { run, rules, facts, module, executing } = c;
   const id = run?.run_id ?? null;
   // Wait for the ledger: the seals and the Stage 2 column come from it.
-  const ready = Boolean(run) && !executing && run?.status !== 'pending' && c.auditState !== 'loading';
+  const ready = run?.status === 'completed' && !executing && c.auditState !== 'loading';
+  // Nothing to replay: a run that did not finish has no evidence, so no stage may look as if it ran.
+  const unfinished = run && run.status !== 'completed' && !executing ? run.status ?? 'pending' : null;
 
   const [t, setT] = useState(id && played.has(id) ? END : 0);
   const [runKey, setRunKey] = useState(0);
@@ -137,9 +139,13 @@ export default function Run({
               <>
                 No chain <span className="outline">yet</span>
               </>
-            ) : run?.status === 'failed' && !executing ? (
+            ) : unfinished === 'failed' ? (
               <>
                 Chain <span className="c-si">broken</span>
+              </>
+            ) : unfinished === 'pending' ? (
+              <>
+                Chain <span className="outline">not started</span>
               </>
             ) : t < END || executing ? (
               <>
@@ -160,7 +166,7 @@ export default function Run({
           <button className="btn ghost" onClick={() => setStarting(true)} disabled={executing}>
             + New live run
           </button>
-          {run && (
+          {run && !unfinished && (
             <>
               <button
                 className="btn ghost"
@@ -186,6 +192,26 @@ export default function Run({
             ? 'The saved runs could not be loaded.'
             : 'Start a live run to build its evidence chain. It calls Gemini and both sandboxes, and takes a minute or more.'}
           {module === 'INTCALC' && <StatusNote feature="intcalcParity" />}
+        </EmptyCase>
+      ) : unfinished ? (
+        <EmptyCase
+          title={unfinished === 'failed' ? 'This run failed' : unfinished === 'running' ? 'This run is still executing' : 'This run has not been executed'}
+        >
+          {unfinished === 'running' ? (
+            <p>It was started elsewhere. Refresh the saved runs on the Baseline screen to see when it finishes.</p>
+          ) : (
+            <>
+              {facts.failure && (
+                <p>
+                  <b className="c-si">{facts.failure.code}</b> · {facts.failure.message}
+                </p>
+              )}
+              <p>{unfinished === 'failed' ? 'It stopped before it finished, so there is no evidence to show. ' : ''}Running it calls Gemini.</p>
+              <button className="btn ghost" style={{ marginTop: 18 }} onClick={() => void c.startRun(run!.run_id)}>
+                {unfinished === 'failed' ? 'Run it again' : 'Run it now'}
+              </button>
+            </>
+          )}
         </EmptyCase>
       ) : (
         <>
@@ -614,6 +640,11 @@ function StartDialog({ c, onClose }: { c: CaseController; onClose: () => void })
           </div>
         </div>
         <div style={{ padding: '4px 22px 18px', overflowY: 'auto' }}>
+          {c.health?.services?.gemini === 'not_configured' && (
+            <p className="c-so">
+              The backend has no Gemini key, so this run will fail at Stage 1. Set GEMINI_API_KEY in .env and restart it.
+            </p>
+          )}
           <label className="check">
             <input
               type="checkbox"

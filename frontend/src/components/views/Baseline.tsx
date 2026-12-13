@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { StatusNote } from '../bits';
 import { Count } from '../fx';
 import { EVAL_SNAPSHOT, type MedMinMaxStat } from '@/data/eval-snapshot';
-import type { SampleModuleId } from '@/data/mock-samples';
+import type { SampleModuleId } from '@/data/cobol-samples';
 import type { CaseController } from '@/hooks/useCase';
 import type { RunResponse } from '@/lib/api-types';
 import { ledgerTotals, parityScore } from '@/lib/case-data';

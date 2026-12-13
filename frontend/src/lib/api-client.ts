@@ -19,6 +19,8 @@ export type GetRunAuditParams = NonNullable<
   ApiOperations['get_run_audit_api_runs__run_id__audit_get']['parameters']['query']
 >;
 
+const READ_TIMEOUT_MS = 15_000;
+
 export interface ApiRequestOptions {
   /** Optional C12 fault injection mode sent via `X-CodeVouch-Fault` header. */
   faultMode?: FaultMode | null;
@@ -166,6 +168,8 @@ async function requestJson<TResponse>(
   const init: RequestInit = {
     method: options.method,
     headers,
+    // Reads answer quickly. Posts can run the whole pipeline, so they are left to finish.
+    signal: options.method === 'GET' ? AbortSignal.timeout(READ_TIMEOUT_MS) : undefined,
   };
 
   if (options.hasBody) {
@@ -217,6 +221,11 @@ export function listRuns(options?: ApiRequestOptions): Promise<RunResponse[]> {
     method: 'GET',
     faultMode: options?.faultMode,
   });
+}
+
+/** One saved run (`GET /api/runs/{run_id}`). */
+export function getRun(runId: string): Promise<RunResponse> {
+  return requestJson<RunResponse>(`/api/runs/${encodeURIComponent(runId)}`, { method: 'GET' });
 }
 
 /**

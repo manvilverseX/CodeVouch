@@ -10,7 +10,7 @@ import {
   FEATURE_STATUS_ORDER,
   type FeatureId,
 } from '@/data/feature-status';
-import { BUNDLED_COBOL_SAMPLES, type SampleModuleId } from '@/data/mock-samples';
+import { BUNDLED_COBOL_SAMPLES, type SampleModuleId } from '@/data/cobol-samples';
 import { PROJECT_INFO, WORKFLOW_STAGES } from '@/data/project-info';
 import type { CaseController } from '@/hooks/useCase';
 
