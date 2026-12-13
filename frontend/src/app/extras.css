@@ -186,6 +186,13 @@ button.lineref:hover {
   .meta-strip {
     display: none;
   }
+  /* No room beside the headline, so the aside goes under it. */
+  .hero-aside {
+    position: static !important;
+    display: block;
+    margin-top: 18px;
+    line-height: 1.3;
+  }
   .topbar {
     padding: 0 14px;
     gap: 12px;

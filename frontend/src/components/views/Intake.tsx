@@ -80,7 +80,7 @@ export default function Intake({ c, onOpen }: { c: CaseController; onOpen: () =>
               ]}
             />
             <motion.span
-              className="t-note"
+              className="t-note hero-aside"
               initial={{ opacity: 0, x: 40 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 1.1, duration: 1 }}
