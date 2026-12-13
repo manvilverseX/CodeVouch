@@ -410,6 +410,7 @@ class RunExecuteRequest(ContractModel):
     fixtures: list[CanonicalFixture] = Field(default_factory=list)
     enable_repair: bool = False
     compare_legacy: bool = True
+    generate_stage2_inputs: bool = Field(default_factory=lambda: False)
 
 
 class RunExecuteResponse(ContractModel):

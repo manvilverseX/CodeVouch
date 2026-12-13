@@ -479,6 +479,8 @@ export interface components {
              * @default true
              */
             compare_legacy: boolean;
+            /** Generate Stage2 Inputs */
+            generate_stage2_inputs?: boolean;
         };
         /** RunExecuteResponse */
         RunExecuteResponse: {

@@ -278,3 +278,201 @@ public class IntcalcTranslation {
     assert (run_art / "repair_history.json").is_file()
     assert (run_art / "final_translation.java").is_file()
     assert json.loads((run_art / "manifest.json").read_text(encoding="utf-8"))["repair_attempts"] == 1
+
+
+def test_live_execute_invokes_stage2_pic_and_gemini_generators_with_c15(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _setup_db(tmp_path, monkeypatch)
+    prompts_seen: list[str] = []
+    cobol_cases_seen: list[str] = []
+
+    def fake_sdk(model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        if "RULE_ID_REGEX" in prompt or "business rules" in prompt.lower():
+            return json.dumps({
+                "rules": [{
+                    "rule_id": "R-VALENGN-001",
+                    "module": "VALENGN",
+                    "statement": "Validate bank code.",
+                    "category": "validation",
+                    "lines": [{"file": "VALENGN.cbl", "start": 188, "end": 192}],
+                    "risk_flags": [],
+                    "comment_claims": [],
+                    "verified_symbols": ["WS-VALID-BANK-CODES"],
+                    "static_verified": True,
+                }]
+            }), 400, 120
+        if "boundary/edge-case test fixtures" in prompt:
+            return json.dumps({
+                "cases": [
+                    {
+                        "as_of_date": "20260329",
+                        "inputs": {"function_code": "VACT", "input_data": ("BNKB000200000022" + " " * 64)},
+                    },
+                    {
+                        "as_of_date": "20260329",
+                        "inputs": {"function_code": "VAMT", "input_data": ("000000000000100" + " " * 65)},
+                    },
+                ]
+            }), 300, 110
+        if "predicting expected" in prompt.lower():
+            import re as _re
+            case_ids = _re.findall(r'"case_id":\s*"([^"]+)"', prompt)
+            preds = [
+                {
+                    "case_id": cid,
+                    "rule_ids": ["R-VALENGN-001"],
+                    "expected_linkage": {"LS-RESULT-CODE": "Y", "LS-ERROR-CODE": "", "LS-ERROR-MESSAGE": ""},
+                    "expected_stdout": "",
+                }
+                for cid in case_ids
+            ]
+            return json.dumps({"predictions": preds}), 350, 140
+        return VALID_VALENGN_JAVA, 600, 200
+
+    def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if target == "cobol":
+            case_raw = req.workdir_files.get("case.json", "")
+            if case_raw:
+                cobol_cases_seen.append(json.loads(base64.b64decode(case_raw).decode("utf-8"))["case_id"])
+            out = "RESULT=Y\nERROR_CODE=    \nERROR_MESSAGE=" + (" " * 80) + "\nAS_OF_DATE=20260329\n"
+            return SandboxRunResponse(
+                job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10,
+                outputs={"stdout": base64.b64encode(out.encode("utf-8")).decode("ascii")},
+            )
+        return SandboxRunResponse(
+            job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10,
+            outputs={"stdout": base64.b64encode(b"RESULT=Y").decode("ascii")},
+        )
+
+    client = TestClient(create_app(
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+    ))
+    run_id = client.post("/api/runs", json={"module": "VALENGN"}).json()["run_id"]
+    resp = client.post(
+        f"/api/runs/{run_id}/execute",
+        json={"compare_legacy": True, "enable_repair": True, "generate_stage2_inputs": True},
+    )
+    assert resp.status_code == 200, resp.text
+    body = resp.json()
+    stages = [e["stage"] for e in body["run"]["token_ledger"]]
+    assert "stage2_gen" in stages
+    assert "stage2" in stages
+
+    audit_events = client.get(f"/api/runs/{run_id}/audit").json()["events"]
+    s2 = next(e["payload"] for e in audit_events if e["event_type"] == "stage2_completed")
+    assert s2["generated_fixture_count"] >= 2
+    assert set(s2["generated_origins"]) == {"boundary", "gemini"}
+    # C15: Only repair-split generated cases enter Stage 2 prediction; generated held-out cases stay isolated
+    pred_prompt = next(p for p in prompts_seen if "predicting expected" in p.lower())
+    s3_payload = next(e["payload"] for e in audit_events if e["event_type"] == "stage3_completed")
+    for hid in s3_payload["heldout_case_ids"]:
+        assert hid not in pred_prompt
+
+
+def test_intcalc_stage2_prediction_prompt_includes_ws_rpt_format() -> None:
+    from backend.stages.stage2_tests import _load_copybook_reference_text
+
+    repo_root = Path(__file__).resolve().parents[2]
+    ref = _load_copybook_reference_text(
+        "INTCALC", repo_root / "samples" / "cobol-banking-masterclass"
+    )
+    assert "WS-RPT-HEADER-1" in ref
+    assert "WS-RPT-DETAIL" in ref
+    assert "WS-RPT-TOTAL-LINE" in ref
+
+
+def test_ps01_3_traceability_coverage_report_and_raw_traces(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    _setup_db(tmp_path, monkeypatch)
+    art_dir = tmp_path / "artifacts_ps013"
+    monkeypatch.setenv("CODEVOUCH_ARTIFACTS_DIR", str(art_dir))
+
+    def fake_sdk(model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int]:
+        if "RULE_ID_REGEX" in prompt or "business rules" in prompt.lower():
+            return json.dumps({
+                "rules": [
+                    {
+                        "rule_id": "R-VALENGN-001",
+                        "module": "VALENGN",
+                        "statement": "Validate bank code.",
+                        "category": "validation",
+                        "lines": [{"file": "VALENGN.cbl", "start": 188, "end": 192}],
+                        "risk_flags": [],
+                        "comment_claims": [],
+                        "verified_symbols": ["WS-VALID-BANK-CODES"],
+                        "static_verified": True,
+                    },
+                    {
+                        "rule_id": "R-VALENGN-002",
+                        "module": "VALENGN",
+                        "statement": "Copybook error constants.",
+                        "category": "io",
+                        "lines": [{"file": "ERRCODES.cpy", "start": 10, "end": 20}],
+                        "risk_flags": [],
+                        "comment_claims": [],
+                        "verified_symbols": ["ERR-INVALID-ACCT-NUM"],
+                        "static_verified": True,
+                    },
+                ]
+            }), 400, 120
+        if "predicting expected" in prompt.lower():
+            import re as _re
+            cids = _re.findall(r'"case_id":\s*"([^"]+)"', prompt)
+            return json.dumps({
+                "predictions": [
+                    {
+                        "case_id": cid,
+                        "rule_ids": ["R-VALENGN-001"],
+                        "expected_linkage": {"LS-RESULT-CODE": "Y", "LS-ERROR-CODE": "", "LS-ERROR-MESSAGE": ""},
+                        "expected_stdout": "",
+                    }
+                    for cid in cids
+                ]
+            }), 350, 140
+        return VALID_VALENGN_JAVA, 600, 200
+
+    def fake_sandbox(target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if target == "cobol":
+            out = "RESULT=Y\nERROR_CODE=    \nERROR_MESSAGE=" + (" " * 80) + "\nAS_OF_DATE=20260329\n"
+            raw_trace = "VALENGN.cbl:188: VALENGN 1000-VALIDATE-ACCOUNT-NUMBER\nVALENGN.cbl:190: VALENGN 1000-VALIDATE-ACCOUNT-NUMBER\n"
+            return SandboxRunResponse(
+                job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10,
+                outputs={
+                    "stdout": base64.b64encode(out.encode("utf-8")).decode("ascii"),
+                    "trace": base64.b64encode(raw_trace.encode("utf-8")).decode("ascii"),
+                },
+            )
+        return SandboxRunResponse(
+            job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10,
+            outputs={"stdout": base64.b64encode(b"RESULT=Y").decode("ascii")},
+        )
+
+    client = TestClient(create_app(
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+    ))
+    run_id = client.post("/api/runs", json={"module": "VALENGN"}).json()["run_id"]
+    resp = client.post(f"/api/runs/{run_id}/execute", json={"compare_legacy": True})
+    assert resp.status_code == 200
+
+    run_dir = art_dir / run_id
+    assert (run_dir / "stage2_raw_traces.json").is_file()
+    assert (run_dir / "stage2_trace.jsonl").is_file()
+    cov = json.loads((run_dir / "traceability_report.json").read_text(encoding="utf-8"))
+    assert cov["rules"]["total"] == 2
+    assert cov["rules"]["static_valid"] == 2
+    assert cov["rules"]["dynamic_traced"] == 1
+    assert cov["rules"]["details"] == [{"rule_id": "R-VALENGN-002", "reason": "copybook_declaration_only"}]
+    assert cov["tests"]["with_raw_trace"] == 7
+    assert cov["tests"]["with_normalized_trace"] == 7
+    assert cov["changes"]["java_to_cobol_lines_inferred"] is False
+    assert cov["trace_artifacts"]["raw_trace_retained"] is True
+    assert cov["trace_artifacts"]["normalized_trace_retained"] is True
+
+

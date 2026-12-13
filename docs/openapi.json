@@ -1315,6 +1315,10 @@
             "type": "boolean",
             "title": "Compare Legacy",
             "default": true
+          },
+          "generate_stage2_inputs": {
+            "type": "boolean",
+            "title": "Generate Stage2 Inputs"
           }
         },
         "additionalProperties": false,
