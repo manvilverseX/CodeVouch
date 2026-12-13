@@ -1,0 +1,47 @@
+{
+  "module": "INTCALC",
+  "annotator": "<REPLACE_WITH_SECOND_HUMAN_NAME>",
+  "independent_blind_submission": true,
+  "source_files": [
+    {
+      "file": "INTCALC.cbl",
+      "line_count": 614
+    },
+    {
+      "file": "ACCTREC.cpy",
+      "line_count": 123
+    },
+    {
+      "file": "DATEUTIL.cpy",
+      "line_count": 93
+    }
+  ],
+  "categories": [
+    "rounding",
+    "daycount",
+    "validation",
+    "tiering",
+    "status",
+    "io"
+  ],
+  "rules": [
+    {
+      "rule_id": "GT-INTCALC-A2-001",
+      "module": "INTCALC",
+      "statement": "<Describe executable rule #1 from source lines>",
+      "lines": [
+        {
+          "file": "INTCALC.cbl",
+          "start": 1,
+          "end": 1
+        }
+      ],
+      "category": "rounding",
+      "labeled_by": [
+        "<REPLACE_WITH_SECOND_HUMAN_NAME>"
+      ],
+      "agreed": false,
+      "notes": ""
+    }
+  ]
+}

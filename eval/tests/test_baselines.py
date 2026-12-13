@@ -177,3 +177,23 @@ def test_sandbox_caller_sends_c1_request_and_does_not_retry_infra_errors(tmp_pat
     from backend.core.case_json import CASE_JSON_HELPER_SHA256
     assert manifest["case_json_helper_sha256"] == CASE_JSON_HELPER_SHA256
 
+
+def test_default_gemini_caller_routes_retry_to_repair_feature(monkeypatch):
+    from backend.core.gemini_client import GeminiClient
+    from eval.baselines import default_gemini_caller
+
+    seen_models: list[tuple[str, str]] = []
+
+    def fake_sdk(model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int]:
+        seen_models.append((model, prompt))
+        return "class X {}", 10, 5
+
+    monkeypatch.setenv("GEMINI_MODEL_STAGE3", "gemini-2.5-pro")
+    monkeypatch.setenv("GEMINI_MODEL_REPAIR", "gemini-2.5-flash")
+    client = GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None)
+    caller = default_gemini_caller(client)
+    caller("run-1", "baseline_b1", "initial")
+    caller("run-1", "baseline_b1_retry", "retry")
+    assert seen_models == [("gemini-2.5-pro", "initial"), ("gemini-2.5-flash", "retry")]
+
+

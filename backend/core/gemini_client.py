@@ -169,6 +169,12 @@ class GeminiClient:
         if provider == "vertex_ai":
             project = os.getenv("VERTEX_PROJECT_ID", "").strip()
             location = os.getenv("VERTEX_LOCATION", "asia-south1").strip() or "asia-south1"
+            if not project:
+                raise GeminiClientError(
+                    code="VERTEX_PROJECT_MISSING",
+                    message="VERTEX_PROJECT_ID must be set when GEMINI_PROVIDER=vertex_ai.",
+                    retryable=False,
+                )
             self._client = genai.Client(vertexai=True, project=project, location=location)
         else:
             api_key = os.getenv("GEMINI_API_KEY", "").strip()

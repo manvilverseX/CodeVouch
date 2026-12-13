@@ -598,9 +598,9 @@ def c16_translation_spec(module: str) -> str:
         "- COBOL language semantics:\n"
         "  * Bare ROUNDED (no ROUNDED MODE clause) rounds half away from zero (RoundingMode.HALF_UP); COMPUTE/MOVE without ROUNDED truncates (RoundingMode.DOWN).\n"
         f"  * WORKING-STORAGE persistence & uninitialized defaults: WORKING-STORAGE fields persist across all paragraphs within a single program run (instantiate `new {java_class}()` inside `main`, never mutable static state across `main()` calls). Numeric PIC 9(n) items without a VALUE clause default to 0 (PIC X(n) default to spaces). When one paragraph PERFORMs an internal helper directly (bypassing a different wrapper that sets a counter/length/flag), do NOT synthesize the missing assignment; if that control field is 0, a loop such as PERFORM VARYING idx FROM len BY -1 UNTIL idx < 1 executes 0 iterations.\n"
-        "  * Follow executable COBOL statements literally (WORKING-STORAGE initial/VALUE defaults, MOVE/COMPUTE assignments, PERFORM boundaries, loop termination conditions, and MOVE mutations to WORKING-STORAGE/LINKAGE fields with exact fixed-width space-padding up to PIC X(n) length before subsequent PERFORM or DISPLAY) rather than prose comments.\n"
+        "  * Follow executable COBOL statements literally (WORKING-STORAGE initial/VALUE defaults, MOVE/COMPUTE assignments, PERFORM boundaries, loop termination conditions, and MOVE mutations to WORKING-STORAGE/LINKAGE fields) rather than prose comments. Crucially, `MOVE <src> TO <target>` on an alphanumeric `PIC X(n)` field OVERWRITES the entire `n`-character target (left-justified and padded with trailing spaces to width `n` — NEVER preserve or concatenate old suffix characters from `<target>` beyond `<src>`'s length).\n"
         "  * Fixed-width DATA DIVISION numeric & string formatting (`STRING` / `DISPLAY` / `MOVE`) matching exact PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output context: BEFORE generating any `DISPLAY`, `STRING`, or `MOVE` statement, check EVERY referenced identifier's exact `DATA DIVISION` `PIC` clause. Unsigned `PIC 9(n)` integer fields (e.g. `PIC 9(4)`, `PIC 9(5)`, etc.) used in `STRING ... DELIMITED BY SIZE` or `DISPLAY` MUST zero-pad on the left to full width `n` (using `String.format(\"%0\" + n + \"d\", val.intValueExact())`; e.g., `PIC 9(4)` holding `42` formats as `\"0042\"`, `PIC 9(5)` formats as `\"00042\"` — NEVER emit unpadded digits when COBOL specifies `PIC 9(n)`). Signed/implied-decimal (`S9(...)V9(m)`) COMP-3 items follow their decimal/edited mask rules rather than a blanket integer-padding rule.\n"
-        "  * COBOL report & edited-PIC layouts (`01` groups with `FILLER` and edited masks like `$$$,$$$,$$$,$$9.99-`, `Z9.999999`, `ZZ,ZZ9`, `ALL \"=\"`): preserve every `FILLER` width including column-1 `FILLER PIC X(1) VALUE SPACES`, exact `VALUE` header literals, right-aligned floating `$` immediately adjacent to the first digit (e.g. `       $100.00 ` with trailing space for positive or `-` for negative, NOT `$    100.00`), and space-padded `Z` widths.\n"
+        "  * COBOL report & edited-PIC layouts (`01` groups with `FILLER` and edited masks like `$$$,$$$,$$$,$$9.99-`, `$$$,$$$,$$$,$$$,$$9.99-`, `Z9.999999`, `ZZ,ZZ9`, `ALL \"=\"`): count EVERY character of an edited PIC mask literally (`$`, `,`, `9`/`Z`, `.`, trailing `-`)—e.g. `$$$,$$$,$$$,$$9.99-` is 19 characters wide and `$$$,$$$,$$$,$$$,$$9.99-` is 23 characters wide. Right-align floating `$` immediately adjacent to the first digit with trailing space for positive or `-` for negative (NEVER clip leading `$` or integer digits via wrong `substring(len - 16)` width guesses) and preserve every `FILLER` width including column-1 `FILLER PIC X(1) VALUE SPACES` on every header/separator/detail/total line plus all exact `VALUE` header literals verbatim (every title, column header, `ALL \"=\"`, and `ALL \"-\"` record in order).\n"
         "- Mandatory java.time.Clock pinning: import java.time.Clock, java.time.Instant, java.time.LocalDate, java.time.ZoneOffset, java.time.format.DateTimeFormatter and construct a Clock field/variable from case.json as_of_date (YYYYMMDD), e.g., `Clock clock = Clock.fixed(LocalDate.parse(asOfDate, DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC);`, reading current date via `LocalDate.now(clock)` wherever COBOL uses FUNCTION CURRENT-DATE.\n"
         "- Compile with standard JDK 17 javac; no third-party libraries.\n"
         "- A shared zero-dependency helper com.codevouch.gen.CaseJson is bundled at compile and run time:\n"
@@ -703,6 +703,7 @@ def translate_and_verify_detailed(
     compare_legacy: bool = True,
     enable_repair: bool = False,
     fixtures_dir: Path | None = None,
+    split_manifest: Any | None = None,
     stage2_context: str = "",
 ) -> Stage3Outcome:
     """Run Stage 3 translation, C1 sandbox compile/run, optional bounded repair, and return full telemetry."""
@@ -771,6 +772,7 @@ def translate_and_verify_detailed(
                     compare_legacy=compare_legacy,
                     fault=fault,
                     fixtures_dir=fixtures_dir,
+                    split_manifest=split_manifest,
                     stage2_context=stage2_context,
                     initial_parity_results=parity_results,
                 )

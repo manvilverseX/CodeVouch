@@ -174,8 +174,9 @@ def default_gemini_caller(gemini_client: Any = None) -> LLMCallable:
     client = gemini_client or GeminiClient()
 
     def _call(run_id: str, feature: str, prompt: str) -> LLMResult:
-        # "stage3" so B0/B1 resolve the same model as B2's translation (PROTOCOL.md 2).
-        res = client.generate(run_id=run_id, feature="stage3", prompt=prompt, fault=get_active_fault())
+        # "stage3" for initial pass and "repair" for compile retries so B1 and B2 resolve identical feature models.
+        resolved_feature = "repair" if "retry" in feature else "stage3"
+        res = client.generate(run_id=run_id, feature=resolved_feature, prompt=prompt, fault=get_active_fault())
         return LLMResult(
             text=res.text,
             model_id=res.model,

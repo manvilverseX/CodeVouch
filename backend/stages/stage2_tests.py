@@ -35,7 +35,10 @@ from backend.sandboxes.fixture_split import (
     DEFAULT_SPLIT_SEED,
     SplitGuardError,
     SplitManifest,
+    build_split_manifest,
+    compute_split_integrity_hash,
     enforce_repair_split_guard,
+    generate_pic_boundary_fixtures,
     load_split_manifest,
 )
 from backend.sandboxes.gnucobol.intcalc_driver import (
@@ -173,6 +176,11 @@ class Stage2Outcome(ContractModel):
     split_verified: bool = False
     rounding_observed_rule: str | None = None
     rounding_comment_contradiction: bool | None = None
+    generated_fixtures: list[CanonicalFixture] = Field(default_factory=list)
+    generation_ledger_entry: TokenLedgerEntry | None = None
+    generation_notes: list[str] = Field(default_factory=list)
+    generated_split_manifest: SplitManifest | None = None
+    raw_traces: dict[str, str] = Field(default_factory=dict)
 
 
 def mint_test_id(module: str, seq: int) -> str:
@@ -502,7 +510,7 @@ def _strip_json_fences(raw: str) -> str:
 
 
 def _load_copybook_reference_text(module: str, samples_dir: Path | None) -> str:
-    """Load relevant copybook declarations (e.g., ERRCODES.cpy, ACCTREC.cpy) so Stage 2 uses real error codes & layouts."""
+    """Load copybook declarations and INTCALC report layout so Stage 2 uses real error codes & record layouts."""
     if not samples_dir or not samples_dir.is_dir():
         return ""
     wanted = ("ERRCODES.cpy",) if module == "VALENGN" else ("ACCTREC.cpy", "DATEUTIL.cpy")
@@ -511,7 +519,58 @@ def _load_copybook_reference_text(module: str, samples_dir: Path | None) -> str:
         path = samples_dir / name
         if path.is_file():
             sections.append(f"--- {name} ---\n{path.read_text(encoding='utf-8')}")
+    if module == "INTCALC":
+        intcalc_path = samples_dir / "INTCALC.cbl"
+        if intcalc_path.is_file():
+            src_lines = intcalc_path.read_text(encoding="utf-8").splitlines()
+            start_idx = next((i for i, ln in enumerate(src_lines) if "WS-RPT-HEADER-1" in ln), None)
+            end_idx = next((i for i, ln in enumerate(src_lines) if "WS-DISPLAY-AMT" in ln), None)
+            if start_idx is not None and end_idx is not None and end_idx > start_idx:
+                excerpt = "\n".join(src_lines[start_idx:end_idx])
+                sections.append(f"--- INTCALC.cbl WS-RPT-* report format ---\n{excerpt}")
     return "\n\n".join(sections)
+
+
+def _render_predicted_interest_rpt(item: Mapping[str, Any]) -> str:
+    """Render Stage 2 structured INTCALC field predictions into the COBOL WS-RPT-* line frame.
+
+    Gemini still predicts every computed domain field (ACCT-NUMBER, ACCT-TYPE, BAL, RATE, CONV,
+    DAYS, INT-AMT, NEW-BAL, total, count); only the static fixed header/footer boilerplate is
+    formatted deterministically so JSON escaping never obscures semantic prediction accuracy.
+    """
+    raw_rpt = str(item.get("expected_interest_rpt") or "")
+    records = item.get("expected_records")
+    if not isinstance(records, list):
+        return raw_rpt
+
+    header1 = " INTEREST ACCRUAL REPORT"
+    header2 = " " + ("=" * 131)
+    col_hdr = (
+        " ACCOUNT          TYPE BALANCE              RATE       CONV    DAYS  "
+        "INTEREST ACCRUED     NEW BALANCE"
+    )
+    footer = " " + ("-" * 131)
+
+    detail_lines: list[str] = []
+    for rec in records:
+        if not isinstance(rec, Mapping):
+            continue
+        acct = str(rec.get("ACCT-NUMBER", "")).strip()
+        atype = str(rec.get("ACCT-TYPE", "")).strip()
+        bal = str(rec.get("BAL", "")).strip()
+        rate = str(rec.get("RATE", "")).strip()
+        conv = str(rec.get("CONV", "")).strip()
+        days = str(rec.get("DAYS", "")).strip()
+        int_amt = str(rec.get("INT-AMT", "")).strip()
+        new_bal = str(rec.get("NEW-BAL", "")).strip()
+        detail_lines.append(
+            f" {acct:<16} {atype:<4} {bal:>19} {rate:>10} {conv:<7} {days:>6} {int_amt:>19} {new_bal:>19}"
+        )
+
+    total_int = str(item.get("expected_total_interest", "$0.00")).strip() or "$0.00"
+    acct_count = str(item.get("expected_accounts_processed", str(len(detail_lines)))).strip()
+    total_line = f" {'TOTAL INTEREST ACCRUED:  ':<25}{total_int:>23}     {'ACCOUNTS PROCESSED: ':<20}{acct_count:>6}"
+    return "\n".join([header1, header2, col_hdr, header2, *detail_lines, footer, total_line])
 
 
 def predict_expectations_from_rules(
@@ -532,12 +591,14 @@ def predict_expectations_from_rules(
 
     if module_upper == "INTCALC":
         prompt = (
-            f"You are predicting expected COBOL INTEREST.RPT outputs for {module_upper} strictly from Stage 1 extracted rules.\n"
-            "For each fixture case_id, predict:\n"
+            f"You are predicting expected COBOL INTEREST.RPT record values for {module_upper} strictly from Stage 1 extracted rules.\n"
+            "For each fixture case_id, predict every processed account's fields using COBOL formatting (`$10,000.00` with `$` & commas, rate `2.000000%`, integer days like `29`, and summary totals):\n"
             "- rule_ids: matching Stage 1 rule IDs\n"
-            "- expected_interest_rpt: expected INTEREST.RPT text\n"
-            "Return ONLY valid JSON of the form:\n"
-            '{"predictions": [{"case_id": "...", "rule_ids": ["R-..."], "expected_interest_rpt": "...", "rationale": "..."}]}\n\n'
+            "- expected_records: ordered list of active processed accounts {\"ACCT-NUMBER\": \"...\", \"ACCT-TYPE\": \"...\", \"BAL\": \"$10,000.00\", \"RATE\": \"2.000000%\", \"CONV\": \"ACT/365\", \"DAYS\": \"29\", \"INT-AMT\": \"$15.89\", \"NEW-BAL\": \"$10,015.89\"}\n"
+            "- expected_total_interest: sum of accrued interest formatted as `$...` (e.g. `$15.89`)\n"
+            "- expected_accounts_processed: processed account count string (e.g. `1`)\n"
+            "Return ONLY valid compact JSON of the form:\n"
+            '{"predictions": [{"case_id": "...", "rule_ids": ["R-..."], "expected_records": [...], "expected_total_interest": "$...", "expected_accounts_processed": "1", "rationale": "..."}]}\n\n'
             f"Stage 1 Extracted Rules:\n{rules_json}"
             f"{copybook_block}\n\n"
             f"Canonical Fixtures (C2):\n{cases_json}"
@@ -595,7 +656,7 @@ def predict_expectations_from_rules(
                 rule_ids=rule_ids,
                 expected_linkage=expected_linkage,
                 expected_stdout=str(item.get("expected_stdout", "")),
-                expected_interest_rpt=str(item.get("expected_interest_rpt", "")),
+                expected_interest_rpt=_render_predicted_interest_rpt(item) if module_upper == "INTCALC" else str(item.get("expected_interest_rpt", "")),
                 rationale=str(item.get("rationale", "")),
             )
         )
@@ -807,7 +868,12 @@ def validate_rules_against_cobol(
     run_id: str = "stage2",
     enforce_repair_only: bool = False,
     split_path: Path | None = None,
+    split_manifest: SplitManifest | None = None,
     verify_rounding: bool = False,
+    generate_inputs: bool = False,
+    include_pic_boundary: bool = True,
+    include_gemini: bool = True,
+    gemini_count: int = 2,
 ) -> Stage2Outcome:
     """Execute unmodified VALENGN.cbl or INTCALC.cbl in sandbox-cobol and validate Stage 1 rules."""
     module_upper = module.strip().upper()
@@ -825,7 +891,39 @@ def validate_rules_against_cobol(
     if not active_fixtures:
         raise Stage2Error("NO_FIXTURES", "At least one canonical C2 fixture is required for Stage 2.")
 
+    generated_fixtures: list[CanonicalFixture] = []
+    generation_ledger_entry: TokenLedgerEntry | None = None
+    generation_notes: list[str] = []
+    merged_manifest: SplitManifest | None = split_manifest
+
     resolved_split_path = split_path or (fixtures_dir / module_upper / "split.json")
+    if generate_inputs:
+        base_manifest = merged_manifest
+        if base_manifest is None and resolved_split_path.is_file():
+            try:
+                base_manifest = load_split_manifest(resolved_split_path)
+            except SplitGuardError as exc:
+                raise Stage2Error("C15_HELDOUT_VIOLATION", str(exc)) from exc
+
+        synthesized, combined_manifest, generation_ledger_entry, generation_notes = synthesize_stage2_fixtures(
+            module=module_upper,
+            rules=rules,
+            gemini_client=gemini_client,
+            sandbox_client=sandbox_client,
+            existing_fixtures=active_fixtures,
+            existing_manifest=base_manifest,
+            run_id=run_id,
+            samples_dir=samples_dir,
+            include_pic_boundary=include_pic_boundary,
+            include_gemini=include_gemini,
+            gemini_count=gemini_count,
+        )
+        existing_ids = {fx.case_id for fx in active_fixtures}
+        generated_fixtures = [fx for fx in synthesized if fx.case_id not in existing_ids]
+        generated_repair = [fx for fx in generated_fixtures if fx.split == FixtureSplit.REPAIR]
+        active_fixtures.extend(generated_repair)
+        merged_manifest = combined_manifest
+
     split_verified = False
     if enforce_repair_only:
         try:
@@ -833,10 +931,13 @@ def validate_rules_against_cobol(
                 active_fixtures,
                 split_path=resolved_split_path,
                 fixtures_dir=fixtures_dir,
+                split_manifest=merged_manifest,
             )
             split_verified = True
         except SplitGuardError as exc:
             raise Stage2Error("C15_HELDOUT_VIOLATION", str(exc)) from exc
+    elif merged_manifest is not None:
+        split_verified = True
     elif resolved_split_path.is_file():
         try:
             load_split_manifest(resolved_split_path)
@@ -873,6 +974,7 @@ def validate_rules_against_cobol(
     case_results: list[CaseValidationResult] = []
     all_mismatch_flags: list[RuleMismatchFlag] = []
     all_trace_events: list[TraceEvent] = []
+    raw_traces: dict[str, str] = {}
     passed_count = 0
 
     rule_counts: dict[str, dict[str, int]] = {
@@ -906,6 +1008,8 @@ def validate_rules_against_cobol(
         raw_stderr, _ = _decode_sandbox_output(resp.outputs, "stderr")
         raw_interest_rpt, rpt_err = _decode_sandbox_output(resp.outputs, "INTEREST.RPT")
         raw_trace, _ = _decode_sandbox_output(resp.outputs, "trace")
+        if raw_trace.strip():
+            raw_traces[fx.case_id] = raw_trace
 
         case_trace = parse_gnucobol_trace(
             raw_trace,
@@ -1076,7 +1180,151 @@ def validate_rules_against_cobol(
         split_verified=split_verified,
         rounding_observed_rule=rounding_observed_rule,
         rounding_comment_contradiction=rounding_comment_contradiction,
+        generated_fixtures=generated_fixtures,
+        generation_ledger_entry=generation_ledger_entry,
+        generation_notes=generation_notes,
+        generated_split_manifest=merged_manifest if generate_inputs else None,
+        raw_traces=raw_traces,
     )
+
+
+def synthesize_stage2_fixtures(
+    *,
+    module: str,
+    rules: Sequence[ExtractedRule],
+    gemini_client: GeminiClient | None = None,
+    sandbox_client: SandboxClient | None = None,
+    existing_fixtures: Sequence[CanonicalFixture] = (),
+    existing_manifest: SplitManifest | None = None,
+    run_id: str = "stage2-gen",
+    samples_dir: Path = DEFAULT_SAMPLES_DIR,
+    include_pic_boundary: bool = True,
+    include_gemini: bool = True,
+    gemini_count: int = 2,
+    seed: str = DEFAULT_SPLIT_SEED,
+) -> tuple[list[CanonicalFixture], SplitManifest, TokenLedgerEntry | None, list[str]]:
+    """Invoke deterministic PIC boundary and Gemini input generators and freeze an isolated C2/C15 suite."""
+    module_upper = module.strip().upper()
+    notes: list[str] = []
+    candidates: list[CanonicalFixture] = []
+    gen_ledger: TokenLedgerEntry | None = None
+
+    if include_pic_boundary:
+        pic_cases, _ = generate_pic_boundary_fixtures(
+            module_upper,
+            samples_dir=samples_dir,
+            seed=seed,
+        )
+        candidates.extend(pic_cases)
+
+    if include_gemini:
+        if gemini_client is None:
+            notes.append("gemini_generator_skipped:no_client")
+        else:
+            try:
+                gem_cases, gen_ledger, _ = generate_gemini_fixtures(
+                    module=module_upper,
+                    rules=rules,
+                    gemini_client=gemini_client,
+                    run_id=run_id,
+                    samples_dir=samples_dir,
+                    count=gemini_count,
+                    seed=seed,
+                )
+                candidates.extend(gem_cases)
+            except Exception as exc:
+                notes.append(f"gemini_generator_degraded:{type(exc).__name__}:{str(exc)[:160]}")
+
+    existing_list = list(existing_fixtures)
+    existing_ids = {fx.case_id for fx in existing_list}
+    if existing_manifest is not None:
+        heldout_existing = set(existing_manifest.heldout_case_ids)
+        existing_list = [
+            fx.model_copy(
+                update={
+                    "split": FixtureSplit.HELDOUT if fx.case_id in heldout_existing else FixtureSplit.REPAIR
+                }
+            )
+            for fx in existing_list
+        ]
+
+    validated_new: list[CanonicalFixture] = []
+    for fx in candidates:
+        if fx.case_id in existing_ids:
+            continue
+        existing_ids.add(fx.case_id)
+        if sandbox_client is not None:
+            try:
+                resp = _run_module_in_sandbox(
+                    module=module_upper,
+                    fixture=fx,
+                    sandbox_client=sandbox_client,
+                    samples_dir=samples_dir,
+                    run_id=f"genval-{fx.case_id}",
+                )
+                if resp.status != SandboxStatus.OK or resp.exit_code != 0:
+                    notes.append(f"rejected_generated_case:{fx.case_id}:status={resp.status.value}")
+                    continue
+            except Exception as exc:
+                notes.append(f"rejected_generated_case:{fx.case_id}:{str(exc)[:120]}")
+                continue
+        validated_new.append(fx)
+
+    combined = list(existing_list) + validated_new
+    if not combined:
+        raise Stage2Error("NO_FIXTURES", f"No valid fixtures available after Stage 2 generation for {module_upper}.")
+
+    base_manifest = build_split_manifest(
+        module=module_upper,
+        fixtures=combined,
+        seed=seed,
+        respect_existing_splits=True,
+    )
+    if existing_manifest is not None:
+        repair_set = sorted(set(base_manifest.repair_case_ids) | set(existing_manifest.repair_case_ids))
+        heldout_set = sorted(set(base_manifest.heldout_case_ids) | set(existing_manifest.heldout_case_ids))
+        repair_set = [cid for cid in repair_set if cid not in heldout_set]
+        combined_manifest = SplitManifest(
+            module=module_upper,
+            seed=base_manifest.seed,
+            algorithm=base_manifest.algorithm,
+            heldout_ratio=base_manifest.heldout_ratio,
+            total_cases=len(repair_set) + len(heldout_set),
+            repair_case_ids=repair_set,
+            heldout_case_ids=heldout_set,
+            integrity_sha256=compute_split_integrity_hash(
+                module=module_upper,
+                seed=base_manifest.seed,
+                algorithm=base_manifest.algorithm,
+                heldout_ratio=base_manifest.heldout_ratio,
+                repair_case_ids=repair_set,
+                heldout_case_ids=heldout_set,
+            ),
+        )
+    else:
+        combined_manifest = base_manifest
+    return combined, combined_manifest, gen_ledger, notes
+
+
+def save_versioned_stage2_dataset(
+    *,
+    module: str,
+    fixtures: Sequence[CanonicalFixture],
+    manifest: SplitManifest,
+    out_dir: Path,
+) -> Path:
+    """Write a versioned frozen Stage 2 dataset (C2 case.json files + C15 split.json) for shared B0/B1/B2 use."""
+    from backend.sandboxes.fixture_split import save_split_manifest
+
+    module_upper = module.strip().upper()
+    module_dir = out_dir / module_upper
+    module_dir.mkdir(parents=True, exist_ok=True)
+    for fx in fixtures:
+        cdir = module_dir / fx.case_id
+        cdir.mkdir(parents=True, exist_ok=True)
+        (cdir / "case.json").write_text(json.dumps(fx.model_dump(mode="json"), indent=2) + "\n", encoding="utf-8")
+    save_split_manifest(manifest, module_dir / "split.json")
+    return module_dir
 
 
 def generate_gemini_fixtures(

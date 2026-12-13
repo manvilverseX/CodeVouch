@@ -1,0 +1,43 @@
+{
+  "module": "VALENGN",
+  "annotator": "<REPLACE_WITH_SECOND_HUMAN_NAME>",
+  "independent_blind_submission": true,
+  "source_files": [
+    {
+      "file": "VALENGN.cbl",
+      "line_count": 447
+    },
+    {
+      "file": "ERRCODES.cpy",
+      "line_count": 67
+    }
+  ],
+  "categories": [
+    "rounding",
+    "daycount",
+    "validation",
+    "tiering",
+    "status",
+    "io"
+  ],
+  "rules": [
+    {
+      "rule_id": "GT-VALENGN-A2-001",
+      "module": "VALENGN",
+      "statement": "<Describe executable rule #1 from source lines>",
+      "lines": [
+        {
+          "file": "VALENGN.cbl",
+          "start": 1,
+          "end": 1
+        }
+      ],
+      "category": "validation",
+      "labeled_by": [
+        "<REPLACE_WITH_SECOND_HUMAN_NAME>"
+      ],
+      "agreed": false,
+      "notes": ""
+    }
+  ]
+}

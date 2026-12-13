@@ -361,23 +361,23 @@ export const EVIDENCE_STAGES: EvidenceStageDefinition[] = [
   {
     step: 1,
     title: 'Understand',
-    shortLabel: 'Business-Rule Extraction',
+    shortLabel: 'Business-rule extraction',
     description:
       'Extract candidate business rules from executable COBOL statements with 1-based source lines, risk flags, and static verification.',
   },
   {
     step: 2,
-    title: 'Validate & Lock In Behaviour',
-    shortLabel: 'Parity & Characterization',
+    title: 'Validate',
+    shortLabel: 'Characterization against COBOL',
     description:
-      'Inspect fixture execution and parity verdicts. COBOL-vs-Java parity remains pending unless legacy comparison is confirmed by the backend.',
+      'Check what the extracted rules predict against what the unmodified COBOL does, with line coverage. This is separate from Java parity.',
   },
   {
     step: 3,
     title: 'Translate & Compare',
-    shortLabel: 'Java BigDecimal & Review',
+    shortLabel: 'Java, parity, and human review',
     description:
-      'Inspect generated Java BigDecimal code, verify parity evidence, and submit Accept, Edit, or Reject decisions with audit tracking.',
+      'Inspect the generated Java, compare its output with COBOL, then accept, edit, or reject each change. Every decision is added to the audit chain.',
   },
 ];
 
