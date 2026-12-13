@@ -65,7 +65,7 @@ SECRET_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("AWS access key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
     (
         "Hardcoded GEMINI_API_KEY",
-        re.compile(r"^\s*GEMINI_API_KEY\s*=\s*(?!your_gemini_api_key_here\s*$|\"\"$|''$|\s*$)\S+", re.MULTILINE),
+        re.compile(r"^[ \t]*GEMINI_API_KEY[ \t]*=[ \t]*(?!your_gemini_api_key_here[ \t]*$|\"\"$|''$)\S+", re.MULTILINE),
     ),
 )
 
@@ -91,11 +91,27 @@ def sha256_lf(path: Path) -> str:
     return hashlib.sha256(normalized).hexdigest()
 
 
+def _tracked_files(repo_root: Path) -> set[str] | None:
+    """Paths tracked by git, or None when the directory is not a git checkout."""
+    if not (repo_root / ".git").exists():
+        return None
+    proc = subprocess.run(["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=False)
+    if proc.returncode != 0:
+        return None
+    return {name for name in proc.stdout.decode("utf-8").split("\0") if name}
+
+
 def check_banned_words(repo_root: Path) -> list[str]:
-    """Scan UI, README, code, and reports for prohibited over-claiming terms."""
+    """Scan UI, README, code, and reports for prohibited over-claiming terms.
+
+    In a git checkout only tracked files are scanned: private notes are not project claims.
+    """
     findings: list[str] = []
+    tracked = _tracked_files(repo_root)
     for path in _iter_repo_files(repo_root):
         rel = path.relative_to(repo_root).as_posix()
+        if tracked is not None and rel not in tracked:
+            continue
         if any(rel.startswith(prefix) for prefix in BANNED_SCAN_EXEMPT_PREFIXES):
             continue
         if path.suffix.lower() not in TEXT_EXTENSIONS:

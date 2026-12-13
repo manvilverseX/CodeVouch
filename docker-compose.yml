@@ -10,7 +10,7 @@ services:
     networks:
       - app-net
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U codevouch -d codevouch_app"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -20,12 +20,24 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     ports:
-      - "${BACKEND_PORT:-8000}:8000"
+      # The API has no login and can start paid model calls, so it listens on this machine only.
+      - "${BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./samples:/app/samples:ro
+      - ./reports/artifacts:/app/reports/artifacts
     depends_on:
       db:
         condition: service_healthy
+      sandbox-cobol:
+        condition: service_healthy
+      sandbox-java:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=8)"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
     networks:
       - app-net
       - sandbox-net
@@ -40,31 +52,45 @@ services:
       GEMINI_MODEL_REPAIR: ${GEMINI_MODEL_REPAIR:-gemini-2.5-flash}
       GEMINI_TEMPERATURE: ${GEMINI_TEMPERATURE:-0}
       GEMINI_SEED: ${GEMINI_SEED:-42}
+      GEMINI_TIMEOUT_S: ${GEMINI_TIMEOUT_S:-180}
       VERTEX_PROJECT_ID: ${VERTEX_PROJECT_ID:-}
       VERTEX_LOCATION: ${VERTEX_LOCATION:-asia-south1}
       CODEVOUCH_FAULT: ${CODEVOUCH_FAULT:-}
+      SANDBOX_COBOL_URL: http://sandbox-cobol:9001
+      SANDBOX_JAVA_URL: http://sandbox-java:9002
 
   frontend:
-    profiles: ["full"]
     build:
       context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
-      - "${FRONTEND_PORT:-3000}:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${FRONTEND_PORT:-3000}:3000"
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:3000/"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 10s
     networks:
       - app-net
     environment:
-      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
       API_INTERNAL_URL: ${API_INTERNAL_URL:-http://backend:8000}
 
+  # The sandboxes publish no ports: sandbox-net is internal and only the backend reaches them.
   sandbox-cobol:
-    profiles: ["full"]
     build:
       context: .
       dockerfile: backend/sandboxes/gnucobol/Dockerfile
-    ports:
-      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9001/health', timeout=8)"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
     networks:
       - sandbox-net
     read_only: true
@@ -77,12 +103,15 @@ services:
     pids_limit: 128
 
   sandbox-java:
-    profiles: ["full"]
     build:
       context: .
       dockerfile: backend/sandboxes/java_jacoco/Dockerfile
-    ports:
-      - "9002:9002"
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:9002/health', timeout=8)"]
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 20s
     networks:
       - sandbox-net
     read_only: true

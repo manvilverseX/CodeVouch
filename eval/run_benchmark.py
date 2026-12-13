@@ -27,7 +27,7 @@ def summarize(runs_dir: Path) -> dict[str, Any]:
     mutation_records: list[dict[str, Any]] = []
     baseline_records: list[dict[str, Any]] = []
 
-    for jsonl_file in runs_dir.glob("*.jsonl"):
+    for jsonl_file in sorted(runs_dir.glob("*.jsonl")):
         for line in jsonl_file.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
