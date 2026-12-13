@@ -25,7 +25,7 @@ export function SampleSelector({
   return (
     <section
       aria-label="COBOL Module Selector"
-      className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
+      className="flex flex-col gap-4 rounded-2xl border border-slate-700 bg-slate-900/90 p-5 shadow-lg shadow-black/20"
     >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -59,8 +59,8 @@ export function SampleSelector({
               aria-pressed={isSelected}
               className={`flex flex-col items-start gap-1.5 rounded-xl border p-4 text-left transition disabled:cursor-not-allowed disabled:opacity-60 ${
                 isSelected
-                  ? 'border-[#F5DABF] bg-[#6C151E] ring-1 ring-[#F5DABF]/35'
-                  : 'border-[#F5DABF]/15 bg-[#560F16] hover:border-[#F5DABF]/35 hover:bg-[#521018]'
+                  ? 'border-teal-400 bg-slate-800 ring-1 ring-teal-400/25'
+                  : 'border-slate-700 bg-slate-950 hover:border-slate-500 hover:bg-slate-800'
               }`}
             >
               <div className="flex w-full items-center justify-between gap-2">
@@ -70,8 +70,8 @@ export function SampleSelector({
                 <span
                   className={`rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold ${
                     isSelected
-                      ? 'border-[#F5DABF] bg-[#F5DABF] text-[#4A0D15]'
-                      : 'border-[#F5DABF]/20 bg-[#4A0D14] text-[#DFBDBA]'
+                      ? 'border-teal-300 bg-teal-300 text-slate-950'
+                      : 'border-slate-700 bg-slate-900 text-slate-300'
                   }`}
                 >
                   {sample.id}

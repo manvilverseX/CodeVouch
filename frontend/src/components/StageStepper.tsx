@@ -59,34 +59,34 @@ export function StageStepper({
           const statusLabel = stageStatusLabels?.[stage.step] ?? defaultStatusLabel;
 
           const cardStyle = isCurrent
-            ? 'border-[#F5DABF] bg-[#6C151E] ring-1 ring-[#F5DABF]/35'
+            ? 'border-teal-400/70 bg-slate-800 ring-1 ring-teal-400/25 shadow-lg shadow-black/20'
             : isError
-              ? 'border-rose-300/35 bg-[#5E111B] hover:border-rose-300/60'
+              ? 'border-rose-500/35 bg-slate-900 hover:border-rose-400/60'
               : isCompleted
-                ? 'border-emerald-400/30 bg-[#103A33]/75 hover:border-emerald-400/50'
+                ? 'border-emerald-500/25 bg-slate-900 hover:border-emerald-400/50'
                 : isPending
-                  ? 'border-amber-300/30 bg-[#5C2511]/60 hover:border-amber-300/50'
-                  : 'border-[#F5DABF]/15 bg-[#560F16] hover:border-[#F5DABF]/30';
+                  ? 'border-amber-400/30 bg-slate-900 hover:border-amber-300/50'
+                  : 'border-slate-700 bg-slate-900 hover:border-slate-500';
 
           const badgeStyle = isCurrent
-            ? 'border-[#F5DABF] bg-[#F5DABF] text-[#4A0D15]'
+            ? 'border-teal-400 bg-teal-400 text-slate-950'
             : isError
-              ? 'border-rose-300/40 bg-[#460B12] text-rose-200'
+              ? 'border-rose-400/40 bg-rose-950/60 text-rose-200'
               : isCompleted
-                ? 'border-emerald-400/40 bg-[#08241E] text-emerald-200'
+                ? 'border-emerald-400/40 bg-emerald-950/60 text-emerald-200'
                 : isPending
-                  ? 'border-amber-300/40 bg-[#461B0C] text-amber-200'
-                  : 'border-[#F5DABF]/20 bg-[#3D0910] text-[#E6C6BF]';
+                  ? 'border-amber-400/40 bg-amber-950/60 text-amber-200'
+                  : 'border-slate-700 bg-slate-950 text-slate-300';
 
           const statusPillStyle = isCurrent
-            ? 'border-[#F5DABF]/35 bg-[#3D0910] text-[#F5DABF]'
+            ? 'border-teal-400/40 bg-teal-950/70 text-teal-200'
             : isError
-              ? 'border-rose-300/35 bg-[#460B12] text-rose-200'
+              ? 'border-rose-400/35 bg-rose-950/60 text-rose-200'
               : isCompleted
-                ? 'border-emerald-400/35 bg-[#08241E] text-emerald-200'
+                ? 'border-emerald-400/35 bg-emerald-950/60 text-emerald-200'
                 : isPending
-                  ? 'border-amber-300/35 bg-[#461B0C] text-amber-200'
-                  : 'border-[#F5DABF]/20 bg-[#3D0910] text-[#CFA69F]';
+                  ? 'border-amber-400/35 bg-amber-950/60 text-amber-200'
+                  : 'border-slate-700 bg-slate-950 text-slate-400';
 
           return (
             <li key={stage.step} className="relative flex items-stretch">
@@ -113,7 +113,7 @@ export function StageStepper({
                         stage.step
                       )}
                     </span>
-                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-[#CFA69F]">
+                    <span className="font-mono text-[11px] font-medium uppercase tracking-wider text-slate-400">
                       Stage {stage.step}
                     </span>
                   </div>
@@ -127,7 +127,7 @@ export function StageStepper({
 
                 <div>
                   <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-sm font-semibold text-[#FFF9F2]">
+                    <h3 className="text-sm font-semibold text-slate-50">
                       {stage.step}. {stage.title}
                     </h3>
                     {index < stages.length - 1 && (
@@ -135,7 +135,10 @@ export function StageStepper({
                     )}
                   </div>
                   {stage.shortLabel && (
-                    <p className="mt-0.5 text-xs text-[#DFBDBA]">{stage.shortLabel}</p>
+                    <p className="mt-0.5 text-xs font-medium text-slate-300">{stage.shortLabel}</p>
+                  )}
+                  {stage.description && (
+                    <p className="mt-2 text-xs leading-relaxed text-slate-400">{stage.description}</p>
                   )}
                 </div>
               </button>

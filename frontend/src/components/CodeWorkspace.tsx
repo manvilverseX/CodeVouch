@@ -718,8 +718,10 @@ export function CodeWorkspace() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#3B080D]">
-      <ArchitecturalBackdrop variant={activeView === 'overview' ? 'overview' : 'inner'} />
+    <div className={`relative min-h-screen ${activeView === 'workspace' ? 'bg-[#151A20]' : 'bg-[#3B080D]'}`}>
+      {activeView !== 'workspace' && (
+        <ArchitecturalBackdrop variant={activeView === 'overview' ? 'overview' : 'inner'} />
+      )}
       <TopNavHeader
         activeView={activeView}
         activeRun={run}
@@ -757,6 +759,10 @@ export function CodeWorkspace() {
               run={run}
               rules={rules}
               changes={changes}
+              parityResults={parityResults}
+              audit={audit}
+              auditPending={auditPending}
+              reviewStates={reviewStates}
               isExecuting={isExecuting}
               isRefreshing={isRefreshing}
               isProbing={isProbing}
@@ -783,12 +789,20 @@ export function CodeWorkspace() {
               onRunPipeline={() => void handleRunPipeline()}
               onResetRun={() => resetRunState()}
               onRunFaultProbe={() => void handleRunFaultProbe()}
+              onRefreshChanges={() => void handleRefreshChanges()}
+              onRefreshAudit={() => {
+                if (run) {
+                  void fetchAuditSafe(run.run_id);
+                }
+              }}
+              onSubmitReview={handleSubmitReview}
               onResumeRetry={() => triggerRetry()}
               onClearFaultAndResume={() => {
                 setSelectedFaultMode(null);
                 triggerRetry(null);
               }}
               onDismissError={() => setErrorState(null)}
+              onJumpToSource={handleJumpToSource}
               onSelectSourceFile={(file) => {
                 setActiveSourceFile(file);
                 setSourceJumpNotice(null);

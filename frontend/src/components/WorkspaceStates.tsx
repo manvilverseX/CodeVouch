@@ -14,6 +14,7 @@ export interface ReadyStateProps {
   title?: string;
   description?: string;
   badgeText?: string;
+  tone?: 'neutral' | 'success' | 'error';
 }
 
 /**
@@ -23,20 +24,44 @@ export function ReadyState({
   title = 'Workspace Ready',
   description = 'Bundled COBOL source loaded. Ready to create and execute a verification run.',
   badgeText = 'Ready',
+  tone = 'neutral',
 }: ReadyStateProps) {
+  const toneClasses =
+    tone === 'error'
+      ? {
+          container: 'border-rose-500/35 bg-rose-950/50',
+          icon: 'text-rose-300',
+          text: 'text-rose-100/80',
+          badge: 'border-rose-400/35 bg-rose-950 text-rose-200',
+        }
+      : tone === 'success'
+        ? {
+            container: 'border-teal-500/35 bg-teal-950/40',
+            icon: 'text-teal-300',
+            text: 'text-teal-100/80',
+            badge: 'border-teal-400/35 bg-teal-950 text-teal-200',
+          }
+        : {
+            container: 'border-slate-700 bg-slate-900',
+            icon: 'text-slate-400',
+            text: 'text-slate-300',
+            badge: 'border-slate-700 bg-slate-950 text-slate-300',
+          };
+  const StatusIcon = tone === 'error' ? AlertTriangle : tone === 'success' ? CheckCircle2 : FileCode2;
+
   return (
     <div
       role="status"
-      className="flex flex-col gap-2 rounded-xl border border-emerald-400/25 bg-[#0F352E]/70 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+      className={`flex flex-col gap-2 rounded-xl border px-4 py-3 sm:flex-row sm:items-center sm:justify-between ${toneClasses.container}`}
     >
       <div className="flex items-start gap-2.5">
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-300" />
+        <StatusIcon className={`mt-0.5 h-4 w-4 shrink-0 ${toneClasses.icon}`} />
         <div>
-          <p className="text-sm font-medium text-[#FFF9F2]">{title}</p>
-          <p className="text-xs text-emerald-100/80">{description}</p>
+          <p className="text-sm font-medium text-slate-50">{title}</p>
+          <p className={`text-xs ${toneClasses.text}`}>{description}</p>
         </div>
       </div>
-      <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-emerald-400/30 bg-[#08221D] px-2.5 py-0.5 font-mono text-[11px] font-medium text-emerald-200">
+      <span className={`inline-flex w-fit shrink-0 items-center rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${toneClasses.badge}`}>
         {badgeText}
       </span>
     </div>
