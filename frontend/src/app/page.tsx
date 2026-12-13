@@ -1,9 +1,5 @@
-import CodeWorkspace from '@/components/CodeWorkspace';
+import App from '@/components/App';
 
-export default function HomePage() {
-  return (
-    <div className="min-h-screen bg-void text-bone">
-      <CodeWorkspace />
-    </div>
-  );
+export default function Page() {
+  return <App />;
 }
