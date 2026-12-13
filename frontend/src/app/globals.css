@@ -1324,3 +1324,41 @@ a:focus-visible {
 .shell .t-giant, .shell .t-huge, .shell .t-big, .shell h1, .shell h2, .shell p, .shell .t-note, .shell .t-tag { text-shadow: 0 0 18px #060709, 0 0 4px #060709; }
 .shell .outline { background: none; -webkit-text-fill-color: rgba(6,7,9,0.88); }
 .shell .t-tag { color: #9a9ca2; }
+
+/* Repository link with the GitHub mark in its own tile. */
+.gh-link {
+  padding: 0 24px 0 0;
+  gap: 20px;
+  text-decoration: none;
+}
+.gh-mark {
+  display: grid;
+  place-items: center;
+  width: 60px;
+  height: 60px;
+  flex: none;
+  color: var(--void);
+  background: var(--phosphor);
+}
+.gh-mark svg {
+  transition: transform 0.45s var(--ease);
+}
+.gh-link:hover .gh-mark svg,
+.gh-link:focus-visible .gh-mark svg {
+  transform: rotate(-10deg) scale(1.18);
+}
+@media (max-width: 640px) {
+  .gh-link {
+    max-width: 100%;
+    padding-right: 14px;
+    gap: 14px;
+    font-size: 11px;
+    letter-spacing: 0.06em;
+    overflow-wrap: anywhere;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gh-mark svg {
+    transition: none;
+  }
+}
