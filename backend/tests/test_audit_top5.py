@@ -23,6 +23,7 @@ from backend.core.contracts import (
 )
 from backend.core.gemini_client import GeminiClient
 from backend.core.sandbox_client import SandboxClient
+from backend.sandboxes.semantic_diff import compare_interest_rpt
 from backend.stages.repair_loop import SplitManifestGuardError, run_bounded_repair
 from backend.stages.stage3_translate import (
     _format_stage3_prompt,
@@ -91,6 +92,25 @@ def test_real_gnucobol_detail_line_without_percent_sign_is_parsed_field_by_field
         ("INT-AMT", "S9(13)V99", DiffKind.ROUNDING),
         ("NEW-BAL", "S9(13)V99", DiffKind.ROUNDING),
     ]
+
+
+def test_negative_day_count_is_one_sign_difference_and_the_percent_sign_is_ignored():
+    # Live run b2e780ee, INTCALC-GEN-0002: the statement date is after the run date. COBOL's unsigned
+    # DAYS field drops the sign; the Java printed it, with a '%' that COBOL leaves out.
+    legacy = " 9876543210987654 LN          $250,000.00   6.250000  30/360       1              $0.00         $250,000.00"
+    candidate = legacy.replace("6.250000 ", "6.250000%").replace("      1  ", "     -1  ")
+    parity = compare_interest_rpt(
+        case_id="INTCALC-GEN-0002",
+        legacy=legacy,
+        candidate=candidate,
+        legacy_sources={"DAYS": SourceLocation(file="INTCALC.cbl", line=435)},
+    )
+    assert [(d.field, d.legacy, d.candidate, d.kind) for d in parity.diffs] == [("DAYS", "1", "-1", DiffKind.SIGN)]
+    assert parity.diffs[0].legacy_source.line == 435
+
+    # A line that cannot be read field by field follows the same rule for '%'.
+    broken = compare_interest_rpt(case_id="X", legacy=legacy, candidate=candidate.replace("     -1", "    n/a"))
+    assert [(d.legacy, d.candidate) for d in broken.diffs] == [("1", "n/a")]
 
 
 def test_interest_rpt_trailing_whitespace_and_crlf_still_match_and_missing_trace_is_harmless():
@@ -253,7 +273,7 @@ def test_thinking_tokens_count_as_completion_tokens(monkeypatch):
     usage = SimpleNamespace(prompt_token_count=100, candidates_token_count=20, thoughts_token_count=300)
     fake = SimpleNamespace(models=SimpleNamespace(generate_content=lambda **_: SimpleNamespace(text="ok", usage_metadata=usage)))
     monkeypatch.setattr(client, "_get_client", lambda: fake)
-    assert client._call_sdk("gemini-2.5-flash", "p", 0.0, 42) == ("ok", 100, 320)
+    assert client._call_sdk("gemini-2.5-flash", "p", 0.0, 42) [:3] == ("ok", 100, 320)
 
 
 # --- Item 4: C8 evidence digests --------------------------------------------------------------------

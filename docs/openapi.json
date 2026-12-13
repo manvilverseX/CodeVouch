@@ -1560,6 +1560,29 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Latency Ms"
+          },
+          "served_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served Model"
+          },
+          "attempts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
           }
         },
         "additionalProperties": false,

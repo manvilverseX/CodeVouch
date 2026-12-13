@@ -29,6 +29,7 @@ PRICING_PATH = REPO_ROOT / "eval" / "pricing.json"
 _FALLBACK_RATES_PER_1M: dict[str, tuple[Decimal, Decimal]] = {
     "gemini-2.5-flash": (Decimal("0.30"), Decimal("2.50")),
     "gemini-2.5-pro": (Decimal("1.25"), Decimal("10.00")),
+    "gemini-3.5-flash-lite": (Decimal("0.30"), Decimal("2.50")),
     "gemini-2.0-flash": (Decimal("0.10"), Decimal("0.40")),
 }
 
@@ -161,6 +162,8 @@ class GeminiClient:
         self._sleep_fn = sleep_fn
         self._sdk_caller = sdk_caller
         self.ledger: list[TokenLedgerEntry] = []
+        # Called with each fresh reply, so paid-for output is kept even if the run fails later.
+        self.on_reply: Callable[[TokenLedgerEntry, str], None] | None = None
 
         if self._cache_path and self._cache_path.exists():
             self._cache = json.loads(self._cache_path.read_text(encoding="utf-8"))
@@ -216,10 +219,10 @@ class GeminiClient:
             self._client = genai.Client(api_key=api_key)
         return self._client
 
-    def _call_sdk(self, model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int]:
-        """Execute a single SDK call and return (text, prompt_tokens, completion_tokens)."""
+    def _call_sdk(self, model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int, str | None]:
+        """Execute a single SDK call and return (text, prompt_tokens, completion_tokens, served_model)."""
         if self._sdk_caller is not None:
-            return self._sdk_caller(model, prompt, temperature, seed)
+            return (*self._sdk_caller(model, prompt, temperature, seed), None)
 
         client = self._get_client()
 
@@ -234,7 +237,9 @@ class GeminiClient:
                 http_options={"timeout": self._get_timeout_ms()},
             ),
         )
-        logger.info("Gemini requested model=%s served model=%s", model, getattr(response, "model_version", None))
+        served = getattr(response, "model_version", None) or None
+        if served and not served.startswith(model):
+            logger.warning("Gemini was asked for %s but %s answered", model, served)
         text = getattr(response, "text", "") or ""
         usage = getattr(response, "usage_metadata", None)
         prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -243,7 +248,7 @@ class GeminiClient:
         completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0) + int(
             getattr(usage, "thoughts_token_count", 0) or 0
         )
-        return text, prompt_tokens, completion_tokens
+        return text, prompt_tokens, completion_tokens, served
 
     def _resolve_active_fault(self, fault: str | FaultMode | None) -> str | None:
         """Honor fault injection strictly when APP_ENV is dev or demo (fail closed if unset)."""
@@ -297,6 +302,8 @@ class GeminiClient:
                 total_tokens=0,
                 estimated_cost_usd="0.000000",
                 latency_ms=0,
+                served_model=cached_item.get("served_model"),
+                attempts=0,
             )
             self.ledger.append(entry)
             return GeminiCallResult(
@@ -331,12 +338,13 @@ class GeminiClient:
                     raise _SimulatedHTTPFault(503, "Simulated 503 service unavailable (C12).")
 
                 if active_fault == FaultMode.BAD_JSON.value:
-                    text, prompt_tokens, completion_tokens = "{malformed_json_from_fault", 10, 5
+                    text, prompt_tokens, completion_tokens, served = "{malformed_json_from_fault", 10, 5, None
                 else:
-                    text, prompt_tokens, completion_tokens = self._call_sdk(model, prompt, temperature, seed)
+                    text, prompt_tokens, completion_tokens, served = self._call_sdk(model, prompt, temperature, seed)
 
                 latency_ms = max(0, int((time.perf_counter_ns() - start_ns) / 1_000_000))
-                cost_usd = estimate_cost_usd(model, prompt_tokens, completion_tokens)
+                billed = served if served in load_pricing_rates() else model
+                cost_usd = estimate_cost_usd(billed, prompt_tokens, completion_tokens)
                 entry = TokenLedgerEntry(
                     run_id=run_id,
                     stage=feature,
@@ -346,11 +354,15 @@ class GeminiClient:
                     total_tokens=prompt_tokens + completion_tokens,
                     estimated_cost_usd=cost_usd,
                     latency_ms=latency_ms,
+                    served_model=served,
+                    attempts=attempts,
                 )
                 self.ledger.append(entry)
+                if self.on_reply is not None:
+                    self.on_reply(entry, text)
 
                 if active_fault is None:
-                    self._cache[cache_key] = {"text": text, "model": model}
+                    self._cache[cache_key] = {"text": text, "model": model, "served_model": served}
                     self._persist_cache()
 
                 return GeminiCallResult(

@@ -579,6 +579,10 @@ export interface components {
             estimated_cost_usd: string;
             /** Latency Ms */
             latency_ms: number;
+            /** Served Model */
+            served_model?: string | null;
+            /** Attempts */
+            attempts?: number | null;
         };
         /** ValidationError */
         ValidationError: {

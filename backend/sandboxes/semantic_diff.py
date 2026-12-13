@@ -54,7 +54,7 @@ _INTCALC_DETAIL_RE = re.compile(
     r"(?P<bal>[+\-$]*[\d,]+\.\d{2}-?)\s+"
     r"(?P<rate>\d+\.\d+)%?\s+"  # GnuCOBOL INTCALC prints the rate without '%'
     r"(?P<conv>ACT/360|ACT/365|30/360)\s+"
-    r"(?P<days>[\d,]+)\s+"
+    r"(?P<days>-?[\d,]+-?)\s+"  # COBOL never prints a sign here, but a translation may
     r"(?P<int_amt>[+\-$]*[\d,]+\.\d{2}-?)\s+"
     r"(?P<new_bal>[+\-$]*[\d,]+\.\d{2}-?)\s*$"
 )
@@ -64,6 +64,9 @@ _INTCALC_TOTAL_RE = re.compile(
     r"(?P<total>[+\-$]*[\d,]+\.\d{2}-?)\s+"
     r"ACCOUNTS\s+PROCESSED:\s*(?P<count>[\d,]+)\s*$"
 )
+
+# COBOL blanks the '%' FILLER (MOVE SPACES TO WS-RPT-DETAIL), so a '%' after the rate is not a difference.
+_RATE_PERCENT_RE = re.compile(r"(?<=\d)%(?=\s)")
 
 _DRIVER_LINE_RE = re.compile(r"^(RESULT|ERROR_CODE|ERROR_MESSAGE|AS_OF_DATE)=(.*)$")
 _PIC_DEC_SCALE_RE = re.compile(r"V9(?:\((\d+)\)|([9]+))?", re.IGNORECASE)
@@ -570,8 +573,8 @@ def compare_interest_rpt(
         diffs.extend(
             _compare_line_pair(
                 record_num=idx + 1,
-                leg_line=l_line,
-                cand_line=c_line,
+                leg_line=_RATE_PERCENT_RE.sub("", l_line),
+                cand_line=_RATE_PERCENT_RE.sub("", c_line),
                 pic_map=pic_map,
                 copybook=copybook,
                 whitespace_mode=whitespace_mode,

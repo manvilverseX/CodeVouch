@@ -10,6 +10,7 @@ import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
@@ -51,6 +52,8 @@ from backend.core.evidence import (
     persist_run_artifacts,
     persist_stage_evidence,
     rules_digest,
+    save_model_reply,
+    served_models,
     sha256_canonical,
     sha256_text,
 )
@@ -235,6 +238,7 @@ def create_app(
     )
 
     active_gemini = gemini_client or GeminiClient()
+    active_gemini.on_reply = partial(save_model_reply, repo_root=REPO_ROOT)
     active_sandbox = sandbox_client or SandboxClient()
 
     runs_store: dict[UUID, RunResponse] = {}
@@ -586,6 +590,7 @@ def create_app(
                 "rules_sha256": rules_digest(rules),
                 "cobol_source_sha256": module_source_digest(run.module, SAMPLES_DIR),
                 "model": stage1_ledger.model,
+                "served_model": stage1_ledger.served_model,
             },
         )
         if stage2_outcome is not None:
@@ -632,6 +637,11 @@ def create_app(
                 **fixture_evidence(fixtures, module=run.module, fixtures_dir=FIXTURES_DIR),
                 "changes": [change_evidence(c) for c in changes],
                 "model": stage3_ledger.model,
+                "served_models": served_models([stage3_ledger, *stage3_outcome.repair_ledger_entries]),
+                "repair_scores": [
+                    {"attempt": a.attempt, "status": a.status, "passed": a.passed_count, "total": a.total_count}
+                    for a in stage3_outcome.attempt_logs
+                ],
             },
         )
         all_parity = [p for ch in changes for p in ch.parity_results]
