@@ -1,5 +1,7 @@
 # CodeVouch — Handoff (Suhas: eval + audit)
 
+> **Kept as a record of 2026-12-10.** The open items and the "0 of 30 scored runs" status below are out of date: all 30 runs were scored later, and the sandboxes now start with `docker compose up`. For the current state see `README.md` and `docs/COMPLIANCE.md`.
+
 Updated 2026-12-10. Branch `feat/suhas-phase4` (includes Phase 3 and `main` up to PR #10; neither Suhas phase is merged into `main` yet).
 
 ## What it is
