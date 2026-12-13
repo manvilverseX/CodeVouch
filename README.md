@@ -131,6 +131,11 @@ not predict other programs. [Earlier suites](docs/BENCHMARK_HISTORY.md) are kept
 
 - **INTCALC varies between runs.** 4 of 5 recorded B2 runs matched all 3 held-out inputs. One used its 3
   repairs, was escalated and matched none, although the model ran at temperature 0 with a fixed seed.
+- **The only live INTCALC run on this version did not pass.** Run `b2e780ee` (2026-12-13) matched 5 of 6 held-out
+  and 12 of 13 repair inputs, used all 3 repairs and was escalated. When a statement date is after the run date,
+  the Java prints a minus sign that COBOL drops. Gemini predicted 5 of 13 COBOL outputs correctly. This run also
+  used generated inputs, so do not compare it directly with the benchmark.
+- **A busy Gemini service can stop a run.** In that run, 3 of 7 calls succeeded only on the last allowed try.
 - **Google now answers with a different model.** Since 2026-12-01, requests for `gemini-2.5-flash` are
   [answered by `gemini-3.5-flash-lite`](https://ai.google.dev/gemini-api/docs/deprecations). New runs record
   the model that answered. The recorded benchmark kept only the requested name. It was committed on 12 and 13

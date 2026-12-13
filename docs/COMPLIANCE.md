@@ -10,8 +10,8 @@ The plan is the source of the requirements. This file records what exists, how i
 | **Partial** | Some of the requirement is missing |
 | **Blocked** | Needs a person or an outside account |
 
-"Sandbox check" means it ran in the real COBOL and Java containers. No model was called on that date: results
-that depend on Gemini come from the recorded runs.
+"Sandbox check" means it ran in the real COBOL and Java containers. Results that
+depend on Gemini come from the recorded benchmark and from one live INTCALC run on that date (`b2e780ee`).
 
 ## PS-01 requirements
 
@@ -34,7 +34,7 @@ that depend on Gemini come from the recorded runs.
 | **C5** IDs made by the backend | Verified | `test_contracts.py`, saved runs | |
 | **C6** Ground truth by two people | Blocked | Packets and the reconciliation tool exist (`eval/ground_truth/packets/`, `test_stage1_adjudication.py`) | VALENGN is labelled by one person. INTCALC is labelled only by "CodeVouch-Audit", which is not a person. No precision or recall may be reported until two people have labelled and agreed |
 | **C7** One migration chain | Verified | `test_audit_and_faults.py`. A copy of a real database upgraded from 0001 to 0002 with its runs intact | Migrations run when the backend starts |
-| **C8** Audit hash chain | Verified | `test_audit_and_faults.py`. The chains of all three saved runs were recomputed | SHA-256 in the backend and in the browser |
+| **C8** Audit hash chain | Verified | `test_audit_and_faults.py`. The chains of all four saved runs were recomputed | SHA-256 in the backend and in the browser |
 | **C9** States and error envelope | Verified | `test_changes_review.py`, `test_run_lifecycle.py` | Runs can now also be `running` and `failed` |
 | **C10** CORS and base URLs | Verified | Browser check on another port pair | The browser URL is fixed when the frontend is built |
 | **C11** `/dev-ui` boundary | Verified | `test_api.py` | 404 when `APP_ENV=demo` |
@@ -50,15 +50,16 @@ that depend on Gemini come from the recorded runs.
 | :--- | :--- | :--- | :--- |
 | **1. Foundation** | Verified | A clean copy starts with one command and all five services become healthy. VALENGN runs in the sandbox. The frontend builds | |
 | **2. Walking skeleton** | Partial | A complete VALENGN run is saved, and review updates its state | The VALENGN ground truth has one annotator (C6) |
-| **3. Hero demo and proof depth** | Partial | The rounding comment is contradicted by the program: exact interest 0.005 gives 0.01 (sandbox check). Differences map to lines. Replay works offline | INTCALC ground truth (C6). INTCALC matched all held-out inputs in 4 of 5 recorded runs |
+| **3. Hero demo and proof depth** | Partial | The rounding comment is contradicted by the program: exact interest 0.005 gives 0.01 (sandbox check). Differences map to lines. Replay works offline | INTCALC ground truth (C6). INTCALC matched all held-out inputs in 4 of 5 recorded runs. The one live run was escalated: 5 of 6 held-out, 12 of 13 repair |
 | **4. Benchmarks and freeze** | Partial | 30 runs, results, pilot plan, README and baseline screen are done. A clean copy passes replay | The labelled backup video. A full live demo from a clean copy, which needs a paid Gemini run |
 
 The optional Stage 4 (`pagila`) was not started. Its condition, Stages 1 to 3 fully green, is not met.
 
 ## Open items, most important first
 
-1. One live run per program on the final code, to confirm the paid path and to have saved evidence for the demo.
-   No INTCALC run is saved in the demo database.
+1. Live runs on the final code. INTCALC has one (`b2e780ee`), which was escalated because of a sign error in the
+   Java. VALENGN has none on this version. Recording of the served model, retries, raw replies and repair scores
+   was added after that run and has not been used live.
 2. Two people label the rules for VALENGN and INTCALC, then run the reconciliation.
 3. Time one manual verification.
 4. Record the backup video and label it.

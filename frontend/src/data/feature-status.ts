@@ -62,7 +62,7 @@ export const FEATURE_STATUS = {
   intcalcParity: {
     name: 'INTCALC translation and parity',
     status: 'experimental',
-    note: 'Results vary between runs: 4 of 5 recorded B2 runs matched all 3 held-out inputs; 1 was escalated after 3 repairs and matched none.',
+    note: 'Results vary between runs: 4 of 5 recorded B2 runs matched all 3 held-out inputs; 1 was escalated after 3 repairs and matched none. The live run of 13 December 2026 was also escalated, with 5 of 6 held-out inputs matching.',
   },
   stage2Predictions: {
     name: 'Gemini expected-output predictions',
