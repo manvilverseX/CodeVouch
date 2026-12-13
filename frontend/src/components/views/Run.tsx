@@ -145,6 +145,10 @@ export default function Run({
               <>
                 Building <span className="outline">the chain</span>
               </>
+            ) : !facts.sealHash[1] ? (
+              <>
+                Chain <span className="c-so">not sealed</span>
+              </>
             ) : (
               <>
                 Chain <span className="c-ph">sealed</span>
@@ -296,9 +300,9 @@ export default function Run({
                         Repair {n}
                       </div>
                       <div style={{ fontSize: 20, fontWeight: 600, marginTop: 4 }}>
-                        {!shown ? '···' : last ? `${repairScore.ok}/${repairScore.total}` : used ? 'used' : '—'}
+                        {!shown ? '···' : last && repairScore.total > 0 ? `${repairScore.ok}/${repairScore.total}` : used ? 'used' : '—'}
                       </div>
-                      <div style={{ opacity: 0.7 }}>{!shown ? '' : last ? (escalated ? 'escalated' : 'repair set') : used ? 'score not kept' : 'unused'}</div>
+                      <div style={{ opacity: 0.7 }}>{!shown ? '' : last && repairScore.total > 0 ? (escalated ? 'escalated' : 'repair set') : used ? 'score not kept' : 'unused'}</div>
                     </div>
                   );
                 })}
