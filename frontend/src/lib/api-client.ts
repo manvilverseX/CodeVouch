@@ -19,11 +19,14 @@ export type GetRunAuditParams = NonNullable<
   ApiOperations['get_run_audit_api_runs__run_id__audit_get']['parameters']['query']
 >;
 
-const READ_TIMEOUT_MS = 15_000;
+/** Long enough for a public host to wake a sleeping server. */
+const READ_TIMEOUT_MS = 60_000;
 
 export interface ApiRequestOptions {
   /** Optional C12 fault injection mode sent via `X-CodeVouch-Fault` header. */
   faultMode?: FaultMode | null;
+  /** The visitor's own Gemini key, sent via `X-Gemini-Api-Key`. Never put it in a URL. */
+  apiKey?: string;
 }
 
 /**
@@ -155,6 +158,7 @@ async function requestJson<TResponse>(
     hasBody?: boolean;
     query?: Record<string, string | number | null | undefined>;
     faultMode?: FaultMode | null;
+    apiKey?: string;
   },
 ): Promise<TResponse> {
   const headers: Record<string, string> = {
@@ -163,6 +167,10 @@ async function requestJson<TResponse>(
 
   if (options.faultMode) {
     headers['X-CodeVouch-Fault'] = options.faultMode;
+  }
+
+  if (options.apiKey) {
+    headers['X-Gemini-Api-Key'] = options.apiKey;
   }
 
   const init: RequestInit = {
@@ -213,6 +221,11 @@ export function getHealth(options?: ApiRequestOptions): Promise<HealthResponse> 
   });
 }
 
+/** Ask whether a Gemini key works (`POST /api/gemini-key/check`). Resolves if it does, throws if not. */
+export async function checkGeminiKey(apiKey: string): Promise<void> {
+  await requestJson('/api/gemini-key/check', { method: 'POST', apiKey });
+}
+
 /**
  * List all runs currently recorded in the backend (`GET /api/runs`).
  */
@@ -256,6 +269,7 @@ export function executeRun(
     body: payload,
     hasBody: payload !== undefined,
     faultMode: options?.faultMode,
+    apiKey: options?.apiKey,
   });
 }
 

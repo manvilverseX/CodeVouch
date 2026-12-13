@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from typing import Callable, Literal
 
 import httpx
@@ -44,6 +45,8 @@ class SandboxClient:
         self.java_url = (java_url or os.getenv("SANDBOX_JAVA_URL", DEFAULT_SANDBOX_JAVA_URL)).rstrip("/")
         self._handler = handler
         self._transport = transport
+        # A runner does one job at a time. Waiting here keeps a queued job from using up its HTTP timeout.
+        self._locks = {"cobol": threading.Lock(), "java": threading.Lock()}
 
     def _effective_timeout_s(self, req: SandboxRunRequest) -> int:
         max_for_kind = SANDBOX_TIMEOUTS_S[req.kind.value]
@@ -62,7 +65,7 @@ class SandboxClient:
         http_timeout = float(timeout_s) + 5.0
 
         try:
-            with httpx.Client(transport=self._transport, timeout=http_timeout) as client:
+            with self._locks[target], httpx.Client(transport=self._transport, timeout=http_timeout) as client:
                 resp = client.post(endpoint, json=normalized_req.model_dump(mode="json"))
                 resp.raise_for_status()
                 return SandboxRunResponse.model_validate(resp.json())

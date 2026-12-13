@@ -1362,3 +1362,28 @@ a:focus-visible {
     transition: none;
   }
 }
+
+/* Visitor's own Gemini key. */
+.key-panel {
+  display: grid;
+  gap: 18px;
+  margin-top: 40px;
+  padding: 28px;
+}
+.modal .key-panel {
+  margin: 0;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.key-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-top: 8px;
+}
+.key-row .field {
+  flex: 1 1 260px;
+  min-width: 0;
+  min-height: 48px;
+}

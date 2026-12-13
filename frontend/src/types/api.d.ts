@@ -84,6 +84,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/gemini-key/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Check Gemini Key
+         * @description Ask Google whether a visitor's key works. Makes no paid call and saves nothing.
+         */
+        post: operations["check_gemini_key_api_gemini_key_check_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/runs": {
         parameters: {
             query?: never;
@@ -442,6 +462,11 @@ export interface components {
                 [key: string]: string;
             };
         };
+        /** KeyCheckResponse */
+        KeyCheckResponse: {
+            /** Valid */
+            valid: boolean;
+        };
         /**
          * OutputChannel
          * @enum {string}
@@ -726,6 +751,46 @@ export interface operations {
             };
         };
     };
+    check_gemini_key_api_gemini_key_check_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Gemini-Api-Key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KeyCheckResponse"];
+                };
+            };
+            /** @description Unprocessable Entity */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Bad Gateway */
+            502: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
     list_runs_api_runs_get: {
         parameters: {
             query?: never;
@@ -831,7 +896,9 @@ export interface operations {
     execute_run_api_runs__run_id__execute_post: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Gemini-Api-Key"?: string | null;
+            };
             path: {
                 run_id: string;
             };
