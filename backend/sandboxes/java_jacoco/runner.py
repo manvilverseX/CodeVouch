@@ -31,6 +31,8 @@ DEFAULT_JUNIT_JAR = Path(os.getenv("JUNIT_CONSOLE_JAR", "/opt/sandbox-jars/junit
 DEFAULT_JACOCO_AGENT_JAR = Path(os.getenv("JACOCO_AGENT_JAR", "/opt/sandbox-jars/jacoco/org.jacoco.agent-0.8.12-runtime.jar"))
 DEFAULT_JACOCO_CLI_JAR = Path(os.getenv("JACOCO_CLI_JAR", "/opt/sandbox-jars/jacoco/org.jacoco.cli-0.8.12-nodeps.jar"))
 DEFAULT_PIT_JARS_DIR = Path(os.getenv("PIT_JARS_DIR", "/opt/sandbox-jars/pit"))
+# Set on a public host, where visitors' Java runs and no internal Docker network keeps it offline.
+JAVA_POLICY = os.getenv("SANDBOX_JAVA_POLICY", "").strip()
 
 app = FastAPI(
     title="CodeVouch Java + JaCoCo Sandbox Runner",
@@ -223,6 +225,9 @@ def _execute_java(
     jacoco_exec = workdir / "jacoco.exec"
 
     cmd = ["java", *_java_sysprops(env)]
+    if JAVA_POLICY:
+        # "==" replaces the JVM's default policy instead of adding to it.
+        cmd += ["-Djava.security.manager", f"-Djava.security.policy=={JAVA_POLICY}", f"-Dcodevouch.workdir={workdir}"]
     if want_jacoco and DEFAULT_JACOCO_AGENT_JAR.is_file():
         cmd.append(f"-javaagent:{DEFAULT_JACOCO_AGENT_JAR}=destfile={jacoco_exec}")
     cmd.extend(["-cp", cp])

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ApiClientError,
+  checkGeminiKey,
   createRun,
   executeRun,
   getRun,
@@ -22,6 +23,7 @@ import type {
   HealthResponse,
   RunResponse,
 } from '@/lib/api-types';
+import { readApiKey, storeApiKey } from '@/lib/api-key';
 import { readCase, type CaseError } from '@/lib/case-data';
 import type { SampleModuleId } from '@/data/cobol-samples';
 
@@ -49,10 +51,31 @@ function toError(source: CaseError['source'], err: unknown): CaseError {
     source,
     status: 0,
     code: err instanceof Error ? 'NETWORK_ERROR' : 'UNKNOWN_ERROR',
-    message: err instanceof Error ? err.message : 'The backend could not be reached.',
+    message: 'The server could not be reached. It may be starting up. Wait a minute, then try again.',
     retryable: err instanceof Error,
     attempt: 1,
   };
+}
+
+const POLL_MS = 5_000;
+/** Gives up on a run the backend still calls "running" after this long. */
+const POLL_LIMIT_MS = 20 * 60_000;
+
+/** A host can cut a long request while the run goes on behind it. Those errors carry no CodeVouch code. */
+const connectionLost = (err: unknown) =>
+  !(err instanceof ApiClientError) || ['HTTP_502', 'HTTP_503', 'HTTP_504', 'HTTP_524', 'INVALID_JSON_RESPONSE'].includes(err.code);
+
+/** Waits for a run whose connection dropped. Null when it never started or cannot be read. */
+async function waitForRun(runId: string): Promise<RunResponse | null> {
+  const end = Date.now() + POLL_LIMIT_MS;
+  let misses = 0;
+  while (Date.now() < end && misses < 6) {
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+    const saved = await getRun(runId).catch(() => null);
+    misses = saved ? 0 : misses + 1;
+    if (saved && saved.status !== 'running') return saved.status === 'completed' ? saved : null;
+  }
+  return null;
 }
 
 const toModule = (name: string): SampleModuleId =>
@@ -89,6 +112,11 @@ export function useCase() {
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState<unknown>(null);
   const [error, setError] = useState<CaseError | null>(null);
+
+  const [apiKey, setApiKey] = useState('');
+  // After mount, so the server and the browser render the same first page.
+  useEffect(() => setApiKey(readApiKey()), []);
+  const keyRequired = health?.services?.gemini === 'user_key';
 
   const inFlight = useRef(false);
   const reviewing = useRef(new Set<string>());
@@ -200,6 +228,17 @@ export function useCase() {
   const startRun = useCallback(
     async (resumeId?: string, faultOverride?: FaultMode | null) => {
       if (inFlight.current) return;
+      if (keyRequired && !apiKey) {
+        setError({
+          source: 'run',
+          status: 0,
+          code: 'GEMINI_API_KEY_REQUIRED',
+          message: 'Add your Gemini API key on the Intake screen, then start the run.',
+          retryable: false,
+          attempt: 1,
+        });
+        return;
+      }
       const fault = faultOverride === undefined ? faultMode : faultOverride;
       inFlight.current = true;
       setExecutingSince(Date.now());
@@ -228,8 +267,12 @@ export function useCase() {
             // Stage 2 runs only beside the COBOL comparison.
             generate_stage2_inputs: options.compareLegacy && options.generateStage2Inputs,
           },
-          { faultMode: fault },
-        );
+          { faultMode: fault, apiKey: apiKey || undefined },
+        ).catch(async (err: unknown) => {
+          const saved = connectionLost(err) ? await waitForRun(runId as string) : null;
+          if (!saved) throw err;
+          return { run: saved, rules: saved.rules, changes: saved.changes };
+        });
         openId.current = done.run.run_id;
         setRun(done.run);
         setRuns((prev) => prev.map((r) => (r.run_id === done.run.run_id ? done.run : r)));
@@ -256,8 +299,26 @@ export function useCase() {
         setExecutingSince(null);
       }
     },
-    [module, options, faultMode, loadAudit],
+    [module, options, faultMode, loadAudit, apiKey, keyRequired],
   );
+
+  /** Keeps the key only if Google accepts it. Resolves to the error to show, or null. */
+  const addApiKey = useCallback(async (key: string): Promise<string | null> => {
+    const clean = key.trim();
+    try {
+      await checkGeminiKey(clean);
+    } catch (err) {
+      return toError('run', err).message;
+    }
+    storeApiKey(clean);
+    setApiKey(clean);
+    return null;
+  }, []);
+
+  const removeApiKey = useCallback(() => {
+    storeApiKey('');
+    setApiKey('');
+  }, []);
 
   const probe = useCallback(
     async (faultOverride?: FaultMode | null) => {
@@ -346,6 +407,10 @@ export function useCase() {
     setFaultMode,
     health,
     healthChecked,
+    apiKey,
+    keyRequired,
+    addApiKey,
+    removeApiKey,
     runs,
     runsState,
     refreshRuns,

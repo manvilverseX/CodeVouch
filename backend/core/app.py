@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
 
-from fastapi import Body, FastAPI, HTTPException, Request
+from fastapi import Body, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
@@ -38,6 +38,7 @@ from backend.core.contracts import (
     ErrorEnvelope,
     FixtureSplit,
     HealthResponse,
+    KeyCheckResponse,
     ReviewAction,
     RunExecuteRequest,
     RunExecuteResponse,
@@ -57,7 +58,7 @@ from backend.core.evidence import (
     sha256_canonical,
     sha256_text,
 )
-from backend.core.gemini_client import GeminiClient, GeminiClientError, gemini_configured
+from backend.core.gemini_client import GeminiClient, GeminiClientError, gemini_configured, user_key_required
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
 from backend.stages.stage1_rules import Stage1Error, extract_rules_detailed
 from backend.stages.stage2_tests import (
@@ -78,6 +79,7 @@ FIXTURES_DIR = REPO_ROOT / "fixtures"
 DEV_UI_PATH = Path(__file__).resolve().parent / "dev_ui.html"
 
 _MODULE_NAME_RE = re.compile(r"^[A-Za-z0-9_-]+$")
+_API_KEY_RE = re.compile(r"^[A-Za-z0-9_.\-]{20,200}$")
 
 
 class APIError(Exception):
@@ -282,13 +284,28 @@ def create_app(
             run_fixtures_store[run.run_id] = fixtures
         _persist_run_snapshot(run, run_fixtures_store.get(run.run_id, []))
 
-    def _fail_run(run: RunResponse, code: str, message: str) -> None:
+    def _gemini_for(api_key: str | None) -> GeminiClient:
+        """The client for one request. A visitor's key is used for that request only and never saved."""
+        key = (api_key or "").strip()
+        if key:
+            if not _API_KEY_RE.match(key):
+                raise APIError(422, "INVALID_API_KEY_FORMAT", "That does not look like a Gemini API key.")
+            return active_gemini.with_api_key(key)
+        if user_key_required():
+            raise APIError(
+                422,
+                "GEMINI_API_KEY_REQUIRED",
+                "This site has no Gemini key of its own. Add your key to start a live run.",
+            )
+        return active_gemini
+
+    def _fail_run(run: RunResponse, code: str, message: str, gemini: GeminiClient | None = None) -> None:
         """Leave evidence of a failed run: a run_failed C8 event and status=failed.
 
         Problems here are logged, never raised, so the caller still reports the original error.
         """
         run = runs_store.get(run.run_id, run)  # carries the rules if Stage 1 finished
-        usage = [e for e in active_gemini.ledger if e.run_id == str(run.run_id)]
+        usage = [e for e in (gemini or active_gemini).ledger if e.run_id == str(run.run_id)]
         update: dict[str, Any] = {"status": RunStatus.FAILED, "updated_at": datetime.now(timezone.utc)}
         if usage:
             update["token_ledger"] = usage
@@ -378,13 +395,35 @@ def create_app(
         }
         degraded = any(state not in {"ok", "busy"} for state in services.values())
         # Saved runs stay readable without a model, so a missing key does not degrade the service.
-        services["gemini"] = "configured" if gemini_configured() else "not_configured"
+        if user_key_required():
+            services["gemini"] = "user_key"
+        else:
+            services["gemini"] = "configured" if gemini_configured() else "not_configured"
         return HealthResponse(
             status="degraded" if degraded else "ok",
             app_env=_get_app_env(),
             version="0.1.0",
             services=services,
         )
+
+    @application.post(
+        "/api/gemini-key/check",
+        response_model=KeyCheckResponse,
+        responses={422: {"model": ErrorEnvelope}, 502: {"model": ErrorEnvelope}},
+        tags=["system"],
+    )
+    def check_gemini_key(
+        x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-Api-Key"),
+    ) -> KeyCheckResponse:
+        """Ask Google whether a visitor's key works. Makes no paid call and saves nothing."""
+        if not (x_gemini_api_key or "").strip():
+            raise APIError(422, "GEMINI_API_KEY_REQUIRED", "Send the key to check in X-Gemini-Api-Key.")
+        try:
+            _gemini_for(x_gemini_api_key).check_key()
+        except GeminiClientError as exc:
+            status = 422 if exc.code == "GEMINI_KEY_REJECTED" else 502
+            raise APIError(status, exc.code, exc.message, retryable=exc.retryable) from None
+        return KeyCheckResponse(valid=True)
 
     @application.post(
         "/api/runs",
@@ -455,7 +494,9 @@ def create_app(
     def execute_run(
         run_id: UUID,
         payload: RunExecuteRequest | None = Body(default=None),
+        x_gemini_api_key: str | None = Header(default=None, alias="X-Gemini-Api-Key"),
     ) -> RunExecuteResponse:
+        gemini = _gemini_for(x_gemini_api_key)
         run = _require_run(run_id)
         with state_lock:
             run = runs_store.get(run_id, run)
@@ -469,12 +510,12 @@ def create_app(
             run = run.model_copy(update={"status": RunStatus.RUNNING, "updated_at": datetime.now(timezone.utc)})
             # Saved before the first model call, so an unusable database fails the run before it costs anything.
             _save_run(run)
-            return _run_pipeline(run, payload)
+            return _run_pipeline(run, payload, gemini)
         except APIError as exc:
-            _fail_run(run, exc.code, exc.message)
+            _fail_run(run, exc.code, exc.message, gemini)
             raise
         except (GeminiClientError, SandboxClientError) as exc:
-            _fail_run(run, exc.code, exc.message)
+            _fail_run(run, exc.code, exc.message, gemini)
             raise APIError(
                 status_code=502,
                 code=exc.code,
@@ -483,7 +524,7 @@ def create_app(
                 attempt=getattr(exc, "attempt", 1),
             ) from exc
         except (Stage1Error, Stage2Error, Stage3Error) as exc:
-            _fail_run(run, exc.code, exc.message)
+            _fail_run(run, exc.code, exc.message, gemini)
             raise APIError(
                 status_code=422,
                 code=exc.code,
@@ -492,7 +533,7 @@ def create_app(
             ) from exc
         except Exception as exc:
             logger.exception("Run %s failed unexpectedly", run_id)
-            _fail_run(run, "INTERNAL_ERROR", type(exc).__name__)
+            _fail_run(run, "INTERNAL_ERROR", type(exc).__name__, gemini)
             raise APIError(
                 status_code=500,
                 code="INTERNAL_ERROR",
@@ -502,7 +543,9 @@ def create_app(
             with state_lock:
                 executing.discard(run_id)
 
-    def _run_pipeline(run: RunResponse, payload: RunExecuteRequest | None) -> RunExecuteResponse:
+    def _run_pipeline(
+        run: RunResponse, payload: RunExecuteRequest | None, gemini: GeminiClient
+    ) -> RunExecuteResponse:
         """Stages 1-3, then the audit events, artifacts and saved run."""
         run_id = run.run_id
         if payload and payload.fixtures:
@@ -521,7 +564,7 @@ def create_app(
         stage1_outcome = extract_rules_detailed(
             module=run.module,
             run_id=run_id_str,
-            gemini_client=active_gemini,
+            gemini_client=gemini,
             samples_dir=SAMPLES_DIR,
         )
         rules = stage1_outcome.rules
@@ -540,7 +583,7 @@ def create_app(
                 rules=rules,
                 fixtures=stage2_fixtures,
                 sandbox_client=active_sandbox,
-                gemini_client=active_gemini,
+                gemini_client=gemini,
                 samples_dir=SAMPLES_DIR,
                 fixtures_dir=FIXTURES_DIR,
                 run_id=run_id_str,
@@ -564,7 +607,7 @@ def create_app(
             run_id=run_id_str,
             rules=rules,
             fixtures=fixtures,
-            gemini_client=active_gemini,
+            gemini_client=gemini,
             sandbox_client=active_sandbox,
             samples_dir=SAMPLES_DIR,
             compare_legacy=compare_legacy,

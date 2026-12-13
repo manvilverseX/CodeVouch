@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import ApiKeyPanel from '../ApiKeyPanel';
 import { StatusFlag } from '../bits';
 import { RiseLines, Scramble, Tilt } from '../fx';
 import {
@@ -163,6 +164,8 @@ export default function Intake({ c, onOpen }: { c: CaseController; onOpen: () =>
           </motion.div>
         </div>
       </section>
+
+      <ApiKeyPanel c={c} />
 
       <div className="marquee" style={{ marginTop: 40, marginInline: 'calc(-1 * clamp(24px, 4vw, 56px))' }}>
         <div className="marquee-track">

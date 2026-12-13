@@ -2,6 +2,7 @@
 
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useMemo, useState } from 'react';
+import ApiKeyPanel from '../ApiKeyPanel';
 import { EmptyCase, StatusFlag, StatusNote } from '../bits';
 import { Count, Scramble } from '../fx';
 import type { CaseController } from '@/hooks/useCase';
@@ -648,6 +649,7 @@ function StartDialog({ c, onClose }: { c: CaseController; onClose: () => void })
               The backend has no Gemini key, so this run will fail at Stage 1. Set GEMINI_API_KEY in .env and restart it.
             </p>
           )}
+          {c.keyRequired && <ApiKeyPanel c={c} bare />}
           <label className="check">
             <input
               type="checkbox"
@@ -708,7 +710,7 @@ function StartDialog({ c, onClose }: { c: CaseController; onClose: () => void })
           </button>
           <button
             className="btn solid"
-            disabled={c.executing}
+            disabled={c.executing || (c.keyRequired && !c.apiKey)}
             onClick={() => {
               onClose();
               void c.startRun();
