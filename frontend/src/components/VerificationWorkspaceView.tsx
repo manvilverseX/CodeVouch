@@ -183,19 +183,19 @@ export function VerificationWorkspaceView({
   );
 
   useEffect(() => {
+    if (javaChanges.length === 0) {
+      if (selectedJavaChangeId !== null) {
+        setSelectedJavaChangeId(null);
+      }
+      return;
+    }
     if (
-      selectedJavaChangeId &&
+      !selectedJavaChangeId ||
       !javaChanges.some((item) => item.change_id === selectedJavaChangeId)
     ) {
-      setSelectedJavaChangeId(null);
+      setSelectedJavaChangeId(javaChanges[0].change_id);
     }
   }, [selectedJavaChangeId, javaChanges]);
-
-  useEffect(() => {
-    if (highlightedTarget) {
-      setSelectedJavaChangeId(null);
-    }
-  }, [highlightedTarget]);
 
   const resolvedCobolSource = useMemo(
     () =>
@@ -228,10 +228,10 @@ export function VerificationWorkspaceView({
   const activeStageMeta =
     EVIDENCE_STAGES.find((s) => s.step === currentStage) ?? EVIDENCE_STAGES[0];
 
-  const isHighlightedCobolMatch =
-    !activeJavaChange &&
+  const isHighlightedCobolMatch = Boolean(
     highlightedTarget &&
-    highlightedTarget.file.toUpperCase() === resolvedCobolSource.filename.toUpperCase();
+      highlightedTarget.file.toUpperCase() === resolvedCobolSource.filename.toUpperCase(),
+  );
 
   return (
     <div className="flex flex-col gap-4">
@@ -624,14 +624,10 @@ export function VerificationWorkspaceView({
               <div className="flex flex-wrap gap-1.5">
                 <button
                   type="button"
-                  onClick={() => {
-                    setSelectedJavaChangeId(null);
-                    onSelectSourceFile(activeSample.filename);
-                  }}
+                  onClick={() => onSelectSourceFile(activeSample.filename)}
                   className={`rounded-md border px-2.5 py-1 font-mono text-xs transition ${
-                    !activeJavaChange &&
                     resolvedCobolSource.filename.toUpperCase() ===
-                      activeSample.filename.toUpperCase()
+                    activeSample.filename.toUpperCase()
                       ? 'border-teal-300 bg-teal-300 font-semibold text-slate-950'
                       : 'border-slate-700 bg-slate-950 text-slate-300 hover:bg-slate-800'
                   }`}
@@ -648,16 +644,12 @@ export function VerificationWorkspaceView({
               <div className="flex flex-wrap gap-1.5">
                 {activeSample.copybooks.map((copybook) => {
                   const isActive =
-                    !activeJavaChange &&
                     resolvedCobolSource.filename.toUpperCase() === copybook.toUpperCase();
                   return (
                     <button
                       key={copybook}
                       type="button"
-                      onClick={() => {
-                        setSelectedJavaChangeId(null);
-                        onSelectSourceFile(copybook);
-                      }}
+                      onClick={() => onSelectSourceFile(copybook)}
                       className={`rounded-md border px-2.5 py-1 font-mono text-xs transition ${
                         isActive
                           ? 'border-teal-300 bg-teal-300 font-semibold text-slate-950'
