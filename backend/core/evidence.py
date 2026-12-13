@@ -9,6 +9,9 @@ hash-chained event. The chain itself is unchanged: these are ordinary payload fi
 from __future__ import annotations
 
 import hashlib
+import json
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -90,3 +93,94 @@ def change_evidence(change: ChangeUnit) -> dict[str, Any]:
 
 def models_used(entries: Sequence[TokenLedgerEntry]) -> list[str]:
     return sorted({e.model for e in entries})
+
+
+def resolve_artifacts_dir(repo_root: Path | None = None) -> Path:
+    """Resolve artifact bundle storage directory (isolated in temp under pytest unless explicitly overridden)."""
+    override = os.getenv("CODEVOUCH_ARTIFACTS_DIR", "").strip()
+    if override:
+        return Path(override)
+    if os.getenv("PYTEST_CURRENT_TEST"):
+        return Path(tempfile.gettempdir()) / "codevouch_pytest_artifacts"
+    base = repo_root if repo_root is not None else Path(__file__).resolve().parents[2]
+    return base / "reports" / "artifacts"
+
+
+def persist_run_artifacts(
+    *,
+    run_id: str,
+    module: str,
+    rules: Sequence[ExtractedRule],
+    stage2_outcome: Any | None,
+    stage3_outcome: Any,
+    token_ledger: Sequence[TokenLedgerEntry],
+    audit_head_hash: str | None,
+    repo_root: Path | None = None,
+) -> Path:
+    """Persist structured JSON/Java/trace artifacts for a completed pipeline run."""
+    run_dir = resolve_artifacts_dir(repo_root) / str(run_id)
+    run_dir.mkdir(parents=True, exist_ok=True)
+
+    def _dump_json(name: str, obj: Any) -> None:
+        (run_dir / name).write_text(json.dumps(obj, indent=2, default=str) + "\n", encoding="utf-8")
+
+    _dump_json("stage1_rules.json", [r.model_dump(mode="json") for r in rules])
+    if stage2_outcome is not None:
+        _dump_json(
+            "stage2_outcome.json",
+            stage2_outcome.model_dump(mode="json") if hasattr(stage2_outcome, "model_dump") else stage2_outcome,
+        )
+        trace_events = getattr(stage2_outcome, "trace_events", None) or []
+        if trace_events:
+            (run_dir / "stage2_trace.jsonl").write_text(
+                "\n".join(
+                    json.dumps(ev.model_dump(mode="json") if hasattr(ev, "model_dump") else ev, sort_keys=True)
+                    for ev in trace_events
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+    if getattr(stage3_outcome, "stage3_prompt", ""):
+        (run_dir / "stage3_prompt.txt").write_text(stage3_outcome.stage3_prompt, encoding="utf-8")
+    if getattr(stage3_outcome, "initial_java_code", ""):
+        (run_dir / "initial_translation.java").write_text(stage3_outcome.initial_java_code, encoding="utf-8")
+    if getattr(stage3_outcome, "changes", None):
+        (run_dir / "final_translation.java").write_text(stage3_outcome.changes[0].java_code, encoding="utf-8")
+        _dump_json(
+            "parity_results.json",
+            [p.model_dump(mode="json") for c in stage3_outcome.changes for p in c.parity_results],
+        )
+
+    _dump_json(
+        "repair_history.json",
+        {
+            "repair_attempts": getattr(stage3_outcome, "repair_attempts", 0),
+            "rollbacks": getattr(stage3_outcome, "rollbacks", 0),
+            "repair_status": getattr(stage3_outcome, "repair_status", "unknown"),
+            "attempt_logs": [
+                a.model_dump(mode="json") if hasattr(a, "model_dump") else a
+                for a in getattr(stage3_outcome, "attempt_logs", [])
+            ],
+            "repair_prompts": list(getattr(stage3_outcome, "repair_prompts", [])),
+        },
+    )
+    _dump_json("token_ledger.json", [e.model_dump(mode="json") for e in token_ledger])
+    _dump_json(
+        "manifest.json",
+        {
+            "run_id": str(run_id),
+            "module": module,
+            "rule_count": len(rules),
+            "repair_attempts": getattr(stage3_outcome, "repair_attempts", 0),
+            "rollbacks": getattr(stage3_outcome, "rollbacks", 0),
+            "repair_status": getattr(stage3_outcome, "repair_status", "unknown"),
+            "evidence_valid": bool(
+                getattr(stage3_outcome, "changes", None)
+                and all(c.evidence_valid for c in stage3_outcome.changes)
+            ),
+            "audit_head_hash": audit_head_hash,
+            "models": models_used(token_ledger),
+        },
+    )
+    return run_dir

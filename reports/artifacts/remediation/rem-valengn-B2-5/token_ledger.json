@@ -1,0 +1,62 @@
+[
+  {
+    "run_id": "rem-valengn-B2-5",
+    "stage": "stage1",
+    "model": "gemini-2.5-flash",
+    "prompt_tokens": 9206,
+    "completion_tokens": 2694,
+    "total_tokens": 11900,
+    "estimated_cost_usd": "0.009497",
+    "latency_ms": 5273
+  },
+  {
+    "run_id": "rem-valengn-B2-5",
+    "stage": "stage2",
+    "model": "gemini-2.5-flash",
+    "prompt_tokens": 8590,
+    "completion_tokens": 1647,
+    "total_tokens": 10237,
+    "estimated_cost_usd": "0.006695",
+    "latency_ms": 4842
+  },
+  {
+    "run_id": "rem-valengn-B2-5",
+    "stage": "stage3",
+    "model": "gemini-2.5-flash",
+    "prompt_tokens": 16595,
+    "completion_tokens": 4829,
+    "total_tokens": 21424,
+    "estimated_cost_usd": "0.017051",
+    "latency_ms": 8380
+  },
+  {
+    "run_id": "rem-valengn-B2-5",
+    "stage": "repair",
+    "model": "gemini-2.5-flash",
+    "prompt_tokens": 19769,
+    "completion_tokens": 4805,
+    "total_tokens": 24574,
+    "estimated_cost_usd": "0.017943",
+    "latency_ms": 8077
+  },
+  {
+    "run_id": "rem-valengn-B2-5",
+    "stage": "repair",
+    "model": "gemini-2.5-flash",
+    "prompt_tokens": 19701,
+    "completion_tokens": 4860,
+    "total_tokens": 24561,
+    "estimated_cost_usd": "0.018060",
+    "latency_ms": 7893
+  },
+  {
+    "run_id": "rem-valengn-B2-5",
+    "stage": "repair",
+    "model": "gemini-2.5-flash",
+    "prompt_tokens": 19965,
+    "completion_tokens": 4842,
+    "total_tokens": 24807,
+    "estimated_cost_usd": "0.018095",
+    "latency_ms": 8027
+  }
+]

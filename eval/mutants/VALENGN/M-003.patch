@@ -1,0 +1,12 @@
+# invert known bank code lookup (line 198)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -195,7 +195,7 @@
+            PERFORM VARYING WS-BANK-IDX FROM 1 BY 1
+                UNTIL WS-BANK-IDX > 5
+                IF WS-AV-BANK-CODE = WS-BANK-CODE(WS-BANK-IDX)
+-                   MOVE "Y" TO WS-BANK-FOUND
++                   MOVE "N" TO WS-BANK-FOUND
+                END-IF
+            END-PERFORM
+ 

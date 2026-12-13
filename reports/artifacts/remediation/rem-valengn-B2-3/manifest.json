@@ -1,0 +1,13 @@
+{
+  "run_id": "rem-valengn-B2-3",
+  "module": "VALENGN",
+  "rule_count": 22,
+  "repair_attempts": 3,
+  "rollbacks": 0,
+  "repair_status": "escalated",
+  "evidence_valid": false,
+  "audit_head_hash": null,
+  "models": [
+    "gemini-2.5-flash"
+  ]
+}

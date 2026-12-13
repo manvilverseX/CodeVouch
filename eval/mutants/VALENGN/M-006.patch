@@ -1,0 +1,12 @@
+# break 400-year leap rule (line 290)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -287,7 +287,7 @@
+                IF FUNCTION MOD(WS-DV-YYYY, 100) = 0
+                    SET WS-DV-NOT-LEAP TO TRUE
+                    IF FUNCTION MOD(WS-DV-YYYY, 400) = 0
+-                       SET WS-DV-IS-LEAP TO TRUE
++                       SET WS-DV-NOT-LEAP TO TRUE
+                    END-IF
+                END-IF
+            END-IF

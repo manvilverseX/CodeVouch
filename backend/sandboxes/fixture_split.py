@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from decimal import Decimal
 from pathlib import Path
 from typing import Mapping, Sequence
@@ -240,7 +241,10 @@ def assert_no_heldout_prompt_leakage(
 ) -> None:
     """Verify repair/candidate prompts contain zero held-out case IDs or held-out expected outputs."""
     for heldout_id in manifest.heldout_case_ids:
-        if heldout_id and heldout_id in text_payload:
+        if not heldout_id:
+            continue
+        pattern = rf"(?<![A-Z0-9_-]){re.escape(heldout_id)}(?![A-Z0-9_-])"
+        if re.search(pattern, text_payload):
             raise SplitGuardError(
                 f"Held-out leakage detected: held-out case_id {heldout_id!r} appeared in prompt payload."
             )
@@ -496,3 +500,116 @@ def materialize_module_splits(fixtures_dir: Path = DEFAULT_FIXTURES_DIR) -> tupl
     )
     save_split_manifest(intcalc_manifest, fixtures_dir / "INTCALC" / "split.json")
     return valengn_manifest, intcalc_manifest
+
+
+def generate_pic_boundary_fixtures(
+    module: str,
+    *,
+    samples_dir: Path = REPO_ROOT / "samples" / "cobol-banking-masterclass",
+    seed: str = DEFAULT_SPLIT_SEED,
+    heldout_ratio: Decimal = Decimal("0.30"),
+) -> tuple[list[CanonicalFixture], SplitManifest]:
+    """Generate deterministic PIC & 88-level boundary CanonicalFixtures (origin='boundary') from COBOL copybooks/sources.
+
+    Never modifies committed fixtures/<MODULE> files; returns partitioned fixtures + deterministic SplitManifest.
+    """
+    from backend.sandboxes.copybook_parser import load_standard_copybooks
+
+    module_upper = module.strip().upper()
+    copybooks = load_standard_copybooks(samples_dir)
+    specs: list[tuple[str, str, dict[str, object]]] = []
+
+    if module_upper == "INTCALC":
+        acctrec = copybooks.get("ACCTREC.cpy")
+        acct_type_field = acctrec.get_field("ACCT-TYPE") if acctrec else None
+        acct_status_field = acctrec.get_field("ACCT-STATUS") if acctrec else None
+        acct_types = (
+            [v for c in acct_type_field.conditions for v in c.values if len(v) == 2]
+            if acct_type_field and acct_type_field.conditions
+            else ["CH", "SV", "MM", "CD", "LN", "MG", "CC"]
+        )
+        statuses = (
+            [v for c in acct_status_field.conditions for v in c.values if len(v) == 1]
+            if acct_status_field and acct_status_field.conditions
+            else ["A", "C", "F", "D"]
+        )
+        # Deterministic PIC S9(13)V99, S9(3)V9(6), and PIC 9(8) boundaries derived from ACCTREC copybook.
+        bal_boundaries = ["0.00", "-100.00", "100.00", "9999999999.99"]
+        rate_boundaries = ["0.000000", "0.018000", "0.052500"]
+        dates = [("20240229", "20260331"), ("00000000", "20260302"), ("20260309", "20260310")]
+
+        idx = 1
+        for atype in acct_types[:7]:
+            bal = bal_boundaries[(idx - 1) % len(bal_boundaries)]
+            rate = rate_boundaries[(idx - 1) % len(rate_boundaries)]
+            last_stmt, as_of = dates[(idx - 1) % len(dates)]
+            specs.append(
+                (
+                    f"INTCALC-PIC-{idx:04d}",
+                    as_of,
+                    {
+                        "accounts": [
+                            {
+                                "ACCT-NUMBER": f"PICBND000000{idx:04d}",
+                                "ACCT-TYPE": atype,
+                                "ACCT-STATUS": statuses[0] if idx % 4 != 0 else statuses[1 % len(statuses)],
+                                "ACCT-CURRENT-BAL": bal,
+                                "ACCT-INTEREST-RATE": rate,
+                                "ACCT-OPEN-DATE": "20240101",
+                                "ACCT-LAST-STMT-DATE": last_stmt,
+                            }
+                        ]
+                    },
+                )
+            )
+            idx += 1
+    elif module_upper == "VALENGN":
+        # Derive boundary inputs from VALENGN LINKAGE PIC X(4) / PIC X(80) and date/amount/Luhn rules.
+        raw_cases = [
+            ("20260329", "VACT", "BNKA000100000011".ljust(80)),
+            ("20260329", "VACT", "ZZZZ 0010000001A".ljust(80)),
+            ("20260329", "VDAT", "19000229".ljust(80)),  # Century non-leap
+            ("20260329", "VDAT", "20000229".ljust(80)),  # 400-year leap
+            ("20260329", "VAMT", "000000000000000".ljust(80)),
+            ("20260329", "VAMT", "999999999999999".ljust(80)),
+            ("20260329", "LUHN", "4539148803436467".ljust(80)),
+            ("20260329", "FULL", "BNKA000100000011    20240229".ljust(80)),
+            ("20260329", "NOOP", "EDGE".ljust(80)),
+        ]
+        for idx, (as_of, fn_code, inp) in enumerate(raw_cases, start=1):
+            specs.append(
+                (
+                    f"VALENGN-PIC-{idx:04d}",
+                    as_of,
+                    {"function_code": fn_code, "input_data": inp},
+                )
+            )
+    else:
+        raise SplitGuardError(f"PIC boundary generator unsupported for module {module_upper!r}")
+
+    temp_fixtures = [
+        CanonicalFixture(
+            case_id=cid,
+            module=module_upper,
+            split=FixtureSplit.REPAIR,
+            as_of_date=as_of,
+            origin=FixtureOrigin.BOUNDARY,
+            inputs=inputs,
+        )
+        for cid, as_of, inputs in specs
+    ]
+    manifest = build_split_manifest(
+        module=module_upper,
+        fixtures=temp_fixtures,
+        seed=seed,
+        heldout_ratio=heldout_ratio,
+    )
+    heldout_set = set(manifest.heldout_case_ids)
+    partitioned = [
+        fx.model_copy(
+            update={"split": FixtureSplit.HELDOUT if fx.case_id in heldout_set else FixtureSplit.REPAIR}
+        )
+        for fx in temp_fixtures
+    ]
+    return partitioned, manifest
+

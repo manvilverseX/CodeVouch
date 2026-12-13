@@ -1,0 +1,12 @@
+# tighten upper year bound (line 260)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -257,7 +257,7 @@
+            END-IF
+ 
+       *    Check year range (1900-2099)
+-           IF WS-DV-YYYY < 1900 OR WS-DV-YYYY > 2099
++           IF WS-DV-YYYY < 1900 OR WS-DV-YYYY > 2020
+                MOVE "N" TO LS-RESULT-CODE
+                MOVE ERR-INVALID-DATE TO LS-ERROR-CODE
+                MOVE "Year must be between 1900 and 2099"

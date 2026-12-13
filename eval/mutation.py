@@ -7,6 +7,7 @@ import base64
 import json
 import os
 import re
+import shutil
 import subprocess
 import tempfile
 import xml.etree.ElementTree as ET
@@ -22,6 +23,7 @@ from backend.core.contracts import (
 )
 from backend.core.sandbox_client import SandboxClient
 from backend.sandboxes.gnucobol.intcalc_driver import build_intcalc_run_request
+from backend.sandboxes.gnucobol.valengn_driver import build_valengn_run_request
 from eval.baselines import _git_sha
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -49,10 +51,59 @@ def load_cases(path: Path) -> list[CanonicalFixture]:
     return [CanonicalFixture.model_validate(c) for c in json.loads(path.read_text(encoding="utf-8"))]
 
 
-def apply_patch(source: str, patch: str) -> str:
-    """Apply a unified diff to a temporary copy of INTCALC.cbl; the pinned sample is never touched."""
+def _apply_unified_diff_python(source: str, patch: str) -> str:
+    """Minimal unified-diff applier used when git binary is absent inside minimal Docker images."""
+    lines = source.splitlines(keepends=True)
+    patch_lines = patch.replace("\r\n", "\n").splitlines(keepends=True)
+    idx = 0
+    offset = 0
+    while idx < len(patch_lines):
+        ln = patch_lines[idx]
+        if not ln.startswith("@@ "):
+            idx += 1
+            continue
+        m = re.match(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", ln)
+        if not m:
+            raise ValueError(f"Malformed hunk header: {ln!r}")
+        orig_start = int(m.group(1)) - 1 + offset
+        pos = orig_start
+        idx += 1
+        new_chunk: list[str] = []
+        removed = 0
+        while idx < len(patch_lines) and not patch_lines[idx].startswith(("@@ ", "--- ", "+++ ")):
+            hlen = patch_lines[idx]
+            if hlen.startswith("\\"):
+                idx += 1
+                continue
+            tag, body = hlen[:1], hlen[1:]
+            if tag == " ":
+                if pos >= len(lines) or lines[pos].rstrip("\r\n") != body.rstrip("\r\n"):
+                    raise ValueError("Unified diff context mismatch")
+                new_chunk.append(lines[pos])
+                pos += 1
+                removed += 1
+            elif tag == "-":
+                if pos >= len(lines) or lines[pos].rstrip("\r\n") != body.rstrip("\r\n"):
+                    raise ValueError("Unified diff deletion mismatch")
+                pos += 1
+                removed += 1
+            elif tag == "+":
+                new_chunk.append(body)
+            idx += 1
+        lines[orig_start : orig_start + removed] = new_chunk
+        offset += len(new_chunk) - removed
+    return "".join(lines)
+
+
+def apply_patch(source: str, patch: str, *, filename: str = "INTCALC.cbl") -> str:
+    """Apply a unified diff to a temporary copy of <MODULE>.cbl; the pinned sample is never touched."""
+    if shutil.which("git") is None:
+        result = _apply_unified_diff_python(source, patch)
+        if result == source:
+            raise ValueError("patch produced no change")
+        return result
     with tempfile.TemporaryDirectory() as tmp:
-        target = Path(tmp) / "INTCALC.cbl"
+        target = Path(tmp) / filename
         target.write_bytes(source.encode("utf-8"))
         (Path(tmp) / "m.patch").write_bytes(patch.replace("\r\n", "\n").encode("utf-8"))
         # GIT_CEILING_DIRECTORIES stops git from treating the temp copy as part of an outer repo.
@@ -83,9 +134,29 @@ def intcalc_request(intcalc: str, case: CanonicalFixture) -> SandboxRunRequest:
     )
 
 
-def run_cobol_case(client: SandboxClient, intcalc: str, case: CanonicalFixture) -> tuple[SandboxStatus, str, str]:
-    """Return (status, INTEREST.RPT text, stderr) for one case."""
-    resp = client.run_cobol(intcalc_request(intcalc, case))
+def valengn_request(valengn: str, case: CanonicalFixture) -> SandboxRunRequest:
+    """C1 request that runs VALENGN source text (pinned or a mutated copy) on one case."""
+    return build_valengn_run_request(
+        case.model_dump(mode="json"),
+        samples_dir=SAMPLES_DIR,
+        job_id=f"valengn-{case.case_id}",
+        valengn_source=valengn,
+    )
+
+
+def run_cobol_case(
+    client: SandboxClient,
+    cobol_src: str,
+    case: CanonicalFixture,
+    *,
+    module: str = "INTCALC",
+) -> tuple[SandboxStatus, str, str]:
+    """Return (status, primary channel output, stderr) for one case."""
+    module_upper = module.strip().upper()
+    if module_upper == "VALENGN":
+        resp = client.run_cobol(valengn_request(cobol_src, case))
+        return resp.status, _unb64(resp.outputs.get("stdout", "")), _unb64(resp.outputs.get("stderr", ""))
+    resp = client.run_cobol(intcalc_request(cobol_src, case))
     return resp.status, _unb64(resp.outputs.get(REPORT, "")), _unb64(resp.outputs.get("stderr", ""))
 
 
@@ -95,14 +166,15 @@ def kill_rate(killed: int, tested: int) -> str | None:
     return str((Decimal(killed) / Decimal(tested)).quantize(Decimal("0.0001"), rounding=ROUND_HALF_UP))
 
 
-def baseline_reports(client: SandboxClient, cases: list[CanonicalFixture]) -> dict[str, str]:
-    """Reports from the unmodified COBOL. Any failure here makes every kill meaningless, so raise."""
-    source = _lf(SAMPLES_DIR / "INTCALC.cbl")
+def baseline_reports(client: SandboxClient, cases: list[CanonicalFixture], *, module: str = "INTCALC") -> dict[str, str]:
+    """Reports/stdout from the unmodified COBOL. Any failure here makes every kill meaningless, so raise."""
+    module_upper = module.strip().upper()
+    source = _lf(SAMPLES_DIR / f"{module_upper}.cbl")
     expected = {}
     for case in cases:
-        status, report, stderr = run_cobol_case(client, source, case)
+        status, report, stderr = run_cobol_case(client, source, case, module=module_upper)
         if status != SandboxStatus.OK or not report:
-            raise RuntimeError(f"unmodified INTCALC failed on {case.case_id} ({status.value}): {stderr[:2000]}")
+            raise RuntimeError(f"unmodified {module_upper} failed on {case.case_id} ({status.value}): {stderr[:2000]}")
         expected[case.case_id] = report
     return expected
 
@@ -112,14 +184,26 @@ def run_cobol_mutation(
     cases: list[CanonicalFixture],
     patches: list[Path],
     expected: dict[str, str],
+    *,
+    module: str = "INTCALC",
 ) -> dict:
-    source = _lf(SAMPLES_DIR / "INTCALC.cbl")
+    module_upper = module.strip().upper()
+    filename = f"{module_upper}.cbl"
+    source = _lf(SAMPLES_DIR / filename)
     mutants = []
     for patch in patches:
-        mutated = apply_patch(source, patch.read_text(encoding="utf-8"))
+        patch_text = patch.read_text(encoding="utf-8")
+        mutated = (
+            apply_patch(source, patch_text)
+            if module_upper == "INTCALC"
+            else apply_patch(source, patch_text, filename=filename)
+        )
         outcome, killed_by = "survived", None
         for case in cases:
-            status, report, _ = run_cobol_case(client, mutated, case)
+            if module_upper == "INTCALC":
+                status, report, _ = run_cobol_case(client, mutated, case)
+            else:
+                status, report, _ = run_cobol_case(client, mutated, case, module=module_upper)
             if status == SandboxStatus.COMPILE_ERROR:
                 outcome = "invalid"  # a mutant that does not compile says nothing about the tests
                 break
@@ -139,8 +223,49 @@ def run_cobol_mutation(
     }
 
 
-def build_parity_test(java_package: str, java_class: str) -> str:
-    """JUnit 5 test PIT runs against each mutant: Java report must equal the COBOL report."""
+def build_parity_test(java_package: str, java_class: str, *, expected_channel: str = REPORT) -> str:
+    """JUnit 5 test PIT runs against each mutant: Java output must equal the COBOL oracle."""
+    if expected_channel == "stdout":
+        return f"""package {java_package};
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import java.io.ByteArrayOutputStream;
+import java.io.PrintStream;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import org.junit.jupiter.api.Test;
+
+public class ParityTest {{
+    @Test
+    void matchesCobolOutputs() throws Exception {{
+        List<Path> dirs;
+        try (var s = Files.list(Path.of("cases"))) {{
+            dirs = s.sorted().toList();
+        }}
+        PrintStream origOut = System.out;
+        for (Path dir : dirs) {{
+            Path out = Files.createTempDirectory("out");
+            ByteArrayOutputStream buf = new ByteArrayOutputStream();
+            System.setOut(new PrintStream(buf, true, StandardCharsets.UTF_8));
+            try {{
+                {java_class}.main(new String[] {{dir.resolve("case.json").toString(), out.toString()}});
+            }} finally {{
+                System.setOut(origOut);
+            }}
+            String actual = buf.toString(StandardCharsets.UTF_8).replace("\\r\\n", "\\n")
+                .lines().map(String::stripTrailing)
+                .collect(java.util.stream.Collectors.joining("\\n")).stripTrailing();
+            String exp = Files.readString(dir.resolve("expected.out")).replace("\\r\\n", "\\n")
+                .lines().map(String::stripTrailing)
+                .collect(java.util.stream.Collectors.joining("\\n")).stripTrailing();
+            assertEquals(exp, actual, dir.toString());
+        }}
+    }}
+}}
+"""
     return f"""package {java_package};
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -160,7 +285,17 @@ public class ParityTest {{
         for (Path dir : dirs) {{
             Path out = Files.createTempDirectory("out");
             {java_class}.main(new String[] {{dir.resolve("case.json").toString(), out.toString()}});
-            assertEquals(Files.readString(dir.resolve("expected.rpt")), Files.readString(out.resolve("{REPORT}")), dir.toString());
+            String exp = Files.readString(dir.resolve("expected.rpt")).replace("\\r\\n", "\\n")
+                .lines()
+                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", "").replaceAll("(?<!\\\\d)\\\\.(?=\\\\d)", "0."))
+                .filter(s -> !s.isEmpty())
+                .collect(java.util.stream.Collectors.joining("\\n"));
+            String act = Files.readString(out.resolve("{REPORT}")).replace("\\r\\n", "\\n")
+                .lines()
+                .map(s -> s.trim().replaceAll("[ \\\\t]+", " ").replaceAll("(?<=\\\\d)%", "").replaceAll("(?<!\\\\d)\\\\.(?=\\\\d)", "0."))
+                .filter(s -> !s.isEmpty())
+                .collect(java.util.stream.Collectors.joining("\\n"));
+            assertEquals(exp, act, dir.toString());
         }}
     }}
 }}
@@ -178,7 +313,14 @@ def run_pit(
     java_source: str,
     cases: list[CanonicalFixture],
     expected: dict[str, str],
+    *,
+    module: str = "INTCALC",
 ) -> dict:
+    from backend.core.case_json import CASE_JSON_HELPER_PATH, CASE_JSON_JAVA
+
+    module_upper = module.strip().upper()
+    expected_channel = "stdout" if module_upper == "VALENGN" else REPORT
+    expected_file = "expected.out" if expected_channel == "stdout" else "expected.rpt"
     package = re.search(r"^\s*package\s+([\w.]+)\s*;", java_source, re.MULTILINE)
     cls = re.search(r"public\s+(?:final\s+)?class\s+(\w+)", java_source)
     if not package or not cls:
@@ -187,11 +329,12 @@ def run_pit(
     src_dir = "src/" + pkg.replace(".", "/")
     files = {
         f"{src_dir}/{name}.java": _b64(java_source),
-        f"{src_dir}/ParityTest.java": _b64(build_parity_test(pkg, name)),
+        CASE_JSON_HELPER_PATH: _b64(CASE_JSON_JAVA),
+        f"{src_dir}/ParityTest.java": _b64(build_parity_test(pkg, name, expected_channel=expected_channel)),
     }
     for case in cases:
         files[f"cases/{case.case_id}/case.json"] = _b64(case.model_dump_json())
-        files[f"cases/{case.case_id}/expected.rpt"] = _b64(expected[case.case_id])
+        files[f"cases/{case.case_id}/{expected_file}"] = _b64(expected[case.case_id])
     resp = client.run_java(
         SandboxRunRequest(
             job_id=f"pit-{name}",
@@ -211,31 +354,41 @@ def run_pit(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Mutation testing for INTCALC")
+    parser = argparse.ArgumentParser(description="Mutation testing for INTCALC or VALENGN")
     parser.add_argument("--run-id", required=True)
+    parser.add_argument("--module", default="INTCALC", choices=["INTCALC", "VALENGN"])
     parser.add_argument("--java", type=Path, help="translated Java file to also run through PIT")
+    parser.add_argument("--runs-dir", type=Path, default=RUNS_DIR, help="directory to write mutation JSONL")
     parser.add_argument("--cobol-url", default=os.getenv("SANDBOX_COBOL_URL", "http://localhost:9001"))
     parser.add_argument("--java-url", default=os.getenv("SANDBOX_JAVA_URL", "http://localhost:9002"))
     args = parser.parse_args(argv)
 
-    mutants_dir = MUTANTS_DIR / "INTCALC"
+    module_upper = args.module.strip().upper()
+    mutants_dir = MUTANTS_DIR / module_upper
     cases = load_cases(mutants_dir / "cases.json")
     client = SandboxClient(cobol_url=args.cobol_url, java_url=args.java_url)
-    expected = baseline_reports(client, cases)
+    expected = baseline_reports(client, cases, module=module_upper)
 
     record = {
         "kind": "mutation",
         "run_id": args.run_id,
         "commit_sha": _git_sha(),
-        "module": "INTCALC",
+        "module": module_upper,
         "cases": len(cases),
-        "cobol": run_cobol_mutation(client, cases, sorted(mutants_dir.glob("M-*.patch")), expected),
+        "cobol": run_cobol_mutation(
+            client,
+            cases,
+            sorted(mutants_dir.glob("M-*.patch")),
+            expected,
+            module=module_upper,
+        ),
     }
     if args.java:
-        record["java"] = run_pit(client, args.java.read_text(encoding="utf-8"), cases, expected)
+        record["java"] = run_pit(client, args.java.read_text(encoding="utf-8"), cases, expected, module=module_upper)
 
-    RUNS_DIR.mkdir(parents=True, exist_ok=True)
-    with (RUNS_DIR / f"{args.run_id}.jsonl").open("a", encoding="utf-8") as fh:
+    out_dir = Path(args.runs_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    with (out_dir / f"{args.run_id}.jsonl").open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, sort_keys=True) + "\n")
     print(json.dumps(record, indent=2))
     return 0

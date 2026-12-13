@@ -1,0 +1,6357 @@
+{
+  "module": "VALENGN",
+  "total_cases": 7,
+  "passed_cases": 6,
+  "failed_cases": 1,
+  "rule_validation_pass_rate": 0.8571,
+  "mismatch_count": 1,
+  "mismatch_flags": [
+    {
+      "test_id": "T-VALENGN-0007",
+      "case_id": "VALENGN-0008",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-004",
+        "R-VALENGN-005",
+        "R-VALENGN-006",
+        "R-VALENGN-007",
+        "R-VALENGN-008",
+        "R-VALENGN-009",
+        "R-VALENGN-010",
+        "R-VALENGN-011",
+        "R-VALENGN-012",
+        "R-VALENGN-013",
+        "R-VALENGN-014",
+        "R-VALENGN-018",
+        "R-VALENGN-019",
+        "R-VALENGN-020",
+        "R-VALENGN-021",
+        "R-VALENGN-022"
+      ],
+      "channel": "stdout",
+      "record": 1,
+      "field": "stdout_line",
+      "pic": "X",
+      "predicted": "FULL TRANSACTION VALIDATION SUCCESSFUL",
+      "actual": "  Full validation passed for 20260329",
+      "kind": "other",
+      "legacy_source": {
+        "file": "VALENGN.cbl",
+        "line": 445
+      },
+      "message": "[T-VALENGN-0007/VALENGN-0008] stdout field 'stdout_line' mismatch (other): predicted='FULL TRANSACTION VALIDATION SUCCESSFUL', actual='  Full validation passed for 20260329'"
+    }
+  ],
+  "case_results": [
+    {
+      "test_id": "T-VALENGN-0001",
+      "case_id": "VALENGN-0001",
+      "function_code": "VDAT",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-009",
+        "R-VALENGN-010",
+        "R-VALENGN-011",
+        "R-VALENGN-012",
+        "R-VALENGN-013",
+        "R-VALENGN-014"
+      ],
+      "passed": true,
+      "actual_linkage": {
+        "LS-RESULT-CODE": "Y",
+        "LS-ERROR-CODE": "    ",
+        "LS-ERROR-MESSAGE": "                                                                                "
+      },
+      "actual_stdout": "",
+      "actual_interest_rpt": "",
+      "parity_results": [
+        {
+          "case_id": "VALENGN-0001",
+          "channel": "linkage",
+          "verdict": "match",
+          "diffs": []
+        }
+      ],
+      "mismatch_flags": [],
+      "trace_events": [
+        {
+          "seq": 0,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 24
+        },
+        {
+          "seq": 1,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 25
+        },
+        {
+          "seq": 2,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 26
+        },
+        {
+          "seq": 3,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 27
+        },
+        {
+          "seq": 4,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 30
+        },
+        {
+          "seq": 5,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 32
+        },
+        {
+          "seq": 6,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 33
+        },
+        {
+          "seq": 7,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 35
+        },
+        {
+          "seq": 8,
+          "program": "VALENGN",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN.cbl",
+          "line": 139
+        },
+        {
+          "seq": 9,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 154
+        },
+        {
+          "seq": 10,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 155
+        },
+        {
+          "seq": 11,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 156
+        },
+        {
+          "seq": 12,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 157
+        },
+        {
+          "seq": 13,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 159
+        },
+        {
+          "seq": 14,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 160
+        },
+        {
+          "seq": 15,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 162
+        },
+        {
+          "seq": 16,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 163
+        },
+        {
+          "seq": 17,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 247
+        },
+        {
+          "seq": 18,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 248
+        },
+        {
+          "seq": 19,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 251
+        },
+        {
+          "seq": 20,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 260
+        },
+        {
+          "seq": 21,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 269
+        },
+        {
+          "seq": 22,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 284
+        },
+        {
+          "seq": 23,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 285
+        },
+        {
+          "seq": 24,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 286
+        },
+        {
+          "seq": 25,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 287
+        },
+        {
+          "seq": 26,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 296
+        },
+        {
+          "seq": 27,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 297
+        },
+        {
+          "seq": 28,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 298
+        },
+        {
+          "seq": 29,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 302
+        },
+        {
+          "seq": 30,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 31,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 32,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 42
+        },
+        {
+          "seq": 33,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 44
+        },
+        {
+          "seq": 34,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 45
+        },
+        {
+          "seq": 35,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 46
+        },
+        {
+          "seq": 36,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 47
+        },
+        {
+          "seq": 37,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "test_id": "T-VALENGN-0002",
+      "case_id": "VALENGN-0002",
+      "function_code": "VDAT",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-009",
+        "R-VALENGN-010",
+        "R-VALENGN-011",
+        "R-VALENGN-012",
+        "R-VALENGN-013",
+        "R-VALENGN-014",
+        "R-VALENGN-015"
+      ],
+      "passed": true,
+      "actual_linkage": {
+        "LS-RESULT-CODE": "N",
+        "LS-ERROR-CODE": "1005",
+        "LS-ERROR-MESSAGE": "Day must be between 01 and 28 for month 02                                      "
+      },
+      "actual_stdout": "",
+      "actual_interest_rpt": "",
+      "parity_results": [
+        {
+          "case_id": "VALENGN-0002",
+          "channel": "linkage",
+          "verdict": "match",
+          "diffs": []
+        }
+      ],
+      "mismatch_flags": [],
+      "trace_events": [
+        {
+          "seq": 0,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 24
+        },
+        {
+          "seq": 1,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 25
+        },
+        {
+          "seq": 2,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 26
+        },
+        {
+          "seq": 3,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 27
+        },
+        {
+          "seq": 4,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 30
+        },
+        {
+          "seq": 5,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 32
+        },
+        {
+          "seq": 6,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 33
+        },
+        {
+          "seq": 7,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 35
+        },
+        {
+          "seq": 8,
+          "program": "VALENGN",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN.cbl",
+          "line": 139
+        },
+        {
+          "seq": 9,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 154
+        },
+        {
+          "seq": 10,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 155
+        },
+        {
+          "seq": 11,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 156
+        },
+        {
+          "seq": 12,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 157
+        },
+        {
+          "seq": 13,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 159
+        },
+        {
+          "seq": 14,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 160
+        },
+        {
+          "seq": 15,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 162
+        },
+        {
+          "seq": 16,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 163
+        },
+        {
+          "seq": 17,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 247
+        },
+        {
+          "seq": 18,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 248
+        },
+        {
+          "seq": 19,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 251
+        },
+        {
+          "seq": 20,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 260
+        },
+        {
+          "seq": 21,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 269
+        },
+        {
+          "seq": 22,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 284
+        },
+        {
+          "seq": 23,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 285
+        },
+        {
+          "seq": 24,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 296
+        },
+        {
+          "seq": 25,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 297
+        },
+        {
+          "seq": 26,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 302
+        },
+        {
+          "seq": 27,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 303
+        },
+        {
+          "seq": 28,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 304
+        },
+        {
+          "seq": 29,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 305
+        },
+        {
+          "seq": 30,
+          "program": "VALENGN",
+          "paragraph": "LINE",
+          "file": "VALENGN.cbl",
+          "line": 310
+        },
+        {
+          "seq": 31,
+          "program": "VALENGN",
+          "paragraph": "LINE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 32,
+          "program": "VALENGN",
+          "paragraph": "LINE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 33,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 42
+        },
+        {
+          "seq": 34,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 44
+        },
+        {
+          "seq": 35,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 45
+        },
+        {
+          "seq": 36,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 46
+        },
+        {
+          "seq": 37,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 47
+        },
+        {
+          "seq": 38,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "test_id": "T-VALENGN-0003",
+      "case_id": "VALENGN-0003",
+      "function_code": "VACT",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-004",
+        "R-VALENGN-005",
+        "R-VALENGN-006",
+        "R-VALENGN-007",
+        "R-VALENGN-008",
+        "R-VALENGN-018",
+        "R-VALENGN-019",
+        "R-VALENGN-020",
+        "R-VALENGN-021"
+      ],
+      "passed": true,
+      "actual_linkage": {
+        "LS-RESULT-CODE": "Y",
+        "LS-ERROR-CODE": "    ",
+        "LS-ERROR-MESSAGE": "                                                                                "
+      },
+      "actual_stdout": "",
+      "actual_interest_rpt": "",
+      "parity_results": [
+        {
+          "case_id": "VALENGN-0003",
+          "channel": "linkage",
+          "verdict": "match",
+          "diffs": []
+        }
+      ],
+      "mismatch_flags": [],
+      "trace_events": [
+        {
+          "seq": 0,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 24
+        },
+        {
+          "seq": 1,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 25
+        },
+        {
+          "seq": 2,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 26
+        },
+        {
+          "seq": 3,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 27
+        },
+        {
+          "seq": 4,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 30
+        },
+        {
+          "seq": 5,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 32
+        },
+        {
+          "seq": 6,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 33
+        },
+        {
+          "seq": 7,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 35
+        },
+        {
+          "seq": 8,
+          "program": "VALENGN",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN.cbl",
+          "line": 139
+        },
+        {
+          "seq": 9,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 154
+        },
+        {
+          "seq": 10,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 155
+        },
+        {
+          "seq": 11,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 156
+        },
+        {
+          "seq": 12,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 157
+        },
+        {
+          "seq": 13,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 159
+        },
+        {
+          "seq": 14,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 160
+        },
+        {
+          "seq": 15,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 161
+        },
+        {
+          "seq": 16,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 186
+        },
+        {
+          "seq": 17,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 188
+        },
+        {
+          "seq": 18,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 189
+        },
+        {
+          "seq": 19,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 190
+        },
+        {
+          "seq": 20,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 191
+        },
+        {
+          "seq": 21,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 194
+        },
+        {
+          "seq": 22,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 195
+        },
+        {
+          "seq": 23,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 24,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 198
+        },
+        {
+          "seq": 25,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 26,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 27,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 28,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 29,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 202
+        },
+        {
+          "seq": 30,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 214
+        },
+        {
+          "seq": 31,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 215
+        },
+        {
+          "seq": 32,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 217
+        },
+        {
+          "seq": 33,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 226
+        },
+        {
+          "seq": 34,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 235
+        },
+        {
+          "seq": 35,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 236
+        },
+        {
+          "seq": 36,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 373
+        },
+        {
+          "seq": 37,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 374
+        },
+        {
+          "seq": 38,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 375
+        },
+        {
+          "seq": 39,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 380
+        },
+        {
+          "seq": 40,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 411
+        },
+        {
+          "seq": 41,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 414
+        },
+        {
+          "seq": 42,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 43,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 44,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 42
+        },
+        {
+          "seq": 45,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 44
+        },
+        {
+          "seq": 46,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 45
+        },
+        {
+          "seq": 47,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 46
+        },
+        {
+          "seq": 48,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 47
+        },
+        {
+          "seq": 49,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "test_id": "T-VALENGN-0004",
+      "case_id": "VALENGN-0004",
+      "function_code": "VACT",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-004",
+        "R-VALENGN-005"
+      ],
+      "passed": true,
+      "actual_linkage": {
+        "LS-RESULT-CODE": "N",
+        "LS-ERROR-CODE": "1001",
+        "LS-ERROR-MESSAGE": "Invalid bank code in account number                                             "
+      },
+      "actual_stdout": "",
+      "actual_interest_rpt": "",
+      "parity_results": [
+        {
+          "case_id": "VALENGN-0004",
+          "channel": "linkage",
+          "verdict": "match",
+          "diffs": []
+        }
+      ],
+      "mismatch_flags": [],
+      "trace_events": [
+        {
+          "seq": 0,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 24
+        },
+        {
+          "seq": 1,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 25
+        },
+        {
+          "seq": 2,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 26
+        },
+        {
+          "seq": 3,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 27
+        },
+        {
+          "seq": 4,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 30
+        },
+        {
+          "seq": 5,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 32
+        },
+        {
+          "seq": 6,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 33
+        },
+        {
+          "seq": 7,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 35
+        },
+        {
+          "seq": 8,
+          "program": "VALENGN",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN.cbl",
+          "line": 139
+        },
+        {
+          "seq": 9,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 154
+        },
+        {
+          "seq": 10,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 155
+        },
+        {
+          "seq": 11,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 156
+        },
+        {
+          "seq": 12,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 157
+        },
+        {
+          "seq": 13,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 159
+        },
+        {
+          "seq": 14,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 160
+        },
+        {
+          "seq": 15,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 161
+        },
+        {
+          "seq": 16,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 186
+        },
+        {
+          "seq": 17,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 188
+        },
+        {
+          "seq": 18,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 189
+        },
+        {
+          "seq": 19,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 190
+        },
+        {
+          "seq": 20,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 191
+        },
+        {
+          "seq": 21,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 194
+        },
+        {
+          "seq": 22,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 195
+        },
+        {
+          "seq": 23,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 24,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 25,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 26,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 27,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 28,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 202
+        },
+        {
+          "seq": 29,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 203
+        },
+        {
+          "seq": 30,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 204
+        },
+        {
+          "seq": 31,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 205
+        },
+        {
+          "seq": 32,
+          "program": "VALENGN",
+          "paragraph": "LINE",
+          "file": "VALENGN.cbl",
+          "line": 207
+        },
+        {
+          "seq": 33,
+          "program": "VALENGN",
+          "paragraph": "LINE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 34,
+          "program": "VALENGN",
+          "paragraph": "LINE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 35,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 42
+        },
+        {
+          "seq": 36,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 44
+        },
+        {
+          "seq": 37,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 45
+        },
+        {
+          "seq": 38,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 46
+        },
+        {
+          "seq": 39,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 47
+        },
+        {
+          "seq": 40,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "test_id": "T-VALENGN-0005",
+      "case_id": "VALENGN-0005",
+      "function_code": "VAMT",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-016",
+        "R-VALENGN-017"
+      ],
+      "passed": true,
+      "actual_linkage": {
+        "LS-RESULT-CODE": "Y",
+        "LS-ERROR-CODE": "    ",
+        "LS-ERROR-MESSAGE": "                                                                                "
+      },
+      "actual_stdout": "",
+      "actual_interest_rpt": "",
+      "parity_results": [
+        {
+          "case_id": "VALENGN-0005",
+          "channel": "linkage",
+          "verdict": "match",
+          "diffs": []
+        }
+      ],
+      "mismatch_flags": [],
+      "trace_events": [
+        {
+          "seq": 0,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 24
+        },
+        {
+          "seq": 1,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 25
+        },
+        {
+          "seq": 2,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 26
+        },
+        {
+          "seq": 3,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 27
+        },
+        {
+          "seq": 4,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 30
+        },
+        {
+          "seq": 5,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 32
+        },
+        {
+          "seq": 6,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 33
+        },
+        {
+          "seq": 7,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 35
+        },
+        {
+          "seq": 8,
+          "program": "VALENGN",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN.cbl",
+          "line": 139
+        },
+        {
+          "seq": 9,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 154
+        },
+        {
+          "seq": 10,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 155
+        },
+        {
+          "seq": 11,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 156
+        },
+        {
+          "seq": 12,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 157
+        },
+        {
+          "seq": 13,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 159
+        },
+        {
+          "seq": 14,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 160
+        },
+        {
+          "seq": 15,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 162
+        },
+        {
+          "seq": 16,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 164
+        },
+        {
+          "seq": 17,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 165
+        },
+        {
+          "seq": 18,
+          "program": "VALENGN",
+          "paragraph": "3000-VALIDATE-AMOUNT",
+          "file": "VALENGN.cbl",
+          "line": 320
+        },
+        {
+          "seq": 19,
+          "program": "VALENGN",
+          "paragraph": "3000-VALIDATE-AMOUNT",
+          "file": "VALENGN.cbl",
+          "line": 324
+        },
+        {
+          "seq": 20,
+          "program": "VALENGN",
+          "paragraph": "3000-VALIDATE-AMOUNT",
+          "file": "VALENGN.cbl",
+          "line": 333
+        },
+        {
+          "seq": 21,
+          "program": "VALENGN",
+          "paragraph": "3000-VALIDATE-AMOUNT",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 22,
+          "program": "VALENGN",
+          "paragraph": "3000-VALIDATE-AMOUNT",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 23,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 42
+        },
+        {
+          "seq": 24,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 44
+        },
+        {
+          "seq": 25,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 45
+        },
+        {
+          "seq": 26,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 46
+        },
+        {
+          "seq": 27,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 47
+        },
+        {
+          "seq": 28,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "test_id": "T-VALENGN-0006",
+      "case_id": "VALENGN-0006",
+      "function_code": "LUHN",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-018",
+        "R-VALENGN-019",
+        "R-VALENGN-020",
+        "R-VALENGN-021"
+      ],
+      "passed": true,
+      "actual_linkage": {
+        "LS-RESULT-CODE": "Y",
+        "LS-ERROR-CODE": "    ",
+        "LS-ERROR-MESSAGE": "                                                                                "
+      },
+      "actual_stdout": "",
+      "actual_interest_rpt": "",
+      "parity_results": [
+        {
+          "case_id": "VALENGN-0006",
+          "channel": "linkage",
+          "verdict": "match",
+          "diffs": []
+        }
+      ],
+      "mismatch_flags": [],
+      "trace_events": [
+        {
+          "seq": 0,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 24
+        },
+        {
+          "seq": 1,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 25
+        },
+        {
+          "seq": 2,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 26
+        },
+        {
+          "seq": 3,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 27
+        },
+        {
+          "seq": 4,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 30
+        },
+        {
+          "seq": 5,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 32
+        },
+        {
+          "seq": 6,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 33
+        },
+        {
+          "seq": 7,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 35
+        },
+        {
+          "seq": 8,
+          "program": "VALENGN",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN.cbl",
+          "line": 139
+        },
+        {
+          "seq": 9,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 154
+        },
+        {
+          "seq": 10,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 155
+        },
+        {
+          "seq": 11,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 156
+        },
+        {
+          "seq": 12,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 157
+        },
+        {
+          "seq": 13,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 159
+        },
+        {
+          "seq": 14,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 160
+        },
+        {
+          "seq": 15,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 162
+        },
+        {
+          "seq": 16,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 164
+        },
+        {
+          "seq": 17,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 166
+        },
+        {
+          "seq": 18,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 167
+        },
+        {
+          "seq": 19,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 358
+        },
+        {
+          "seq": 20,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 359
+        },
+        {
+          "seq": 21,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 364
+        },
+        {
+          "seq": 22,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 365
+        },
+        {
+          "seq": 23,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 367
+        },
+        {
+          "seq": 24,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 367
+        },
+        {
+          "seq": 25,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 367
+        },
+        {
+          "seq": 26,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 367
+        },
+        {
+          "seq": 27,
+          "program": "VALENGN",
+          "paragraph": "4000-LUHN-CHECK",
+          "file": "VALENGN.cbl",
+          "line": 370
+        },
+        {
+          "seq": 28,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 373
+        },
+        {
+          "seq": 29,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 374
+        },
+        {
+          "seq": 30,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 375
+        },
+        {
+          "seq": 31,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 380
+        },
+        {
+          "seq": 32,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 33,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 34,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 35,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 36,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 37,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 38,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 39,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 40,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 41,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 42,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 399
+        },
+        {
+          "seq": 43,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 44,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 45,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 46,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 47,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 48,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 49,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 50,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 51,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 52,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 53,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 54,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 55,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 399
+        },
+        {
+          "seq": 56,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 57,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 58,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 59,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 60,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 61,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 62,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 63,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 64,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 65,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 66,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 67,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 68,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 69,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 70,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 71,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 72,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 73,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 74,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 75,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 76,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 77,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 78,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 79,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 80,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 81,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 82,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 83,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 84,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 85,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 86,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 87,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 88,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 89,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 90,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 91,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 92,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 399
+        },
+        {
+          "seq": 93,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 94,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 95,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 96,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 97,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 98,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 99,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 100,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 101,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 102,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 103,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 104,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 105,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 106,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 107,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 108,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 109,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 110,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 111,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 112,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 113,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 114,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 115,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 116,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 117,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 118,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 119,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 120,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 121,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 122,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 404
+        },
+        {
+          "seq": 123,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 405
+        },
+        {
+          "seq": 124,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 387
+        },
+        {
+          "seq": 125,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 391
+        },
+        {
+          "seq": 126,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 392
+        },
+        {
+          "seq": 127,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 394
+        },
+        {
+          "seq": 128,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 398
+        },
+        {
+          "seq": 129,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 401
+        },
+        {
+          "seq": 130,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 402
+        },
+        {
+          "seq": 131,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 411
+        },
+        {
+          "seq": 132,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 414
+        },
+        {
+          "seq": 133,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 134,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 135,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 42
+        },
+        {
+          "seq": 136,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 44
+        },
+        {
+          "seq": 137,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 45
+        },
+        {
+          "seq": 138,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 46
+        },
+        {
+          "seq": 139,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 47
+        },
+        {
+          "seq": 140,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 48
+        }
+      ]
+    },
+    {
+      "test_id": "T-VALENGN-0007",
+      "case_id": "VALENGN-0008",
+      "function_code": "FULL",
+      "rule_ids": [
+        "R-VALENGN-001",
+        "R-VALENGN-002",
+        "R-VALENGN-004",
+        "R-VALENGN-005",
+        "R-VALENGN-006",
+        "R-VALENGN-007",
+        "R-VALENGN-008",
+        "R-VALENGN-009",
+        "R-VALENGN-010",
+        "R-VALENGN-011",
+        "R-VALENGN-012",
+        "R-VALENGN-013",
+        "R-VALENGN-014",
+        "R-VALENGN-018",
+        "R-VALENGN-019",
+        "R-VALENGN-020",
+        "R-VALENGN-021",
+        "R-VALENGN-022"
+      ],
+      "passed": false,
+      "actual_linkage": {
+        "LS-RESULT-CODE": "Y",
+        "LS-ERROR-CODE": "    ",
+        "LS-ERROR-MESSAGE": "                                                                                "
+      },
+      "actual_stdout": "  Full validation passed for 20260329        ",
+      "actual_interest_rpt": "",
+      "parity_results": [
+        {
+          "case_id": "VALENGN-0008",
+          "channel": "linkage",
+          "verdict": "match",
+          "diffs": []
+        },
+        {
+          "case_id": "VALENGN-0008",
+          "channel": "stdout",
+          "verdict": "mismatch",
+          "diffs": [
+            {
+              "record": 1,
+              "field": "stdout_line",
+              "pic": "X",
+              "legacy": "  Full validation passed for 20260329",
+              "candidate": "FULL TRANSACTION VALIDATION SUCCESSFUL",
+              "kind": "other",
+              "legacy_source": {
+                "file": "VALENGN.cbl",
+                "line": 445
+              },
+              "candidate_source": null
+            }
+          ]
+        }
+      ],
+      "mismatch_flags": [
+        {
+          "test_id": "T-VALENGN-0007",
+          "case_id": "VALENGN-0008",
+          "rule_ids": [
+            "R-VALENGN-001",
+            "R-VALENGN-002",
+            "R-VALENGN-004",
+            "R-VALENGN-005",
+            "R-VALENGN-006",
+            "R-VALENGN-007",
+            "R-VALENGN-008",
+            "R-VALENGN-009",
+            "R-VALENGN-010",
+            "R-VALENGN-011",
+            "R-VALENGN-012",
+            "R-VALENGN-013",
+            "R-VALENGN-014",
+            "R-VALENGN-018",
+            "R-VALENGN-019",
+            "R-VALENGN-020",
+            "R-VALENGN-021",
+            "R-VALENGN-022"
+          ],
+          "channel": "stdout",
+          "record": 1,
+          "field": "stdout_line",
+          "pic": "X",
+          "predicted": "FULL TRANSACTION VALIDATION SUCCESSFUL",
+          "actual": "  Full validation passed for 20260329",
+          "kind": "other",
+          "legacy_source": {
+            "file": "VALENGN.cbl",
+            "line": 445
+          },
+          "message": "[T-VALENGN-0007/VALENGN-0008] stdout field 'stdout_line' mismatch (other): predicted='FULL TRANSACTION VALIDATION SUCCESSFUL', actual='  Full validation passed for 20260329'"
+        }
+      ],
+      "trace_events": [
+        {
+          "seq": 0,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 24
+        },
+        {
+          "seq": 1,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 25
+        },
+        {
+          "seq": 2,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 26
+        },
+        {
+          "seq": 3,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 27
+        },
+        {
+          "seq": 4,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 30
+        },
+        {
+          "seq": 5,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 32
+        },
+        {
+          "seq": 6,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 33
+        },
+        {
+          "seq": 7,
+          "program": "VALENGNDRV",
+          "paragraph": "0000-MAIN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 35
+        },
+        {
+          "seq": 8,
+          "program": "VALENGN",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN.cbl",
+          "line": 139
+        },
+        {
+          "seq": 9,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 154
+        },
+        {
+          "seq": 10,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 155
+        },
+        {
+          "seq": 11,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 156
+        },
+        {
+          "seq": 12,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 157
+        },
+        {
+          "seq": 13,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 159
+        },
+        {
+          "seq": 14,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 160
+        },
+        {
+          "seq": 15,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 162
+        },
+        {
+          "seq": 16,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 164
+        },
+        {
+          "seq": 17,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 166
+        },
+        {
+          "seq": 18,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 168
+        },
+        {
+          "seq": 19,
+          "program": "VALENGN",
+          "paragraph": "0000-MAIN-DISPATCH",
+          "file": "VALENGN.cbl",
+          "line": 169
+        },
+        {
+          "seq": 20,
+          "program": "VALENGN",
+          "paragraph": "5000-FULL-VALIDATION",
+          "file": "VALENGN.cbl",
+          "line": 430
+        },
+        {
+          "seq": 21,
+          "program": "VALENGN",
+          "paragraph": "5000-FULL-VALIDATION",
+          "file": "VALENGN.cbl",
+          "line": 432
+        },
+        {
+          "seq": 22,
+          "program": "VALENGN",
+          "paragraph": "5000-FULL-VALIDATION",
+          "file": "VALENGN.cbl",
+          "line": 433
+        },
+        {
+          "seq": 23,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 186
+        },
+        {
+          "seq": 24,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 188
+        },
+        {
+          "seq": 25,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 189
+        },
+        {
+          "seq": 26,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 190
+        },
+        {
+          "seq": 27,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 191
+        },
+        {
+          "seq": 28,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 194
+        },
+        {
+          "seq": 29,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 195
+        },
+        {
+          "seq": 30,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 31,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 198
+        },
+        {
+          "seq": 32,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 33,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 34,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 35,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 197
+        },
+        {
+          "seq": 36,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 202
+        },
+        {
+          "seq": 37,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 214
+        },
+        {
+          "seq": 38,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 215
+        },
+        {
+          "seq": 39,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 217
+        },
+        {
+          "seq": 40,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 226
+        },
+        {
+          "seq": 41,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 235
+        },
+        {
+          "seq": 42,
+          "program": "VALENGN",
+          "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+          "file": "VALENGN.cbl",
+          "line": 236
+        },
+        {
+          "seq": 43,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 373
+        },
+        {
+          "seq": 44,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 374
+        },
+        {
+          "seq": 45,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 375
+        },
+        {
+          "seq": 46,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 380
+        },
+        {
+          "seq": 47,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 411
+        },
+        {
+          "seq": 48,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 414
+        },
+        {
+          "seq": 49,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 434
+        },
+        {
+          "seq": 50,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 439
+        },
+        {
+          "seq": 51,
+          "program": "VALENGN",
+          "paragraph": "4100-CALCULATE-LUHN",
+          "file": "VALENGN.cbl",
+          "line": 440
+        },
+        {
+          "seq": 52,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 247
+        },
+        {
+          "seq": 53,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 248
+        },
+        {
+          "seq": 54,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 251
+        },
+        {
+          "seq": 55,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 260
+        },
+        {
+          "seq": 56,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 269
+        },
+        {
+          "seq": 57,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 284
+        },
+        {
+          "seq": 58,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 285
+        },
+        {
+          "seq": 59,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 296
+        },
+        {
+          "seq": 60,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 297
+        },
+        {
+          "seq": 61,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 302
+        },
+        {
+          "seq": 62,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 441
+        },
+        {
+          "seq": 63,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 445
+        },
+        {
+          "seq": 64,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 65,
+          "program": "VALENGN",
+          "paragraph": "2000-VALIDATE-DATE",
+          "file": "VALENGN.cbl",
+          "line": 178
+        },
+        {
+          "seq": 66,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 42
+        },
+        {
+          "seq": 67,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 44
+        },
+        {
+          "seq": 68,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 45
+        },
+        {
+          "seq": 69,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 46
+        },
+        {
+          "seq": 70,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 47
+        },
+        {
+          "seq": 71,
+          "program": "VALENGNDRV",
+          "paragraph": "UNKNOWN",
+          "file": "VALENGN_DRIVER.cbl",
+          "line": 48
+        }
+      ]
+    }
+  ],
+  "rule_breakdown": [
+    {
+      "rule_id": "R-VALENGN-001",
+      "tested_cases": 7,
+      "passed_cases": 6,
+      "failed_cases": 1,
+      "pass_rate": 0.8571
+    },
+    {
+      "rule_id": "R-VALENGN-002",
+      "tested_cases": 7,
+      "passed_cases": 6,
+      "failed_cases": 1,
+      "pass_rate": 0.8571
+    },
+    {
+      "rule_id": "R-VALENGN-003",
+      "tested_cases": 0,
+      "passed_cases": 0,
+      "failed_cases": 0,
+      "pass_rate": 0.0
+    },
+    {
+      "rule_id": "R-VALENGN-004",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-005",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-006",
+      "tested_cases": 2,
+      "passed_cases": 1,
+      "failed_cases": 1,
+      "pass_rate": 0.5
+    },
+    {
+      "rule_id": "R-VALENGN-007",
+      "tested_cases": 2,
+      "passed_cases": 1,
+      "failed_cases": 1,
+      "pass_rate": 0.5
+    },
+    {
+      "rule_id": "R-VALENGN-008",
+      "tested_cases": 2,
+      "passed_cases": 1,
+      "failed_cases": 1,
+      "pass_rate": 0.5
+    },
+    {
+      "rule_id": "R-VALENGN-009",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-010",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-011",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-012",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-013",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-014",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-015",
+      "tested_cases": 1,
+      "passed_cases": 1,
+      "failed_cases": 0,
+      "pass_rate": 1.0
+    },
+    {
+      "rule_id": "R-VALENGN-016",
+      "tested_cases": 1,
+      "passed_cases": 1,
+      "failed_cases": 0,
+      "pass_rate": 1.0
+    },
+    {
+      "rule_id": "R-VALENGN-017",
+      "tested_cases": 1,
+      "passed_cases": 1,
+      "failed_cases": 0,
+      "pass_rate": 1.0
+    },
+    {
+      "rule_id": "R-VALENGN-018",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-019",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-020",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-021",
+      "tested_cases": 3,
+      "passed_cases": 2,
+      "failed_cases": 1,
+      "pass_rate": 0.6667
+    },
+    {
+      "rule_id": "R-VALENGN-022",
+      "tested_cases": 1,
+      "passed_cases": 0,
+      "failed_cases": 1,
+      "pass_rate": 0.0
+    }
+  ],
+  "coverage": {
+    "module": "VALENGN",
+    "source_file": "VALENGN.cbl",
+    "total_paragraphs": 7,
+    "covered_paragraphs": [
+      "0000-MAIN-DISPATCH",
+      "1000-VALIDATE-ACCOUNT-NUMBER",
+      "2000-VALIDATE-DATE",
+      "3000-VALIDATE-AMOUNT",
+      "4000-LUHN-CHECK",
+      "4100-CALCULATE-LUHN",
+      "5000-FULL-VALIDATION"
+    ],
+    "uncovered_paragraphs": [],
+    "paragraph_coverage": 1.0,
+    "total_statement_lines": 167,
+    "covered_statement_lines": [
+      155,
+      156,
+      157,
+      159,
+      160,
+      161,
+      162,
+      163,
+      164,
+      165,
+      166,
+      167,
+      168,
+      169,
+      188,
+      189,
+      190,
+      191,
+      194,
+      195,
+      197,
+      198,
+      202,
+      203,
+      204,
+      205,
+      207,
+      214,
+      215,
+      217,
+      226,
+      235,
+      236,
+      248,
+      251,
+      260,
+      269,
+      284,
+      285,
+      286,
+      287,
+      296,
+      297,
+      298,
+      302,
+      303,
+      304,
+      305,
+      310,
+      324,
+      333,
+      359,
+      364,
+      365,
+      367,
+      370,
+      374,
+      375,
+      380,
+      387,
+      391,
+      392,
+      394,
+      398,
+      399,
+      401,
+      402,
+      404,
+      405,
+      411,
+      414,
+      432,
+      433,
+      434,
+      439,
+      440,
+      441,
+      445
+    ],
+    "statement_coverage": 0.4671,
+    "trace_event_count": 410
+  },
+  "trace_events": [
+    {
+      "seq": 0,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 24
+    },
+    {
+      "seq": 1,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 25
+    },
+    {
+      "seq": 2,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 26
+    },
+    {
+      "seq": 3,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 27
+    },
+    {
+      "seq": 4,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 30
+    },
+    {
+      "seq": 5,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 32
+    },
+    {
+      "seq": 6,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 33
+    },
+    {
+      "seq": 7,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 35
+    },
+    {
+      "seq": 8,
+      "program": "VALENGN",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN.cbl",
+      "line": 139
+    },
+    {
+      "seq": 9,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 154
+    },
+    {
+      "seq": 10,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 155
+    },
+    {
+      "seq": 11,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 156
+    },
+    {
+      "seq": 12,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 157
+    },
+    {
+      "seq": 13,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 159
+    },
+    {
+      "seq": 14,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 160
+    },
+    {
+      "seq": 15,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 162
+    },
+    {
+      "seq": 16,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 163
+    },
+    {
+      "seq": 17,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 247
+    },
+    {
+      "seq": 18,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 248
+    },
+    {
+      "seq": 19,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 251
+    },
+    {
+      "seq": 20,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 260
+    },
+    {
+      "seq": 21,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 269
+    },
+    {
+      "seq": 22,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 284
+    },
+    {
+      "seq": 23,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 285
+    },
+    {
+      "seq": 24,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 286
+    },
+    {
+      "seq": 25,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 287
+    },
+    {
+      "seq": 26,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 296
+    },
+    {
+      "seq": 27,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 297
+    },
+    {
+      "seq": 28,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 298
+    },
+    {
+      "seq": 29,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 302
+    },
+    {
+      "seq": 30,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 31,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 32,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 42
+    },
+    {
+      "seq": 33,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 44
+    },
+    {
+      "seq": 34,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 45
+    },
+    {
+      "seq": 35,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 46
+    },
+    {
+      "seq": 36,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 47
+    },
+    {
+      "seq": 37,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 48
+    },
+    {
+      "seq": 38,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 24
+    },
+    {
+      "seq": 39,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 25
+    },
+    {
+      "seq": 40,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 26
+    },
+    {
+      "seq": 41,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 27
+    },
+    {
+      "seq": 42,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 30
+    },
+    {
+      "seq": 43,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 32
+    },
+    {
+      "seq": 44,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 33
+    },
+    {
+      "seq": 45,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 35
+    },
+    {
+      "seq": 46,
+      "program": "VALENGN",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN.cbl",
+      "line": 139
+    },
+    {
+      "seq": 47,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 154
+    },
+    {
+      "seq": 48,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 155
+    },
+    {
+      "seq": 49,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 156
+    },
+    {
+      "seq": 50,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 157
+    },
+    {
+      "seq": 51,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 159
+    },
+    {
+      "seq": 52,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 160
+    },
+    {
+      "seq": 53,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 162
+    },
+    {
+      "seq": 54,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 163
+    },
+    {
+      "seq": 55,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 247
+    },
+    {
+      "seq": 56,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 248
+    },
+    {
+      "seq": 57,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 251
+    },
+    {
+      "seq": 58,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 260
+    },
+    {
+      "seq": 59,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 269
+    },
+    {
+      "seq": 60,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 284
+    },
+    {
+      "seq": 61,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 285
+    },
+    {
+      "seq": 62,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 296
+    },
+    {
+      "seq": 63,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 297
+    },
+    {
+      "seq": 64,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 302
+    },
+    {
+      "seq": 65,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 303
+    },
+    {
+      "seq": 66,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 304
+    },
+    {
+      "seq": 67,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 305
+    },
+    {
+      "seq": 68,
+      "program": "VALENGN",
+      "paragraph": "LINE",
+      "file": "VALENGN.cbl",
+      "line": 310
+    },
+    {
+      "seq": 69,
+      "program": "VALENGN",
+      "paragraph": "LINE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 70,
+      "program": "VALENGN",
+      "paragraph": "LINE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 71,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 42
+    },
+    {
+      "seq": 72,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 44
+    },
+    {
+      "seq": 73,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 45
+    },
+    {
+      "seq": 74,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 46
+    },
+    {
+      "seq": 75,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 47
+    },
+    {
+      "seq": 76,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 48
+    },
+    {
+      "seq": 77,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 24
+    },
+    {
+      "seq": 78,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 25
+    },
+    {
+      "seq": 79,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 26
+    },
+    {
+      "seq": 80,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 27
+    },
+    {
+      "seq": 81,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 30
+    },
+    {
+      "seq": 82,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 32
+    },
+    {
+      "seq": 83,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 33
+    },
+    {
+      "seq": 84,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 35
+    },
+    {
+      "seq": 85,
+      "program": "VALENGN",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN.cbl",
+      "line": 139
+    },
+    {
+      "seq": 86,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 154
+    },
+    {
+      "seq": 87,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 155
+    },
+    {
+      "seq": 88,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 156
+    },
+    {
+      "seq": 89,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 157
+    },
+    {
+      "seq": 90,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 159
+    },
+    {
+      "seq": 91,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 160
+    },
+    {
+      "seq": 92,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 161
+    },
+    {
+      "seq": 93,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 186
+    },
+    {
+      "seq": 94,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 188
+    },
+    {
+      "seq": 95,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 189
+    },
+    {
+      "seq": 96,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 190
+    },
+    {
+      "seq": 97,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 191
+    },
+    {
+      "seq": 98,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 194
+    },
+    {
+      "seq": 99,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 195
+    },
+    {
+      "seq": 100,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 101,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 198
+    },
+    {
+      "seq": 102,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 103,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 104,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 105,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 106,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 202
+    },
+    {
+      "seq": 107,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 214
+    },
+    {
+      "seq": 108,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 215
+    },
+    {
+      "seq": 109,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 217
+    },
+    {
+      "seq": 110,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 226
+    },
+    {
+      "seq": 111,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 235
+    },
+    {
+      "seq": 112,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 236
+    },
+    {
+      "seq": 113,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 373
+    },
+    {
+      "seq": 114,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 374
+    },
+    {
+      "seq": 115,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 375
+    },
+    {
+      "seq": 116,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 380
+    },
+    {
+      "seq": 117,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 411
+    },
+    {
+      "seq": 118,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 414
+    },
+    {
+      "seq": 119,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 120,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 121,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 42
+    },
+    {
+      "seq": 122,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 44
+    },
+    {
+      "seq": 123,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 45
+    },
+    {
+      "seq": 124,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 46
+    },
+    {
+      "seq": 125,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 47
+    },
+    {
+      "seq": 126,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 48
+    },
+    {
+      "seq": 127,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 24
+    },
+    {
+      "seq": 128,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 25
+    },
+    {
+      "seq": 129,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 26
+    },
+    {
+      "seq": 130,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 27
+    },
+    {
+      "seq": 131,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 30
+    },
+    {
+      "seq": 132,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 32
+    },
+    {
+      "seq": 133,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 33
+    },
+    {
+      "seq": 134,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 35
+    },
+    {
+      "seq": 135,
+      "program": "VALENGN",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN.cbl",
+      "line": 139
+    },
+    {
+      "seq": 136,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 154
+    },
+    {
+      "seq": 137,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 155
+    },
+    {
+      "seq": 138,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 156
+    },
+    {
+      "seq": 139,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 157
+    },
+    {
+      "seq": 140,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 159
+    },
+    {
+      "seq": 141,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 160
+    },
+    {
+      "seq": 142,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 161
+    },
+    {
+      "seq": 143,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 186
+    },
+    {
+      "seq": 144,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 188
+    },
+    {
+      "seq": 145,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 189
+    },
+    {
+      "seq": 146,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 190
+    },
+    {
+      "seq": 147,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 191
+    },
+    {
+      "seq": 148,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 194
+    },
+    {
+      "seq": 149,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 195
+    },
+    {
+      "seq": 150,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 151,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 152,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 153,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 154,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 155,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 202
+    },
+    {
+      "seq": 156,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 203
+    },
+    {
+      "seq": 157,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 204
+    },
+    {
+      "seq": 158,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 205
+    },
+    {
+      "seq": 159,
+      "program": "VALENGN",
+      "paragraph": "LINE",
+      "file": "VALENGN.cbl",
+      "line": 207
+    },
+    {
+      "seq": 160,
+      "program": "VALENGN",
+      "paragraph": "LINE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 161,
+      "program": "VALENGN",
+      "paragraph": "LINE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 162,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 42
+    },
+    {
+      "seq": 163,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 44
+    },
+    {
+      "seq": 164,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 45
+    },
+    {
+      "seq": 165,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 46
+    },
+    {
+      "seq": 166,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 47
+    },
+    {
+      "seq": 167,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 48
+    },
+    {
+      "seq": 168,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 24
+    },
+    {
+      "seq": 169,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 25
+    },
+    {
+      "seq": 170,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 26
+    },
+    {
+      "seq": 171,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 27
+    },
+    {
+      "seq": 172,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 30
+    },
+    {
+      "seq": 173,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 32
+    },
+    {
+      "seq": 174,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 33
+    },
+    {
+      "seq": 175,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 35
+    },
+    {
+      "seq": 176,
+      "program": "VALENGN",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN.cbl",
+      "line": 139
+    },
+    {
+      "seq": 177,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 154
+    },
+    {
+      "seq": 178,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 155
+    },
+    {
+      "seq": 179,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 156
+    },
+    {
+      "seq": 180,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 157
+    },
+    {
+      "seq": 181,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 159
+    },
+    {
+      "seq": 182,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 160
+    },
+    {
+      "seq": 183,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 162
+    },
+    {
+      "seq": 184,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 164
+    },
+    {
+      "seq": 185,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 165
+    },
+    {
+      "seq": 186,
+      "program": "VALENGN",
+      "paragraph": "3000-VALIDATE-AMOUNT",
+      "file": "VALENGN.cbl",
+      "line": 320
+    },
+    {
+      "seq": 187,
+      "program": "VALENGN",
+      "paragraph": "3000-VALIDATE-AMOUNT",
+      "file": "VALENGN.cbl",
+      "line": 324
+    },
+    {
+      "seq": 188,
+      "program": "VALENGN",
+      "paragraph": "3000-VALIDATE-AMOUNT",
+      "file": "VALENGN.cbl",
+      "line": 333
+    },
+    {
+      "seq": 189,
+      "program": "VALENGN",
+      "paragraph": "3000-VALIDATE-AMOUNT",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 190,
+      "program": "VALENGN",
+      "paragraph": "3000-VALIDATE-AMOUNT",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 191,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 42
+    },
+    {
+      "seq": 192,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 44
+    },
+    {
+      "seq": 193,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 45
+    },
+    {
+      "seq": 194,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 46
+    },
+    {
+      "seq": 195,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 47
+    },
+    {
+      "seq": 196,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 48
+    },
+    {
+      "seq": 197,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 24
+    },
+    {
+      "seq": 198,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 25
+    },
+    {
+      "seq": 199,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 26
+    },
+    {
+      "seq": 200,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 27
+    },
+    {
+      "seq": 201,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 30
+    },
+    {
+      "seq": 202,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 32
+    },
+    {
+      "seq": 203,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 33
+    },
+    {
+      "seq": 204,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 35
+    },
+    {
+      "seq": 205,
+      "program": "VALENGN",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN.cbl",
+      "line": 139
+    },
+    {
+      "seq": 206,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 154
+    },
+    {
+      "seq": 207,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 155
+    },
+    {
+      "seq": 208,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 156
+    },
+    {
+      "seq": 209,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 157
+    },
+    {
+      "seq": 210,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 159
+    },
+    {
+      "seq": 211,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 160
+    },
+    {
+      "seq": 212,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 162
+    },
+    {
+      "seq": 213,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 164
+    },
+    {
+      "seq": 214,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 166
+    },
+    {
+      "seq": 215,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 167
+    },
+    {
+      "seq": 216,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 358
+    },
+    {
+      "seq": 217,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 359
+    },
+    {
+      "seq": 218,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 364
+    },
+    {
+      "seq": 219,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 365
+    },
+    {
+      "seq": 220,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 367
+    },
+    {
+      "seq": 221,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 367
+    },
+    {
+      "seq": 222,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 367
+    },
+    {
+      "seq": 223,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 367
+    },
+    {
+      "seq": 224,
+      "program": "VALENGN",
+      "paragraph": "4000-LUHN-CHECK",
+      "file": "VALENGN.cbl",
+      "line": 370
+    },
+    {
+      "seq": 225,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 373
+    },
+    {
+      "seq": 226,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 374
+    },
+    {
+      "seq": 227,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 375
+    },
+    {
+      "seq": 228,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 380
+    },
+    {
+      "seq": 229,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 230,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 231,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 232,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 233,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 234,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 235,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 236,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 237,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 238,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 239,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 399
+    },
+    {
+      "seq": 240,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 241,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 242,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 243,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 244,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 245,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 246,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 247,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 248,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 249,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 250,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 251,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 252,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 399
+    },
+    {
+      "seq": 253,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 254,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 255,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 256,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 257,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 258,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 259,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 260,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 261,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 262,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 263,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 264,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 265,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 266,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 267,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 268,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 269,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 270,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 271,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 272,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 273,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 274,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 275,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 276,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 277,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 278,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 279,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 280,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 281,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 282,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 283,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 284,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 285,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 286,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 287,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 288,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 289,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 399
+    },
+    {
+      "seq": 290,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 291,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 292,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 293,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 294,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 295,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 296,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 297,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 298,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 299,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 300,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 301,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 302,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 303,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 304,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 305,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 306,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 307,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 308,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 309,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 310,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 311,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 312,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 313,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 314,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 315,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 316,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 317,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 318,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 319,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 404
+    },
+    {
+      "seq": 320,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 405
+    },
+    {
+      "seq": 321,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 387
+    },
+    {
+      "seq": 322,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 391
+    },
+    {
+      "seq": 323,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 392
+    },
+    {
+      "seq": 324,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 394
+    },
+    {
+      "seq": 325,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 398
+    },
+    {
+      "seq": 326,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 401
+    },
+    {
+      "seq": 327,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 402
+    },
+    {
+      "seq": 328,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 411
+    },
+    {
+      "seq": 329,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 414
+    },
+    {
+      "seq": 330,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 331,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 332,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 42
+    },
+    {
+      "seq": 333,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 44
+    },
+    {
+      "seq": 334,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 45
+    },
+    {
+      "seq": 335,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 46
+    },
+    {
+      "seq": 336,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 47
+    },
+    {
+      "seq": 337,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 48
+    },
+    {
+      "seq": 338,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 24
+    },
+    {
+      "seq": 339,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 25
+    },
+    {
+      "seq": 340,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 26
+    },
+    {
+      "seq": 341,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 27
+    },
+    {
+      "seq": 342,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 30
+    },
+    {
+      "seq": 343,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 32
+    },
+    {
+      "seq": 344,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 33
+    },
+    {
+      "seq": 345,
+      "program": "VALENGNDRV",
+      "paragraph": "0000-MAIN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 35
+    },
+    {
+      "seq": 346,
+      "program": "VALENGN",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN.cbl",
+      "line": 139
+    },
+    {
+      "seq": 347,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 154
+    },
+    {
+      "seq": 348,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 155
+    },
+    {
+      "seq": 349,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 156
+    },
+    {
+      "seq": 350,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 157
+    },
+    {
+      "seq": 351,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 159
+    },
+    {
+      "seq": 352,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 160
+    },
+    {
+      "seq": 353,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 162
+    },
+    {
+      "seq": 354,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 164
+    },
+    {
+      "seq": 355,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 166
+    },
+    {
+      "seq": 356,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 168
+    },
+    {
+      "seq": 357,
+      "program": "VALENGN",
+      "paragraph": "0000-MAIN-DISPATCH",
+      "file": "VALENGN.cbl",
+      "line": 169
+    },
+    {
+      "seq": 358,
+      "program": "VALENGN",
+      "paragraph": "5000-FULL-VALIDATION",
+      "file": "VALENGN.cbl",
+      "line": 430
+    },
+    {
+      "seq": 359,
+      "program": "VALENGN",
+      "paragraph": "5000-FULL-VALIDATION",
+      "file": "VALENGN.cbl",
+      "line": 432
+    },
+    {
+      "seq": 360,
+      "program": "VALENGN",
+      "paragraph": "5000-FULL-VALIDATION",
+      "file": "VALENGN.cbl",
+      "line": 433
+    },
+    {
+      "seq": 361,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 186
+    },
+    {
+      "seq": 362,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 188
+    },
+    {
+      "seq": 363,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 189
+    },
+    {
+      "seq": 364,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 190
+    },
+    {
+      "seq": 365,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 191
+    },
+    {
+      "seq": 366,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 194
+    },
+    {
+      "seq": 367,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 195
+    },
+    {
+      "seq": 368,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 369,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 198
+    },
+    {
+      "seq": 370,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 371,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 372,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 373,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 197
+    },
+    {
+      "seq": 374,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 202
+    },
+    {
+      "seq": 375,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 214
+    },
+    {
+      "seq": 376,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 215
+    },
+    {
+      "seq": 377,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 217
+    },
+    {
+      "seq": 378,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 226
+    },
+    {
+      "seq": 379,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 235
+    },
+    {
+      "seq": 380,
+      "program": "VALENGN",
+      "paragraph": "1000-VALIDATE-ACCOUNT-NUMBER",
+      "file": "VALENGN.cbl",
+      "line": 236
+    },
+    {
+      "seq": 381,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 373
+    },
+    {
+      "seq": 382,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 374
+    },
+    {
+      "seq": 383,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 375
+    },
+    {
+      "seq": 384,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 380
+    },
+    {
+      "seq": 385,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 411
+    },
+    {
+      "seq": 386,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 414
+    },
+    {
+      "seq": 387,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 434
+    },
+    {
+      "seq": 388,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 439
+    },
+    {
+      "seq": 389,
+      "program": "VALENGN",
+      "paragraph": "4100-CALCULATE-LUHN",
+      "file": "VALENGN.cbl",
+      "line": 440
+    },
+    {
+      "seq": 390,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 247
+    },
+    {
+      "seq": 391,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 248
+    },
+    {
+      "seq": 392,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 251
+    },
+    {
+      "seq": 393,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 260
+    },
+    {
+      "seq": 394,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 269
+    },
+    {
+      "seq": 395,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 284
+    },
+    {
+      "seq": 396,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 285
+    },
+    {
+      "seq": 397,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 296
+    },
+    {
+      "seq": 398,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 297
+    },
+    {
+      "seq": 399,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 302
+    },
+    {
+      "seq": 400,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 441
+    },
+    {
+      "seq": 401,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 445
+    },
+    {
+      "seq": 402,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 403,
+      "program": "VALENGN",
+      "paragraph": "2000-VALIDATE-DATE",
+      "file": "VALENGN.cbl",
+      "line": 178
+    },
+    {
+      "seq": 404,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 42
+    },
+    {
+      "seq": 405,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 44
+    },
+    {
+      "seq": 406,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 45
+    },
+    {
+      "seq": 407,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 46
+    },
+    {
+      "seq": 408,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 47
+    },
+    {
+      "seq": 409,
+      "program": "VALENGNDRV",
+      "paragraph": "UNKNOWN",
+      "file": "VALENGN_DRIVER.cbl",
+      "line": 48
+    }
+  ],
+  "ledger_entry": {
+    "run_id": "rem-valengn-B2-2",
+    "stage": "stage2",
+    "model": "gemini-2.5-flash",
+    "prompt_tokens": 8590,
+    "completion_tokens": 1647,
+    "total_tokens": 10237,
+    "estimated_cost_usd": "0.006695",
+    "latency_ms": 3127
+  },
+  "split_verified": true,
+  "rounding_observed_rule": null,
+  "rounding_comment_contradiction": null
+}

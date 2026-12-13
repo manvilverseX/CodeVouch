@@ -91,7 +91,7 @@ export function CodeWorkspace() {
 
   const [selectedModule, setSelectedModule] = useState<SampleModuleId>('VALENGN');
   const [selectedBaseline, setSelectedBaseline] = useState<RunResponse['baseline']>('B2');
-  const [enableRepair, setEnableRepair] = useState<boolean>(false);
+  const [enableRepair, setEnableRepair] = useState<boolean>(true);
   const [compareLegacy, setCompareLegacy] = useState<boolean>(true);
   const [selectedFaultMode, setSelectedFaultMode] = useState<FaultMode | null>(null);
   const [currentStage, setCurrentStage] = useState<number>(1);

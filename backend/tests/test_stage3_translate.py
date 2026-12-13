@@ -434,3 +434,259 @@ def test_stage3_prompts_include_canonical_c2_case_json_schema() -> None:
         assert key in prompts["VALENGN"]
     for key in ("as_of_date", "inputs", "accounts", "ACCT-CURRENT-BAL"):
         assert key in prompts["INTCALC"]
+
+
+def test_case_json_helper_integrity_and_identical_across_arms() -> None:
+    from backend.core.case_json import CASE_JSON_HELPER_PATH, CASE_JSON_HELPER_SHA256, CASE_JSON_JAVA
+    from backend.stages.stage3_translate import build_java_run_request, c16_translation_spec
+    from eval.baselines import build_c16_prompt, java_request
+
+    # Pure JSON parsing/access only — zero COBOL domain logic, rounding, or date math.
+    for forbidden in ("VALENGN", "INTCALC", "RoundingMode", "HALF_UP", "Clock", "LocalDate", "ChronoUnit"):
+        assert forbidden not in CASE_JSON_JAVA
+
+    case_dict = {
+        "case_id": "VALENGN-0007",
+        "module": "VALENGN",
+        "split": "heldout",
+        "as_of_date": "20260329",
+        "origin": "boundary",
+        "inputs": {"function_code": "LUHN", "input_data": "4539148803436468".ljust(80)},
+    }
+    stage3_req = build_java_run_request(
+        module="VALENGN",
+        java_code="package com.codevouch.gen.valengn; public class ValengnTranslation { public static void main(String[] a) {} }",
+        case_json=json.dumps(case_dict),
+        as_of_date="20260329",
+        job_id="s3-job",
+    )
+    baseline_req = java_request(
+        "VALENGN",
+        "package com.codevouch.gen.valengn; public class ValengnTranslation { public static void main(String[] a) {} }",
+        case_dict,
+    )
+
+    assert CASE_JSON_HELPER_PATH in stage3_req.workdir_files
+    assert CASE_JSON_HELPER_PATH in baseline_req.workdir_files
+    assert stage3_req.workdir_files[CASE_JSON_HELPER_PATH] == baseline_req.workdir_files[CASE_JSON_HELPER_PATH]
+    decoded_helper = base64.b64decode(stage3_req.workdir_files[CASE_JSON_HELPER_PATH]).decode("utf-8")
+    assert decoded_helper == CASE_JSON_JAVA
+    assert len(CASE_JSON_HELPER_SHA256) == 64
+
+    b0_b1_prompt = build_c16_prompt("VALENGN", "       GOBACK.", {})
+    assert c16_translation_spec("VALENGN") in b0_b1_prompt
+    assert "CaseJson.parseFile" in c16_translation_spec("VALENGN")
+
+
+def test_case_json_compiles_and_runs_with_translation_in_java_runner() -> None:
+    """Actual sandbox compilation compiles both CaseJson.java and ValengnTranslation.java together."""
+    import shutil
+    from fastapi.testclient import TestClient
+    from backend.sandboxes.java_jacoco import runner as java_runner
+    from backend.stages.stage3_translate import build_java_run_request
+
+    if shutil.which("javac") is None:
+        pytest.skip("Host javac not installed; sandbox-java container verification runs in Docker step")
+
+    translation = (
+        "package com.codevouch.gen.valengn;\n"
+        "import com.codevouch.gen.CaseJson;\n"
+        "import java.nio.file.Path;\n"
+        "import java.util.Map;\n"
+        "public class ValengnTranslation {\n"
+        "    public static void main(String[] args) {\n"
+        "        Map<String, Object> root = CaseJson.parseFile(Path.of(args[0]));\n"
+        "        Map<String, Object> inputs = CaseJson.getObject(root, \"inputs\");\n"
+        "        String fn = CaseJson.getString(inputs, \"function_code\", \"\");\n"
+        "        String data = CaseJson.getString(inputs, \"input_data\", \"\");\n"
+        "        String dt = CaseJson.getString(root, \"as_of_date\", \"\");\n"
+        "        System.out.println(fn + \"|\" + data.length() + \"|\" + dt);\n"
+        "    }\n"
+        "}\n"
+    )
+    case_dict = {
+        "case_id": "VALENGN-0007",
+        "module": "VALENGN",
+        "split": "heldout",
+        "as_of_date": "20260329",
+        "origin": "boundary",
+        "inputs": {"function_code": "LUHN", "input_data": "4539148803436468".ljust(80)},
+    }
+    req = build_java_run_request(
+        module="VALENGN",
+        java_code=translation,
+        case_json=json.dumps(case_dict),
+        as_of_date="20260329",
+        job_id="casejson-real-compile",
+    )
+    resp = TestClient(java_runner.app).post("/run", json=req.model_dump(mode="json"))
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["status"] == "ok"
+    assert body["exit_code"] == 0
+    stdout = base64.b64decode(body["outputs"]["stdout"]).decode("utf-8").strip()
+    assert stdout == "LUHN|80|20260329"
+
+    # Missing file still fails closed via UncheckedIOException (runtime_error, non-zero exit).
+    req_missing = req.model_copy(update={"job_id": "casejson-missing-file", "args": ["does_not_exist.json", "out"]})
+    resp_missing = TestClient(java_runner.app).post("/run", json=req_missing.model_dump(mode="json"))
+    assert resp_missing.status_code == 200
+    body_missing = resp_missing.json()
+    assert body_missing["status"] == "runtime_error"
+    assert body_missing["exit_code"] != 0
+    stderr_missing = base64.b64decode(body_missing["outputs"]["stderr"]).decode("utf-8", "replace")
+    assert "UncheckedIOException" in stderr_missing
+
+
+def test_c16_spec_and_comparator_cover_all_four_valengn_mismatch_classes() -> None:
+    """Verify general C16 formatting/semantic clauses and exact C3 detection of all 4 VALENGN mismatch shapes."""
+    from backend.stages.stage3_translate import c16_translation_spec, compare_case_outputs
+
+    spec = c16_translation_spec("VALENGN")
+    assert "UncheckedIOException" in spec
+    assert "blanket integer-padding" in spec
+    assert "SIGN" in spec or "sign clause" in spec
+    assert "USAGE (DISPLAY vs COMP-3)" in spec
+    assert "PERFORM boundaries" in spec
+    # Strictly general COBOL rules — no VALENGN variable/literal hardcoding
+    for leaked in ("WS-LUHN-LENGTH", "00081", "VALENGN-0003", "Full validation passed for"):
+        assert leaked not in spec
+
+    def _b64(text: str) -> dict[str, str]:
+        return {"stdout": base64.b64encode(text.encode("utf-8")).decode("ascii")}
+
+    # 1. VALENGN-0003 shape (unexecuted PERFORM loop returns Y vs spurious 1010)
+    r3 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0003",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("RESULT=Y\nERROR_CODE=    \nERROR_MESSAGE=\nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed\nAS_OF_DATE=20260329\n"),
+    )
+    assert r3.verdict == ParityVerdict.MISMATCH
+
+    # 2. VALENGN-0008 shape (LINKAGE mutation before DISPLAY)
+    r8 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0008",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("  Full validation passed for 20260329        \nRESULT=Y\nERROR_CODE=    \nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("  Full validation passed for BNKA000100000011\nRESULT=Y\nERROR_CODE=    \nAS_OF_DATE=20260329\n"),
+    )
+    assert r8.verdict == ParityVerdict.MISMATCH
+    assert r8.diffs[0].record == 1
+
+    # 3. VALENGN-0007 shape (PIC 9(5) zero-padding 00081 vs 81)
+    r7 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0007",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=00081, mod=1)\nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=81, mod=1)\nAS_OF_DATE=20260329\n"),
+    )
+    assert r7.verdict == ParityVerdict.MISMATCH
+    assert r7.diffs[0].record == 3
+
+    # 4. VALENGN-0009 shape (step 1 pass -> step 2 VDAT 1005 vs aborted step 1 1010)
+    r9 = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0009",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs=_b64("RESULT=N\nERROR_CODE=1005\nERROR_MESSAGE=Day must be between 01 and 28 for month 02\nAS_OF_DATE=20260329\n"),
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=4, mod=4)\nAS_OF_DATE=20260329\n"),
+    )
+    assert r9.verdict == ParityVerdict.MISMATCH
+    assert [d.record for d in r9.diffs] == [2, 3]
+
+
+def test_valengn_stdout_diff_gets_c4_legacy_source_and_detailed_outcome() -> None:
+    """VALENGN stdout diffs must map to traced COBOL lines and translate_and_verify_detailed tracks repair telemetry."""
+    from backend.stages.stage3_translate import compare_case_outputs, translate_and_verify_detailed
+
+    def _b64(text: str) -> dict[str, str]:
+        return {"stdout": base64.b64encode(text.encode("utf-8")).decode("ascii")}
+
+    # Compare VALENGN stdout against a real VALENGN.cbl write line in trace output
+    res = compare_case_outputs(
+        module="VALENGN",
+        case_id="VALENGN-0007",
+        channel=OutputChannel.STDOUT,
+        legacy_outputs={
+            **_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=00081, mod=1)\nAS_OF_DATE=20260329\n"),
+            "trace": base64.b64encode(
+                b"VALENGN.cbl:118: VALENGN 1000-MAIN\n"
+                b"VALENGN.cbl:416: VALENGN 2300-VALIDATE-LUHN\n"
+                b"VALENGN.cbl:417: VALENGN 2300-VALIDATE-LUHN\n"
+            ).decode("ascii"),
+        },
+        candidate_outputs=_b64("RESULT=N\nERROR_CODE=1010\nERROR_MESSAGE=Luhn check failed (sum=81, mod=1)\nAS_OF_DATE=20260329\n"),
+    )
+    assert res.verdict == ParityVerdict.MISMATCH
+    assert res.diffs[0].field == "ERROR_MESSAGE"
+    assert res.diffs[0].legacy_source is not None
+    assert res.diffs[0].legacy_source.file == "VALENGN.cbl"
+
+    prompts_seen: list[str] = []
+
+    def fake_sdk(_m: str, prompt: str, _t: float, _s: int) -> tuple[str, int, int]:
+        prompts_seen.append(prompt)
+        if len(prompts_seen) == 1:
+            return VALID_VALENGN_JAVA.replace("VALID", "BAD"), 200, 100
+        return VALID_VALENGN_JAVA, 210, 110
+
+    def fake_sandbox(_target: str, req: SandboxRunRequest) -> SandboxRunResponse:
+        if req.kind == SandboxKind.COMPILE:
+            return SandboxRunResponse(job_id=req.job_id, status=SandboxStatus.OK, exit_code=0, duration_ms=10)
+        if _target == "cobol":
+            return SandboxRunResponse(
+                job_id=req.job_id,
+                status=SandboxStatus.OK,
+                exit_code=0,
+                duration_ms=10,
+                outputs=_b64("RESULT=VALID\nAS_OF_DATE=20260329\n"),
+            )
+        out = "RESULT=VALID\nAS_OF_DATE=20260329\n" if "repair" in req.job_id else "RESULT=BAD\nAS_OF_DATE=20260329\n"
+        return SandboxRunResponse(
+            job_id=req.job_id,
+            status=SandboxStatus.OK,
+            exit_code=0,
+            duration_ms=10,
+            outputs=_b64(out),
+        )
+
+    outcome = translate_and_verify_detailed(
+        module="VALENGN",
+        run_id="run-detailed-001",
+        rules=[
+            ExtractedRule(
+                rule_id="R-VALENGN-001",
+                module="VALENGN",
+                statement="Validate amount.",
+                lines=[SourceLineRange(file="VALENGN.cbl", start=118, end=125)],
+                category=RuleCategory.VALIDATION,
+            )
+        ],
+        fixtures=[
+            CanonicalFixture(
+                case_id="VALENGN-0001",
+                module="VALENGN",
+                split=FixtureSplit.REPAIR,
+                as_of_date="20260329",
+                origin=FixtureOrigin.MANUAL,
+                inputs={"function_code": "VAMT", "input_data": "000100.00"},
+            )
+        ],
+        gemini_client=GeminiClient(sdk_caller=fake_sdk, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=fake_sandbox),
+        enable_repair=True,
+        stage2_context="Stage 2 mismatch note on VAMT zero-padding",
+    )
+    assert outcome.repair_attempts == 1
+    assert outcome.repair_status == "repaired"
+    assert len(outcome.repair_ledger_entries) == 1
+    assert "Stage 2 mismatch note on VAMT zero-padding" in outcome.stage3_prompt
+    assert "Stage 2 mismatch note on VAMT zero-padding" in outcome.repair_prompts[0]
+    assert outcome.changes[0].evidence_valid is True
+
+
+

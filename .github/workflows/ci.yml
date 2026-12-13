@@ -42,13 +42,8 @@ jobs:
           alembic -c backend/audit/alembic.ini upgrade head
           rm -f ci_audit_check.db
 
-      - name: Check OpenAPI drift (when /openapi.json snapshot is present)
-        run: |
-          if [ -f openapi.json ] && [ -f backend/core/export_openapi.py ]; then
-            python backend/core/export_openapi.py --check
-          else
-            echo "OpenAPI snapshot exporter not yet merged on this branch; skipping drift check."
-          fi
+      - name: Check OpenAPI drift against docs/openapi.json
+        run: python -m backend.core.export_openapi --check
 
       - name: Run pytest suite
         run: python -m pytest -v

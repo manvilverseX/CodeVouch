@@ -1,0 +1,12 @@
+# shorten FULL date move slice (line 439)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -436,7 +436,7 @@
+            END-IF
+ 
+       *    Step 2: Validate date
+-           MOVE LS-INPUT-DATA(21:8) TO LS-INPUT-DATA
++           MOVE LS-INPUT-DATA(21:6) TO LS-INPUT-DATA
+            PERFORM 2000-VALIDATE-DATE
+            IF LS-RESULT-CODE = "N"
+                EXIT PARAGRAPH
