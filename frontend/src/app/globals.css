@@ -4,129 +4,260 @@
 
 :root {
   color-scheme: dark;
-  --cv-bordo-base: #4a0d14;
-  --cv-bordo-hero: #6c151e;
-  --cv-bordo-surface: #560f16;
-  --cv-cream: #f5dabf;
-  --cv-forest: #0f3d3a;
-  --cv-ease: cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-html {
-  scroll-behavior: smooth;
+  --cv-ease: cubic-bezier(0.2, 0.9, 0.1, 1);
 }
 
 body {
-  background-color: #4a0d14;
-  color: #f5dabf;
-  overflow-x: hidden;
+  background-color: #060709;
+  color: #ece6d8;
+  overflow-x: clip;
 }
 
-/* Pure GPU-composited wave motion for the fluted architectural backdrop */
-@keyframes backdropWavePrimary {
-  0% {
-    transform: translate3d(-2%, -1.5%, 0) scale(1.14) rotate(-0.6deg);
-  }
-  25% {
-    transform: translate3d(1.5%, -3%, 0) scale(1.16) rotate(0.4deg);
-  }
-  50% {
-    transform: translate3d(2.5%, 1%, 0) scale(1.15) rotate(0.7deg);
-  }
-  75% {
-    transform: translate3d(-1%, 2.5%, 0) scale(1.17) rotate(-0.3deg);
-  }
-  100% {
-    transform: translate3d(-2%, -1.5%, 0) scale(1.14) rotate(-0.6deg);
-  }
+:focus-visible {
+  outline: 2px solid #8cffa8;
+  outline-offset: 3px;
 }
 
-@keyframes backdropWaveSecondary {
-  0% {
-    transform: translate3d(2%, 2%, 0) scale(1.18) rotate(0.8deg);
-  }
-  33% {
-    transform: translate3d(-2.5%, -1%, 0) scale(1.2) rotate(-0.5deg);
-  }
-  66% {
-    transform: translate3d(1%, -2.5%, 0) scale(1.17) rotate(-0.8deg);
-  }
-  100% {
-    transform: translate3d(2%, 2%, 0) scale(1.18) rotate(0.8deg);
-  }
+.cv-backdrop {
+  background-color: #060709;
+  background-image:
+    linear-gradient(to right, rgba(236, 230, 216, 0.035) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(236, 230, 216, 0.035) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 85%);
 }
 
-.cv-backdrop-wave-a {
-  animation: backdropWavePrimary 16s ease-in-out infinite;
-  will-change: transform;
+/* Registration marks for the one panel on a view that should be found first */
+.cv-corners::before,
+.cv-corners::after {
+  content: '';
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  border-color: #ece6d8;
+  border-style: solid;
+  pointer-events: none;
 }
 
-.cv-backdrop-wave-b {
-  animation: backdropWaveSecondary 22s ease-in-out infinite;
-  will-change: transform;
+.cv-corners::before {
+  top: -1px;
+  left: -1px;
+  border-width: 1px 0 0 1px;
 }
 
-/* Pure GPU-composited hero reveal */
-@keyframes heroReveal {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 18px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
+.cv-corners::after {
+  right: -1px;
+  bottom: -1px;
+  border-width: 0 1px 1px 0;
 }
 
-.cv-hero-reveal {
-  animation: heroReveal 700ms var(--cv-ease) both;
-  will-change: transform, opacity;
-}
-
-/* Smooth GPU view & tab entrance */
 @keyframes viewEnter {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 12px, 0);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
+  from {
+    transform: translate3d(0, 8px, 0);
   }
 }
 
 .cv-view-enter {
-  animation: viewEnter 540ms var(--cv-ease) both;
-  will-change: transform, opacity;
+  animation: viewEnter 320ms var(--cv-ease) both;
 }
 
-/* Smooth shimmer sweep across primary Cream CTA */
-@keyframes creamShimmer {
-  0% {
-    transform: translate3d(-120%, 0, 0) skewX(-18deg);
+/* ── Chain of Custody visual layer ─────────────────────────── */
+
+/* Big condensed headings */
+h1.font-display {
+  font-size: clamp(2.9rem, 5.4vw, 5.5rem);
+  font-weight: 900;
+  line-height: 0.88;
+  letter-spacing: -0.005em;
+  text-transform: uppercase;
+}
+
+h1.cv-hero {
+  font-size: clamp(3.5rem, 6.9vw, 6.75rem);
+  line-height: 0.84;
+}
+
+/* Failsafe: stalled animation frames never keep a view hidden */
+.cv-view-shown > div {
+  opacity: 1 !important;
+  filter: none !important;
+  clip-path: none !important;
+}
+
+h2.font-display {
+  font-size: clamp(2rem, 2.8vw, 2.75rem);
+  line-height: 0.95;
+  text-transform: uppercase;
+}
+
+h3.font-display {
+  font-size: clamp(1.5rem, 1.9vw, 1.9rem);
+  line-height: 1;
+  text-transform: uppercase;
+}
+
+.cv-note {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-size: clamp(1.25rem, 1.6vw, 1.55rem);
+  font-style: italic;
+  line-height: 1.3;
+}
+
+/* Panels stay near-opaque: evidence must read cleanly, and blurring a moving field is costly */
+main .backdrop-blur-md {
+  background-color: rgb(16 19 23 / 0.95);
+  backdrop-filter: none;
+}
+
+.cv-field,
+.cv-vignette,
+.cv-scan {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+}
+
+.cv-field {
+  z-index: 0;
+  opacity: 0.62;
+}
+
+/* Calms the reading column and lets the field show on the right */
+.cv-field::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    rgba(6, 7, 9, 0.92) 0%,
+    rgba(6, 7, 9, 0.8) 40%,
+    rgba(6, 7, 9, 0.25) 75%,
+    rgba(6, 7, 9, 0) 100%
+  );
+}
+
+.cv-vignette {
+  z-index: 1;
+  background: radial-gradient(ellipse at 60% 40%, transparent 30%, rgba(6, 7, 9, 0.85) 100%);
+}
+
+.cv-scan {
+  z-index: 59;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(255, 255, 255, 0.014) 0 1px,
+    transparent 1px 3px
+  );
+}
+
+.cv-grain {
+  position: fixed;
+  inset: -50%;
+  z-index: 60;
+  pointer-events: none;
+  opacity: 0.06;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  animation: cvGrain 0.9s steps(6) infinite;
+}
+
+@keyframes cvGrain {
+  20% {
+    transform: translate(-3%, 2%);
   }
-  28%,
-  100% {
-    transform: translate3d(240%, 0, 0) skewX(-18deg);
+  40% {
+    transform: translate(2%, -4%);
+  }
+  60% {
+    transform: translate(-4%, -1%);
+  }
+  80% {
+    transform: translate(3%, 3%);
   }
 }
 
-.cv-cream-shimmer {
-  animation: creamShimmer 4.5s var(--cv-ease) infinite;
-  will-change: transform;
+.cv-reticle {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  opacity: 0;
+  pointer-events: none;
+  mix-blend-mode: difference;
+  transition: opacity 0.2s;
+}
+
+.cv-reticle.is-on {
+  opacity: 0.75;
+}
+
+.cv-reticle-ring {
+  position: absolute;
+  width: 34px;
+  height: 34px;
+  margin: -17px 0 0 -17px;
+  border: 1px solid #ece6d8;
+  transition:
+    width 0.25s var(--cv-ease),
+    height 0.25s var(--cv-ease),
+    margin 0.25s var(--cv-ease),
+    transform 0.4s var(--cv-ease);
+}
+
+.cv-reticle-ring::before,
+.cv-reticle-ring::after {
+  content: '';
+  position: absolute;
+}
+
+.cv-reticle-ring::before {
+  top: -8px;
+  bottom: -8px;
+  left: 50%;
+  width: 1px;
+  background: linear-gradient(to bottom, #ece6d8 30%, transparent 30% 70%, #ece6d8 70%);
+}
+
+.cv-reticle-ring::after {
+  top: 50%;
+  right: -8px;
+  left: -8px;
+  height: 1px;
+  background: linear-gradient(to right, #ece6d8 30%, transparent 30% 70%, #ece6d8 70%);
+}
+
+.cv-reticle.is-hot .cv-reticle-ring {
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  transform: rotate(45deg);
+}
+
+.cv-reticle-coords {
+  position: absolute;
+  top: 18px;
+  left: 26px;
+  color: #ece6d8;
+  font-family: 'IBM Plex Mono', monospace;
+  font-size: 9.5px;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+
+.cv-reticle.is-hot .cv-reticle-coords {
+  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
-  }
-  .cv-backdrop-wave-a,
-  .cv-backdrop-wave-b,
-  .cv-hero-reveal,
-  .cv-view-enter,
-  .cv-cream-shimmer {
+  .cv-grain {
     animation: none;
-    will-change: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
   }
 }
 

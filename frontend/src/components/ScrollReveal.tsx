@@ -12,14 +12,14 @@ export interface ScrollRevealProps {
 }
 
 const HIDDEN_STATE_BY_DIRECTION: Record<ScrollRevealDirection, string> = {
-  up: 'translate3d(0, 24px, 0)',
-  left: 'translate3d(-20px, 14px, 0)',
-  right: 'translate3d(20px, 14px, 0)',
+  up: 'translate3d(0, 8px, 0)',
+  left: 'translate3d(-8px, 0, 0)',
+  right: 'translate3d(8px, 0, 0)',
 };
 
 /**
- * Pure GPU-composited (`transform`, `opacity`) IntersectionObserver reveal
- * gliding elements smoothly into place with zero layout reflow.
+ * Slides a section into place as it scrolls into view. Transform only: the section is
+ * always visible, so evidence never depends on an animation finishing.
  */
 export function ScrollReveal({
   children,
@@ -47,7 +47,7 @@ export function ScrollReveal({
         }
       },
       {
-        threshold: 0.08,
+        threshold: 0,
         rootMargin: '0px 0px -12px 0px',
       },
     );
@@ -60,13 +60,12 @@ export function ScrollReveal({
     <div
       ref={containerRef}
       style={{
-        opacity: isVisible ? 1 : 0,
         transform: isVisible ? 'translate3d(0, 0, 0)' : HIDDEN_STATE_BY_DIRECTION[direction],
-        transitionProperty: 'transform, opacity',
-        transitionDuration: '760ms',
+        transitionProperty: 'transform',
+        transitionDuration: '320ms',
         transitionTimingFunction: 'cubic-bezier(0.22, 1, 0.36, 1)',
         transitionDelay: `${delayMs}ms`,
-        willChange: isVisible ? 'auto' : 'transform, opacity',
+        willChange: isVisible ? 'auto' : 'transform',
       }}
       className={className}
     >

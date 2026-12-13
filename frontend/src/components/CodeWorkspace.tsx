@@ -1,18 +1,22 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import AboutView from '@/components/AboutView';
+import Atmosphere from '@/components/Atmosphere';
 import BaselineShowdownPanel from '@/components/BaselineShowdownPanel';
 import OverviewView from '@/components/OverviewView';
 import ResultsEvidenceView, {
   type EvidenceSectionTab,
 } from '@/components/ResultsEvidenceView';
 import ArchitecturalBackdrop from '@/components/ArchitecturalBackdrop';
+import type { Formation } from '@/components/PunchCardField';
 import type { SourceJumpTarget } from '@/components/RiskCard';
 import { summarizeParityResults, type PerChangeReviewUiState } from '@/components/StagePanels';
 import TopNavHeader, { type WorkspaceView } from '@/components/TopNavHeader';
 import VerificationWorkspaceView, {
   type WorkspaceErrorPayload,
 } from '@/components/VerificationWorkspaceView';
+import ViewTransition from '@/components/ViewTransition';
 import {
   BUNDLED_COBOL_SAMPLES,
   resolveBundledSource,
@@ -39,6 +43,15 @@ import type {
   ParityResult,
   RunResponse,
 } from '@/lib/api-types';
+import { plural } from '@/lib/format';
+
+const VIEW_FORMATION: Record<WorkspaceView, Formation> = {
+  overview: 'cards',
+  workspace: 'helix',
+  evidence: 'split',
+  analytics: 'towers',
+  about: 'ring',
+};
 
 function toWorkspaceError(
   source: WorkspaceErrorPayload['source'],
@@ -80,8 +93,8 @@ function toSampleModuleId(moduleName: string): SampleModuleId {
 }
 
 /**
- * Top-level client shell coordinating CodeVouch's four separated enterprise views
- * (`Overview`, `Verification Workspace`, `Evidence & Audit`, `Benchmark Analytics`)
+ * Top-level client shell coordinating CodeVouch's separate views (`Overview`,
+ * `Verification Workspace`, `Evidence & Audit`, `Benchmark Analytics`, `About & Team`)
  * while preserving active run state, API contracts, and per-change reviews across navigation.
  */
 export function CodeWorkspace() {
@@ -93,6 +106,8 @@ export function CodeWorkspace() {
   const [selectedBaseline, setSelectedBaseline] = useState<RunResponse['baseline']>('B2');
   const [enableRepair, setEnableRepair] = useState<boolean>(true);
   const [compareLegacy, setCompareLegacy] = useState<boolean>(true);
+  // The backend defaults this to false, so the full workflow has to ask for it explicitly.
+  const [generateStage2Inputs, setGenerateStage2Inputs] = useState<boolean>(true);
   const [selectedFaultMode, setSelectedFaultMode] = useState<FaultMode | null>(null);
   const [currentStage, setCurrentStage] = useState<number>(1);
 
@@ -124,6 +139,7 @@ export function CodeWorkspace() {
   const inFlightRef = useRef<boolean>(false);
   const reviewInFlightIdsRef = useRef<Set<string>>(new Set());
   const sourceViewerRef = useRef<HTMLElement>(null);
+  const scrollToSourceRef = useRef<boolean>(false);
 
   const activeSample = BUNDLED_COBOL_SAMPLES[selectedModule];
 
@@ -148,84 +164,82 @@ export function CodeWorkspace() {
     return run?.parity_results ?? [];
   }, [changes, run?.parity_results]);
 
+  // A saved run is judged by what it did, not by the current toggle: the backend records
+  // `stage2_completed` only when the COBOL comparison was enabled.
+  const runComparedLegacy = useMemo<boolean>(() => {
+    if (run && audit?.run_id === run.run_id) {
+      return audit.events.some((event) => event.event_type === 'stage2_completed');
+    }
+    return compareLegacy;
+  }, [run, audit, compareLegacy]);
+
   const paritySummary = useMemo(
-    () => summarizeParityResults(run, parityResults, compareLegacy),
-    [run, parityResults, compareLegacy],
+    () => summarizeParityResults(run, parityResults, runComparedLegacy),
+    [run, parityResults, runComparedLegacy],
   );
 
-  const completedStages = useMemo<number[]>(() => {
-    if (!run) {
-      return [];
-    }
-    const done: number[] = [];
-    if (rules.length > 0) {
-      done.push(1);
-    }
-    if (paritySummary.status === 'match_confirmed') {
-      done.push(2);
-    }
-    if (changes.length > 0 && changes.some((c) => Boolean(c.java_code.trim()))) {
-      done.push(3);
-    }
-    return done;
-  }, [run, rules.length, paritySummary.status, changes]);
-
-  const pendingStages = useMemo<number[]>(() => {
-    if (!run) {
-      return [];
-    }
-    if (
-      paritySummary.status === 'unavailable' ||
-      paritySummary.status === 'skipped' ||
-      paritySummary.status === 'match_unconfirmed'
-    ) {
-      return [2];
-    }
-    return [];
-  }, [run, paritySummary.status]);
-
-  const errorStages = useMemo<number[]>(() => {
-    if (!run) {
-      return [];
-    }
-    if (paritySummary.status === 'mismatch' || paritySummary.status === 'error') {
-      return [2];
-    }
-    return [];
-  }, [run, paritySummary.status]);
-
-  const stageStatusLabels = useMemo<Record<number, string>>(() => {
-    if (!run) {
-      return { 1: 'Not Run', 2: 'Not Run', 3: 'Not Run' };
-    }
-    const stage2Label = (() => {
-      switch (paritySummary.status) {
-        case 'unavailable':
-          return 'Unavailable';
-        case 'skipped':
-          return `Skipped (${paritySummary.skippedCount})`;
-        case 'error':
-          return `Exec Error (${paritySummary.errorCount})`;
-        case 'mismatch':
-          return `Mismatch (${paritySummary.mismatchCount})`;
-        case 'match_confirmed':
-          return `Match (${paritySummary.matchCount})`;
-        case 'match_unconfirmed':
-          return `Match (${paritySummary.matchCount}) · Uncompared`;
-        default:
-          return 'Not Run';
-      }
-    })();
-
-    return {
-      1: rules.length > 0 ? `${rules.length} Rules` : 'Empty',
-      2: stage2Label,
-      3:
-        changes.length > 0
-          ? `${changes.length} ChangeUnit${changes.length === 1 ? '' : 's'}`
-          : 'Empty',
+  const stageProgress = useMemo<{
+    completed: number[];
+    pending: number[];
+    error: number[];
+    labels: Record<number, string>;
+  }>(() => {
+    const progress = {
+      completed: [] as number[],
+      pending: [] as number[],
+      error: [] as number[],
+      labels: { 1: 'Not run', 2: 'Not run', 3: 'Not run' } as Record<number, string>,
     };
-  }, [run, rules.length, changes.length, paritySummary]);
+    if (!run) {
+      return progress;
+    }
+
+    if (rules.length > 0) {
+      progress.completed.push(1);
+      progress.labels[1] = plural(rules.length, 'rule');
+    } else {
+      progress.labels[1] = 'No rules';
+    }
+
+    // Stage 2 is rule predictions against COBOL. Java parity belongs to Stage 3.
+    const stage2 =
+      audit?.run_id === run.run_id
+        ? audit.events.find((event) => event.event_type === 'stage2_completed')?.payload
+        : undefined;
+    if (stage2) {
+      progress.completed.push(2);
+      progress.labels[2] = `${String(stage2.passed_cases)} of ${String(
+        stage2.fixture_count,
+      )} predicted`;
+    } else {
+      progress.pending.push(2);
+      progress.labels[2] = audit ? 'Not recorded' : 'Not loaded';
+    }
+
+    switch (paritySummary.status) {
+      case 'match_confirmed':
+        progress.completed.push(3);
+        progress.labels[3] = plural(paritySummary.matchCount, 'match', 'matches');
+        break;
+      case 'mismatch':
+        progress.error.push(3);
+        progress.labels[3] = `${paritySummary.mismatchCount} differ`;
+        break;
+      case 'error':
+        progress.error.push(3);
+        progress.labels[3] = plural(paritySummary.errorCount, 'error');
+        break;
+      case 'match_unconfirmed':
+      case 'skipped':
+        progress.pending.push(3);
+        progress.labels[3] = 'Not compared';
+        break;
+      default:
+        progress.pending.push(3);
+        progress.labels[3] = 'No result';
+    }
+    return progress;
+  }, [run, rules.length, audit, paritySummary]);
 
   const upsertLiveRun = useCallback((nextRun: RunResponse) => {
     setLiveRuns((prev) => {
@@ -274,6 +288,18 @@ export function CodeWorkspace() {
       active = false;
     };
   }, [handleRefreshRuns]);
+
+  const handleViewSwap = useCallback(() => {
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, []);
+
+  // The source viewer only exists once the workspace has replaced the previous view.
+  const handleViewSettled = useCallback(() => {
+    if (scrollToSourceRef.current && sourceViewerRef.current) {
+      scrollToSourceRef.current = false;
+      sourceViewerRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, []);
 
   const fetchAuditSafe = useCallback(
     async (runId: string, faultOverride?: FaultMode | null) => {
@@ -336,10 +362,8 @@ export function CodeWorkspace() {
   const handleOpenInFullExplorer = useCallback(
     (target: SourceJumpTarget) => {
       handleJumpToSource(target);
+      scrollToSourceRef.current = true;
       setActiveView('workspace');
-      window.setTimeout(() => {
-        sourceViewerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      }, 60);
     },
     [handleJumpToSource],
   );
@@ -365,7 +389,7 @@ export function CodeWorkspace() {
         let activeRunId = reuseRunId;
         if (!activeRunId) {
           setExecutionPhaseLabel(
-            `Creating run for ${targetModule} (baseline ${selectedBaseline})…`,
+            `Creating run for ${targetModule}…`,
           );
           const created = await createRun(
             {
@@ -384,16 +408,19 @@ export function CodeWorkspace() {
           setAuditPending(true);
         }
 
+        // Stage 2 only runs alongside the COBOL comparison, so never ask for inputs it cannot use.
+        const useGeneratedInputs = compareLegacy && generateStage2Inputs;
         setExecutionPhaseLabel(
-          `Executing Stages 1–3 for ${activeRunId} (enable_repair=${String(
-            enableRepair,
-          )}, compare_legacy=${String(compareLegacy)})…`,
+          `Running stages 1 to 3 for ${targetModule} ${
+            useGeneratedInputs ? 'with' : 'without'
+          } generated Stage 2 inputs…`,
         );
         const executed = await executeRun(
           activeRunId,
           {
             enable_repair: enableRepair,
             compare_legacy: compareLegacy,
+            generate_stage2_inputs: useGeneratedInputs,
           },
           { faultMode: effectiveFault },
         );
@@ -423,6 +450,7 @@ export function CodeWorkspace() {
       selectedFaultMode,
       enableRepair,
       compareLegacy,
+      generateStage2Inputs,
       fetchAuditSafe,
       upsertLiveRun,
     ],
@@ -463,6 +491,8 @@ export function CodeWorkspace() {
       setRules(targetRun.rules ?? []);
       setChanges(targetRun.changes ?? []);
       setReviewStates({});
+      setAudit(null);
+      setAuditPending(false);
       setErrorState(null);
       setActiveSourceFile(BUNDLED_COBOL_SAMPLES[modId].filename);
       setHighlightedTarget(null);
@@ -490,11 +520,11 @@ export function CodeWorkspace() {
         return;
       }
       const effectiveFault = faultOverride === undefined ? selectedFaultMode : faultOverride;
+      // Always a throwaway id: the backend refuses to append probe events to a real run (409).
       const probeRunId =
-        run?.run_id ??
-        (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? `probe-${crypto.randomUUID()}`
-          : `probe-${Date.now()}`);
+          : `probe-${Date.now()}`;
 
       setIsProbing(true);
       setErrorState(null);
@@ -507,7 +537,7 @@ export function CodeWorkspace() {
         setIsProbing(false);
       }
     },
-    [isProbing, isExecuting, selectedFaultMode, run?.run_id],
+    [isProbing, isExecuting, selectedFaultMode],
   );
 
   const refreshChangesForRun = useCallback(
@@ -700,6 +730,7 @@ export function CodeWorkspace() {
       : null;
 
   const handleNavigate = (view: WorkspaceView) => {
+    scrollToSourceRef.current = false;
     setActiveView(view);
     if (view === 'analytics' && !hasLoadedRuns && !isLoadingRuns) {
       void handleRefreshRuns();
@@ -718,8 +749,16 @@ export function CodeWorkspace() {
   };
 
   return (
-    <div className="relative min-h-screen bg-[#3B080D]">
-      <ArchitecturalBackdrop variant={activeView === 'overview' ? 'overview' : 'inner'} />
+    <div className="relative min-h-screen bg-void">
+      <ArchitecturalBackdrop />
+      <Atmosphere
+        formation={
+          activeView === 'evidence' && activeEvidenceTab === 'review'
+            ? 'deck'
+            : VIEW_FORMATION[activeView]
+        }
+        accent={activeView === 'evidence'}
+      />
       <TopNavHeader
         activeView={activeView}
         activeRun={run}
@@ -727,8 +766,9 @@ export function CodeWorkspace() {
         onNavigate={handleNavigate}
       />
 
-      {activeView === 'overview' ? (
-        <main className="relative z-10">
+      <main className="relative z-10 lg:pl-24">
+        <ViewTransition viewKey={activeView} onSwap={handleViewSwap} onSettled={handleViewSettled}>
+        {activeView === 'overview' ? (
           <OverviewView
             selectedModule={selectedModule}
             runs={showdownRuns}
@@ -743,15 +783,15 @@ export function CodeWorkspace() {
             onDismissRunsError={() => setRunsError(null)}
             onNavigate={handleNavigate}
           />
-        </main>
-      ) : (
-        <main className="relative z-10 mx-auto max-w-7xl px-4 py-8 sm:px-6">
+        ) : (
+          <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6">
           {activeView === 'workspace' && (
             <VerificationWorkspaceView
               selectedModule={selectedModule}
               selectedBaseline={selectedBaseline}
               enableRepair={enableRepair}
               compareLegacy={compareLegacy}
+              generateStage2Inputs={generateStage2Inputs}
               selectedFaultMode={selectedFaultMode}
               currentStage={currentStage}
               run={run}
@@ -765,10 +805,10 @@ export function CodeWorkspace() {
               errorState={errorState}
               retryAction={retryAction}
               retryableBannerPayload={retryableBannerPayload}
-              completedStages={completedStages}
-              pendingStages={pendingStages}
-              errorStages={errorStages}
-              stageStatusLabels={stageStatusLabels}
+              completedStages={stageProgress.completed}
+              pendingStages={stageProgress.pending}
+              errorStages={stageProgress.error}
+              stageStatusLabels={stageProgress.labels}
               activeSourceFile={activeSourceFile}
               highlightedTarget={highlightedTarget}
               sourceJumpNotice={sourceJumpNotice}
@@ -778,6 +818,7 @@ export function CodeWorkspace() {
               onSelectBaseline={setSelectedBaseline}
               onToggleCompareLegacy={setCompareLegacy}
               onToggleEnableRepair={setEnableRepair}
+              onToggleGenerateStage2Inputs={setGenerateStage2Inputs}
               onSelectFaultMode={setSelectedFaultMode}
               onSelectStage={setCurrentStage}
               onRunPipeline={() => void handleRunPipeline()}
@@ -813,7 +854,7 @@ export function CodeWorkspace() {
               parityResults={parityResults}
               audit={audit}
               auditPending={auditPending}
-              compareLegacyEnabled={compareLegacy}
+              compareLegacyEnabled={runComparedLegacy}
               reviewStates={reviewStates}
               isRefreshing={isRefreshing}
               isExecuting={isExecuting}
@@ -843,15 +884,14 @@ export function CodeWorkspace() {
               runsError={runsError}
               onRefreshRuns={() => void handleRefreshRuns()}
               onDismissError={() => setRunsError(null)}
-              onBackToOverview={() => setActiveView('overview')}
-              onOpenWorkspaceForArm={(arm) => {
-                setSelectedBaseline(arm);
-                setActiveView('workspace');
-              }}
             />
           )}
-        </main>
-      )}
+
+          {activeView === 'about' && <AboutView />}
+          </div>
+        )}
+        </ViewTransition>
+      </main>
     </div>
   );
 }

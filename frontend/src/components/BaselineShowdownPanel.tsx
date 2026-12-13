@@ -1,221 +1,259 @@
 'use client';
 
-import { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  ArrowLeft,
-  BarChart3,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Coins,
-  Database,
-  FlaskConical,
-  Play,
-  RefreshCw,
-  ShieldCheck,
-} from 'lucide-react';
-import ScrollReveal from '@/components/ScrollReveal';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Archive, ChevronDown, ChevronUp, Database, RefreshCw } from 'lucide-react';
+import { FeatureStatusNote } from '@/components/FeatureStatusBadge';
 import { EmptyState, InvalidInputState } from '@/components/WorkspaceStates';
-import { EVAL_SNAPSHOT } from '@/data/eval-snapshot';
-import type { RunResponse } from '@/lib/api-types';
+import {
+  EVAL_SNAPSHOT,
+  type BaselineArmSnapshot,
+  type MedMinMaxStat,
+  type Stage2PredictionRecord,
+} from '@/data/eval-snapshot';
+import type { ParityResult, RunResponse } from '@/lib/api-types';
+import { formatDuration, plural } from '@/lib/format';
 
-type BaselineArm = RunResponse['baseline'];
+type ModuleId = BaselineArmSnapshot['module'];
 
-const ARMS: Array<{ arm: BaselineArm; title: string; subtitle: string; barColor: string }> = [
-  {
-    arm: 'B0',
-    title: 'B0 · One-Shot Baseline',
-    subtitle: 'Single prompt + copybooks, zero retries',
-    barColor: 'bg-[#C89D95]',
-  },
-  {
-    arm: 'B1',
-    title: 'B1 · Compiler Retry Baseline',
-    subtitle: 'Same retry budget with javac error feedback only',
-    barColor: 'bg-amber-300',
-  },
-  {
-    arm: 'B2',
-    title: 'B2 · CodeVouch Evidence Chain',
-    subtitle: 'Stage 1 rules, semantic diff & bounded repair',
-    barColor: 'bg-[#F5DABF]',
-  },
-];
+const MODULES: ModuleId[] = ['INTCALC', 'VALENGN'];
 
-interface ArmSummary {
-  arm: BaselineArm;
-  totalRuns: number;
-  completedRuns: number;
-  failedRuns: number;
-  parityMatched: number;
-  parityTotal: number;
-  parityPercent: number | null;
-  totalTokens: number;
-  totalCostScaled: number;
-  totalCostUsd: string;
-  medianWallMs: number | null;
-  totalRepairs: number;
+const ARM_DESCRIPTION: Record<BaselineArmSnapshot['arm'], string> = {
+  B0: 'One prompt with copybooks, no retries',
+  B1: 'Compiler errors fed back, same retry budget',
+  B2: 'Rules, COBOL comparison, bounded repair',
+};
+
+const OUTCOME_LABEL: Record<Stage2PredictionRecord['outcome'], string> = {
+  passed_first_time: 'Matched without repair',
+  repaired: 'Matched after repair',
+  escalated: 'Escalated to a human',
+};
+
+const FAILURE_LABEL: Record<string, string> = {
+  compile_failed: 'Did not compile',
+  repair_escalated: 'Repair escalated',
+  run_failed: 'Run failed',
+  mismatch: 'Output differs',
+  legacy_error: 'COBOL error',
+  candidate_error: 'Java error',
+};
+
+function formatInt(value: string): string {
+  return Number(value).toLocaleString('en-US');
 }
 
-function computeMedian(values: number[]): number | null {
-  if (values.length === 0) {
-    return null;
-  }
-  const sorted = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(sorted.length / 2);
-  if (sorted.length % 2 === 1) {
-    return sorted[mid];
-  }
-  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+function formatCost(value: string): string {
+  return `$${value}`;
 }
 
-function formatScaledUsd(scaled: number): string {
-  return (scaled / 1_000_000).toFixed(6).replace(/0+$/, '').replace(/\.$/, '.00');
+function runParity(run: RunResponse): ParityResult[] {
+  return run.parity_results && run.parity_results.length > 0
+    ? run.parity_results
+    : (run.changes ?? []).flatMap((change) => change.parity_results ?? []);
 }
 
-function summarizeArms(runs: RunResponse[]): Record<BaselineArm, ArmSummary> {
-  const buckets: Record<BaselineArm, ArmSummary & { wallTimes: number[] }> = {
-    B0: {
-      arm: 'B0',
-      totalRuns: 0,
-      completedRuns: 0,
-      failedRuns: 0,
-      parityMatched: 0,
-      parityTotal: 0,
-      parityPercent: null,
-      totalTokens: 0,
-      totalCostScaled: 0,
-      totalCostUsd: '0.00',
-      medianWallMs: null,
-      totalRepairs: 0,
-      wallTimes: [],
-    },
-    B1: {
-      arm: 'B1',
-      totalRuns: 0,
-      completedRuns: 0,
-      failedRuns: 0,
-      parityMatched: 0,
-      parityTotal: 0,
-      parityPercent: null,
-      totalTokens: 0,
-      totalCostScaled: 0,
-      totalCostUsd: '0.00',
-      medianWallMs: null,
-      totalRepairs: 0,
-      wallTimes: [],
-    },
-    B2: {
-      arm: 'B2',
-      totalRuns: 0,
-      completedRuns: 0,
-      failedRuns: 0,
-      parityMatched: 0,
-      parityTotal: 0,
-      parityPercent: null,
-      totalTokens: 0,
-      totalCostScaled: 0,
-      totalCostUsd: '0.00',
-      medianWallMs: null,
-      totalRepairs: 0,
-      wallTimes: [],
-    },
+interface LiveRunRow {
+  run: RunResponse;
+  matched: number;
+  compared: number;
+  tokens: number;
+  costMicros: number;
+  modelMs: number;
+}
+
+function toLiveRow(run: RunResponse): LiveRunRow {
+  const compared = runParity(run).filter((item) => item.verdict !== 'skipped');
+  const ledger = run.token_ledger ?? [];
+  return {
+    run,
+    matched: compared.filter((item) => item.verdict === 'match').length,
+    compared: compared.length,
+    tokens: ledger.reduce((sum, entry) => sum + entry.total_tokens, 0),
+    costMicros: ledger.reduce((sum, entry) => {
+      const cost = Number.parseFloat(entry.estimated_cost_usd);
+      return Number.isFinite(cost) ? sum + Math.round(cost * 1_000_000) : sum;
+    }, 0),
+    modelMs: ledger.reduce((sum, entry) => sum + entry.latency_ms, 0),
   };
-
-  for (const run of runs) {
-    const bucket = buckets[run.baseline];
-    bucket.totalRuns += 1;
-    if (run.status === 'completed') {
-      bucket.completedRuns += 1;
-    } else if (run.status === 'failed') {
-      bucket.failedRuns += 1;
-    }
-    bucket.totalRepairs += run.repair_attempts ?? 0;
-
-    const parityList =
-      run.parity_results && run.parity_results.length > 0
-        ? run.parity_results
-        : (run.changes ?? []).flatMap((c) => c.parity_results ?? []);
-    for (const p of parityList) {
-      if (p.verdict === 'skipped') {
-        continue;
-      }
-      bucket.parityTotal += 1;
-      if (p.verdict === 'match') {
-        bucket.parityMatched += 1;
-      }
-    }
-
-    let runWallMs = 0;
-    let hasWallMs = false;
-    for (const entry of run.token_ledger ?? []) {
-      bucket.totalTokens += entry.total_tokens;
-      const parsedCost = Number.parseFloat(entry.estimated_cost_usd);
-      if (Number.isFinite(parsedCost)) {
-        bucket.totalCostScaled += Math.round(parsedCost * 1_000_000);
-      }
-      runWallMs += entry.latency_ms;
-      hasWallMs = true;
-    }
-    if (hasWallMs) {
-      bucket.wallTimes.push(runWallMs);
-    }
-  }
-
-  for (const arm of ['B0', 'B1', 'B2'] as const) {
-    const b = buckets[arm];
-    b.parityPercent =
-      b.parityTotal > 0 ? Math.round((b.parityMatched / b.parityTotal) * 100) : null;
-    b.totalCostUsd = formatScaledUsd(b.totalCostScaled);
-    b.medianWallMs = computeMedian(b.wallTimes);
-  }
-
-  return buckets;
 }
 
-interface FailureLogRow {
+interface LiveFailureRow {
   runId: string;
-  arm: BaselineArm;
   module: string;
   kind: string;
   detail: string;
 }
 
-function collectFailureLog(runs: RunResponse[]): FailureLogRow[] {
-  const rows: FailureLogRow[] = [];
-  for (const run of runs) {
+function collectLiveFailures(runs: RunResponse[]): LiveFailureRow[] {
+  return runs.flatMap((run) => {
+    const base = { runId: run.run_id, module: run.module };
+    const rows: LiveFailureRow[] = runParity(run)
+      .filter((item) => item.verdict !== 'match' && item.verdict !== 'skipped')
+      .map((item) => ({
+        ...base,
+        kind: item.verdict,
+        detail: `${item.case_id} on ${item.channel}: ${plural(item.diffs?.length ?? 0, 'difference')}`,
+      }));
     if (run.status === 'failed') {
-      rows.push({
-        runId: run.run_id,
-        arm: run.baseline,
-        module: run.module,
+      rows.unshift({
+        ...base,
         kind: 'run_failed',
-        detail: `Run exited with status "failed" (repair_attempts=${run.repair_attempts ?? 0}).`,
+        detail: `Stopped after ${plural(run.repair_attempts ?? 0, 'repair attempt')}`,
       });
     }
-    const parityList =
-      run.parity_results && run.parity_results.length > 0
-        ? run.parity_results
-        : (run.changes ?? []).flatMap((c) => c.parity_results ?? []);
-    for (const p of parityList) {
-      if (
-        p.verdict === 'mismatch' ||
-        p.verdict === 'legacy_error' ||
-        p.verdict === 'candidate_error'
-      ) {
-        const diffCount = p.diffs?.length ?? 0;
-        rows.push({
-          runId: run.run_id,
-          arm: run.baseline,
-          module: run.module,
-          kind: p.verdict,
-          detail: `${p.case_id} (${p.channel}): ${diffCount} diff(s)`,
-        });
-      }
-    }
-  }
-  return rows;
+    return rows;
+  });
+}
+
+const TH = 'px-4 py-2.5 text-left align-bottom text-xs font-normal text-ash';
+const TD = 'px-4 py-3 align-top';
+
+function TableFrame({ minWidth, children }: { minWidth: string; children: ReactNode }) {
+  return (
+    <div className="overflow-x-auto border border-bone/15 bg-panel">
+      <table className={`w-full text-sm ${minWidth}`}>{children}</table>
+    </div>
+  );
+}
+
+/** Median with its recorded range; the bar compares medians within one module only. */
+function StatCell({
+  stat,
+  max,
+  format,
+}: {
+  stat: MedMinMaxStat;
+  max: number;
+  format: (value: string) => string;
+}) {
+  const share = max > 0 ? (Number(stat.median) / max) * 100 : 0;
+  return (
+    <td className={`${TD} whitespace-nowrap`}>
+      <span className="block font-mono text-bone">{format(stat.median)}</span>
+      <span aria-hidden="true" className="mt-1.5 block h-1 w-full bg-bone/10">
+        <span className="block h-full bg-bone/60" style={{ width: `${share}%` }} />
+      </span>
+      <span className="mt-1 block font-mono text-[11px] text-ash">
+        {stat.min === stat.max
+          ? 'same in every run'
+          : `${format(stat.min)} to ${format(stat.max)}`}
+      </span>
+    </td>
+  );
+}
+
+function RecordedModuleTable({ module }: { module: ModuleId }) {
+  const rows = EVAL_SNAPSHOT.baselineRuns.filter((row) => row.module === module);
+  const maxOf = (pick: (row: BaselineArmSnapshot) => MedMinMaxStat) =>
+    Math.max(...rows.map((row) => Number(pick(row).median)));
+  const maxWall = maxOf((row) => row.wallTimeMs);
+  const maxPrompt = maxOf((row) => row.promptTokens);
+  const maxCompletion = maxOf((row) => row.completionTokens);
+  const maxCost = maxOf((row) => row.costUsd);
+
+  return (
+    <section aria-label={`${module} recorded results`} className="space-y-3">
+      <h3 className="font-display text-xl font-bold text-bone">{module}</h3>
+      <TableFrame minWidth="min-w-[64rem]">
+        <thead className="border-b border-bone/15 bg-well">
+          <tr>
+            <th scope="col" className={TH}>Arm</th>
+            <th scope="col" className={TH}>Compiled and ran</th>
+            <th scope="col" className={TH}>Held-out matches</th>
+            <th scope="col" className={TH}>Retries</th>
+            <th scope="col" className={TH}>Run time</th>
+            <th scope="col" className={TH}>Prompt tokens</th>
+            <th scope="col" className={TH}>Completion tokens</th>
+            <th scope="col" className={TH}>List-price cost</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-bone/10">
+          {rows.map((row) => {
+            const matchedAll = Number(row.heldoutMatched.min) === row.heldoutTotal;
+            return (
+              <tr key={row.arm}>
+                <th scope="row" className={`${TD} w-56 text-left font-normal`}>
+                  <span className="font-mono text-base font-semibold text-bone">{row.arm}</span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-ash">
+                    {ARM_DESCRIPTION[row.arm]}
+                  </span>
+                </th>
+                <td
+                  className={`${TD} whitespace-nowrap font-mono ${row.passed === row.runs ? 'text-bone' : 'text-signal'}`}
+                >
+                  {row.passed} of {row.runs}
+                </td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  <span className={`font-mono ${matchedAll ? 'text-phosphor' : 'text-sodium'}`}>
+                    {row.heldoutMatched.median} of {row.heldoutTotal}
+                  </span>
+                  <span className="mt-1 block font-mono text-[11px] text-ash">
+                    {row.heldoutMatched.min === row.heldoutMatched.max
+                      ? 'same in every run'
+                      : `${row.heldoutMatched.min} to ${row.heldoutMatched.max}`}
+                  </span>
+                </td>
+                <td className={`${TD} whitespace-nowrap`}>
+                  <span className="font-mono text-bone">{row.retryCount.median}</span>
+                  {row.retryCount.min !== row.retryCount.max && (
+                    <span className="mt-1 block font-mono text-[11px] text-ash">
+                      {row.retryCount.min} to {row.retryCount.max}
+                    </span>
+                  )}
+                </td>
+                <StatCell
+                  stat={row.wallTimeMs}
+                  max={maxWall}
+                  format={(value) => formatDuration(Number(value))}
+                />
+                <StatCell stat={row.promptTokens} max={maxPrompt} format={formatInt} />
+                <StatCell stat={row.completionTokens} max={maxCompletion} format={formatInt} />
+                <StatCell stat={row.costUsd} max={maxCost} format={formatCost} />
+              </tr>
+            );
+          })}
+        </tbody>
+      </TableFrame>
+    </section>
+  );
+}
+
+function DatasetHeading({
+  id,
+  kind,
+  title,
+  children,
+  action,
+}: {
+  id: string;
+  kind: 'recorded' | 'live';
+  title: string;
+  children: ReactNode;
+  action?: ReactNode;
+}) {
+  const isRecorded = kind === 'recorded';
+  const Icon = isRecorded ? Archive : Database;
+  return (
+    <div
+      className={`flex flex-col gap-4 border-l-4 p-5 sm:flex-row sm:items-start sm:justify-between ${
+        isRecorded ? 'border-bone bg-bone/10' : 'border-cobalt bg-cobalt/10'
+      }`}
+    >
+      <div className="max-w-3xl">
+        <p
+          className={`flex items-center gap-2 text-xs font-semibold ${isRecorded ? 'text-bone' : 'text-cobalt'}`}
+        >
+          <Icon aria-hidden="true" className="h-4 w-4" />
+          {isRecorded ? 'Fixed snapshot in the repository' : 'Live from this backend'}
+        </p>
+        <h2 id={id} className="mt-1.5 font-display text-3xl font-bold text-bone">
+          {title}
+        </h2>
+        <div className="mt-2 text-sm leading-relaxed text-sand">{children}</div>
+      </div>
+      {action}
+    </div>
+  );
 }
 
 export interface BaselineShowdownPanelProps {
@@ -231,14 +269,11 @@ export interface BaselineShowdownPanelProps {
   } | null;
   onRefreshRuns: () => void;
   onDismissError: () => void;
-  onBackToOverview?: () => void;
-  onOpenWorkspaceForArm?: (arm: BaselineArm) => void;
 }
 
 /**
- * View 4 — Benchmark Analytics (Baseline Showdown B0 vs B1 vs B2) styled in
- * the cohesive burgundy & warm-champagne design system while preserving honest
- * evaluation snapshot distinction and live API run aggregation.
+ * View 4 — Benchmark Analytics. The recorded N=5 suite and the live database runs are
+ * different experiments, so they are shown as two datasets and no figure combines them.
  */
 export function BaselineShowdownPanel({
   runs,
@@ -246,484 +281,383 @@ export function BaselineShowdownPanel({
   runsError,
   onRefreshRuns,
   onDismissError,
-  onBackToOverview,
-  onOpenWorkspaceForArm,
 }: BaselineShowdownPanelProps) {
   const [showMutants, setShowMutants] = useState(false);
 
-  const armSummaries = useMemo(() => summarizeArms(runs), [runs]);
-  const failureRows = useMemo(() => collectFailureLog(runs), [runs]);
-
-  const maxTokens = Math.max(
-    1,
-    armSummaries.B0.totalTokens,
-    armSummaries.B1.totalTokens,
-    armSummaries.B2.totalTokens,
-  );
-  const maxWallMs = Math.max(
-    1,
-    armSummaries.B0.medianWallMs ?? 0,
-    armSummaries.B1.medianWallMs ?? 0,
-    armSummaries.B2.medianWallMs ?? 0,
-  );
-  const maxCostScaled = Math.max(
-    1,
-    armSummaries.B0.totalCostScaled,
-    armSummaries.B1.totalCostScaled,
-    armSummaries.B2.totalCostScaled,
-  );
-
+  const liveRows = useMemo(() => runs.map(toLiveRow), [runs]);
+  const liveFailures = useMemo(() => collectLiveFailures(runs), [runs]);
   const { mutationRun } = EVAL_SNAPSHOT;
-  const hasLiveRuns = runs.length > 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Analytics page header */}
-      <section className="cv-view-enter flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#6C151E]/80 backdrop-blur-md p-5 shadow-lg shadow-black/20 sm:flex-row sm:items-center sm:justify-between">
-        <div className="space-y-1.5">
-          {onBackToOverview && (
-            <button
-              type="button"
-              onClick={onBackToOverview}
-              className="inline-flex items-center gap-1 text-xs font-medium text-[#E6C6BF] transition hover:text-[#FFF9F2]"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Back to Overview
-            </button>
-          )}
-          <div className="flex flex-wrap items-center gap-2.5">
-            <BarChart3 className="h-5 w-5 text-[#F5DABF]" />
-            <h1 className="font-serif text-2xl font-semibold tracking-tight text-[#FFF9F2]">
-              Benchmark Analytics — Baseline Showdown (B0 vs. B1 vs. B2)
-            </h1>
-          </div>
-          <p className="text-xs text-[#E6C6BF]">
-            Compares observed parity, token usage, USD cost, median wall time, mutation kill rate,
-            and failure logs across baseline arms.
-          </p>
-        </div>
+    <div className="cv-view-enter flex flex-col gap-16">
+      <header>
+        <h1 className="font-display text-4xl font-bold text-bone sm:text-5xl">
+          Benchmark analytics
+        </h1>
+        <p className="mt-3 max-w-2xl text-base leading-relaxed text-sand">
+          This page holds two separate datasets. They ran under different conditions, so no figure
+          here combines them.
+        </p>
+        <nav aria-label="Datasets" className="mt-5 flex flex-wrap gap-3 text-sm font-medium">
+          <a
+            href="#recorded-benchmark"
+            className="inline-flex min-h-11 items-center gap-2 border border-bone/40 px-4 text-bone transition-colors hover:bg-bone/10"
+          >
+            <Archive aria-hidden="true" className="h-4 w-4" />
+            Repository benchmark baseline, {EVAL_SNAPSHOT.scoredRunsRecorded} runs
+          </a>
+          <a
+            href="#live-runs"
+            className="inline-flex min-h-11 items-center gap-2 border border-cobalt/50 px-4 text-cobalt transition-colors hover:bg-cobalt/10"
+          >
+            <Database aria-hidden="true" className="h-4 w-4" />
+            Live database runs, {plural(runs.length, 'run')}
+          </a>
+        </nav>
+      </header>
 
-        <button
-          type="button"
-          disabled={isLoadingRuns}
-          onClick={onRefreshRuns}
-          className="inline-flex w-fit items-center gap-1.5 rounded-lg bg-[#F5DABF] px-3.5 py-2 text-xs font-semibold text-[#4A0D15] shadow-sm transition hover:bg-[#FFEBD6] disabled:opacity-50"
+      {/* Dataset 1: recorded suite */}
+      <section aria-labelledby="recorded-benchmark" className="scroll-mt-20 space-y-8">
+        <DatasetHeading
+          id="recorded-benchmark"
+          kind="recorded"
+          title="Repository Benchmark Baseline"
         >
-          <RefreshCw className={`h-3.5 w-3.5 ${isLoadingRuns ? 'animate-spin' : ''}`} />
-          {isLoadingRuns ? 'Refreshing…' : 'Refresh Live Runs'}
-        </button>
-      </section>
-
-      {/* Data provenance strip distinguishing snapshot vs live API vs pending */}
-      <ScrollReveal direction="up" delayMs={80}>
-        <section aria-label="Benchmark Data Provenance" className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
-            <Database className="h-3.5 w-3.5 text-[#F5DABF]" />
-            Live Backend Runs
-          </div>
-          <div className="mt-1 font-mono text-lg font-semibold text-[#FFF9F2]">
-            {runs.length} run{runs.length === 1 ? '' : 's'}
-          </div>
-          <p className="mt-0.5 text-xs text-[#DFBDBA]">
-            Aggregated directly from <code className="font-mono text-[#F5DABF]">GET /api/runs</code>.
+          <p>
+            {EVAL_SNAPSHOT.scoredRunsRecorded} of {EVAL_SNAPSHOT.scoredRunsTarget} scored runs: 5
+            for each arm on each module. Large figures are medians, with the recorded range below.
+            The suite used {formatInt(String(EVAL_SNAPSHOT.totalPromptTokens))} prompt and{' '}
+            {formatInt(String(EVAL_SNAPSHOT.totalCompletionTokens))} completion tokens, a
+            list-price equivalent of {EVAL_SNAPSHOT.totalCostUsd}.
           </p>
-        </div>
-
-        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
-            <Clock className="h-3.5 w-3.5 text-amber-200" />
-            Scored Benchmark Snapshot
-          </div>
-          <div className="mt-1 font-mono text-lg font-semibold text-amber-200">
-            {EVAL_SNAPSHOT.scoredRunsRecorded} / {EVAL_SNAPSHOT.scoredRunsTarget} recorded
-          </div>
-          <p className="mt-0.5 text-xs text-[#DFBDBA]">
-            From <code className="font-mono text-[#F5DABF]">eval/RESULTS_REMEDIATION.md</code> ({EVAL_SNAPSHOT.protocolNote})
+          <p className="mt-2 text-xs text-ash">
+            Source:{' '}
+            <code className="break-all font-mono text-sand">eval/RESULTS_FINAL_REMEDIATION.md</code>
+            . It used fixed Stage 2 inputs, not generated ones.
           </p>
-        </div>
+        </DatasetHeading>
 
-        <div className="rounded-xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#CFA69F]">
-            <FlaskConical className="h-3.5 w-3.5 text-emerald-300" />
-            Verified Mutation Snapshot
-          </div>
-          <div className="mt-1 font-mono text-lg font-semibold text-emerald-200">
-            {mutationRun.cobolKilled}/{mutationRun.cobolTested} ({mutationRun.cobolKillRate})
-          </div>
-          <p className="mt-0.5 text-xs text-[#DFBDBA]">
-            From <code className="font-mono text-[#F5DABF]">reports/runs/mutation-intcalc-001.jsonl</code>.
-          </p>
-        </div>
+        <p className="max-w-3xl text-sm leading-relaxed text-sand">
+          <strong className="font-semibold text-bone">Compiling is not the same as matching.</strong>{' '}
+          &ldquo;Compiled and ran&rdquo; says only that the Java executed. &ldquo;Held-out
+          matches&rdquo; counts inputs the repair loop never saw where Java produced the same output
+          as COBOL.
+        </p>
+
+        {MODULES.map((module) => (
+          <RecordedModuleTable key={module} module={module} />
+        ))}
+
+        <section aria-labelledby="recorded-failures" className="space-y-3">
+          <h3 id="recorded-failures" className="font-display text-xl font-bold text-bone">
+            Recorded failures
+          </h3>
+          <TableFrame minWidth="min-w-[48rem]">
+            <thead className="border-b border-bone/15 bg-well">
+              <tr>
+                <th scope="col" className={TH}>Arm</th>
+                <th scope="col" className={TH}>Outcome</th>
+                <th scope="col" className={TH}>Runs</th>
+                <th scope="col" className={TH}>Detail</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-bone/10">
+              {EVAL_SNAPSHOT.failures.map((group) => (
+                <tr key={`${group.arm}-${group.status}`}>
+                  <th scope="row" className={`${TD} whitespace-nowrap text-left font-normal`}>
+                    <span className="font-mono font-semibold text-bone">{group.arm}</span>{' '}
+                    <span className="text-xs text-ash">{group.module}</span>
+                  </th>
+                  <td className={`${TD} whitespace-nowrap text-signal`}>
+                    {FAILURE_LABEL[group.status]}
+                  </td>
+                  <td className={`${TD} font-mono text-xs leading-relaxed text-sand`}>
+                    {group.runIds.map((runId) => (
+                      <span key={runId} className="block whitespace-nowrap">
+                        {runId}
+                      </span>
+                    ))}
+                  </td>
+                  <td className={`${TD} text-sm leading-relaxed text-sand`}>{group.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </TableFrame>
         </section>
-      </ScrollReveal>
 
-      {runsError && (
-        <InvalidInputState
-          status={runsError.status}
-          code={runsError.code}
-          message={runsError.message}
-          retryable={runsError.retryable}
-          attempt={runsError.attempt}
-          rawDetail={runsError.rawDetail}
-          onRetry={onRefreshRuns}
-          retryLabel="Retry GET /api/runs"
-          onReset={onDismissError}
-          resetLabel="Dismiss"
-        />
-      )}
-
-      <div
-        role="note"
-        className="flex items-start gap-3 rounded-xl border border-[#F5DABF]/25 bg-[#6C151E]/70 p-4 text-xs text-[#FFF9F2]"
-      >
-        <Clock className="mt-0.5 h-4 w-4 shrink-0 text-[#F5DABF]" />
-        <div className="space-y-1">
-          <p className="font-semibold">
-            {hasLiveRuns
-              ? `Showing ${runs.length} live run(s) from GET /api/runs (eval/RESULTS.md snapshot: ${EVAL_SNAPSHOT.scoredRunsRecorded}/${EVAL_SNAPSHOT.scoredRunsTarget} scored runs)`
-              : `Pending Phase 4B live N=5 runs (${EVAL_SNAPSHOT.scoredRunsRecorded} of ${EVAL_SNAPSHOT.scoredRunsTarget} scored runs recorded)`}
-          </p>
-          <p className="text-[#E6C6BF]">
-            No synthetic B0/B1/B2 scores are shown here. Execute runs in Verification Workspace or
-            load live backend runs to populate baseline comparisons.
-          </p>
-        </div>
-      </div>
-
-      {/* Arm Comparison Cards */}
-      <section aria-label="Baseline Arm Summary Cards" className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        {ARMS.map(({ arm, title, subtitle }, idx) => {
-          const s = armSummaries[arm];
-          const armDir = idx === 0 ? 'left' : idx === 2 ? 'right' : 'up';
-          return (
-            <ScrollReveal key={arm} direction={armDir} delayMs={idx * 100}>
-              <article
-                className="flex h-full flex-col justify-between gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15 transition-all duration-300 hover:-translate-y-1 hover:border-[#F5DABF]/35"
-              >
-              <div className="space-y-3">
-                <div className="flex items-start justify-between gap-2 border-b border-[#F5DABF]/15 pb-3">
-                  <div>
-                    <h2 className="text-sm font-semibold text-[#FFF9F2]">{title}</h2>
-                    <p className="mt-0.5 text-xs text-[#DFBDBA]">{subtitle}</p>
-                  </div>
-                  <span
-                    className={`shrink-0 rounded-full border px-2.5 py-0.5 font-mono text-[11px] font-medium ${
-                      s.totalRuns > 0
-                        ? 'border-emerald-400/35 bg-[#0F3D3A] text-emerald-200'
-                        : 'border-amber-300/35 bg-[#5C2511] text-amber-200'
+        <section aria-labelledby="recorded-predictions" className="space-y-3">
+          <h3 id="recorded-predictions" className="font-display text-xl font-bold text-bone">
+            Stage 2 predictions beside final parity
+          </h3>
+          <FeatureStatusNote feature="stage2Predictions" />
+          <FeatureStatusNote feature="intcalcParity" />
+          <TableFrame minWidth="min-w-[48rem]">
+            <thead className="border-b border-bone/15 bg-well">
+              <tr>
+                <th scope="col" className={TH}>B2 run</th>
+                <th scope="col" className={TH}>Predictions matching COBOL</th>
+                <th scope="col" className={TH}>Java matching COBOL, held-out</th>
+                <th scope="col" className={TH}>Repairs</th>
+                <th scope="col" className={TH}>Outcome</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-bone/10">
+              {EVAL_SNAPSHOT.stage2Predictions.map((row) => (
+                <tr key={row.runId}>
+                  <th
+                    scope="row"
+                    className="whitespace-nowrap px-4 py-2 text-left font-mono text-xs font-normal text-bone"
+                  >
+                    {row.runId}
+                  </th>
+                  <td className="px-4 py-2 font-mono text-sand">
+                    {row.predicted} of {row.cases}
+                  </td>
+                  <td
+                    className={`px-4 py-2 font-mono ${
+                      row.heldoutMatched === row.heldoutTotal ? 'text-phosphor' : 'text-signal'
                     }`}
                   >
-                    {s.totalRuns > 0 ? `${s.totalRuns} run${s.totalRuns === 1 ? '' : 's'}` : 'Pending'}
-                  </span>
-                </div>
-
-                <dl className="grid grid-cols-2 gap-2.5 text-xs">
-                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
-                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">Observed Parity</dt>
-                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
-                      {s.parityPercent !== null
-                        ? `${s.parityPercent}% (${s.parityMatched}/${s.parityTotal})`
-                        : 'Unavailable'}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
-                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">
-                      Median Wall Time
-                    </dt>
-                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
-                      {s.medianWallMs !== null ? `${s.medianWallMs} ms` : 'Unavailable'}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
-                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">Total Tokens</dt>
-                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
-                      {s.totalRuns > 0 ? s.totalTokens.toLocaleString() : '0'}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-2.5">
-                    <dt className="font-mono text-[10px] uppercase text-[#CFA69F]">
-                      Est. Cost (USD)
-                    </dt>
-                    <dd className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
-                      ${s.totalCostUsd}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-
-              <div className="space-y-3 border-t border-[#F5DABF]/15 pt-3">
-                <div className="flex items-center justify-between font-mono text-[11px] text-[#CFA69F]">
-                  <span>Completed: {s.completedRuns}</span>
-                  <span>Failed: {s.failedRuns}</span>
-                  <span>Repairs: {s.totalRepairs}</span>
-                </div>
-
-                {onOpenWorkspaceForArm && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenWorkspaceForArm(arm)}
-                    className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-[#F5DABF] px-3 py-2 text-xs font-semibold text-[#4A0D15] transition hover:bg-[#FFEBD6]"
+                    {row.heldoutMatched} of {row.heldoutTotal}
+                  </td>
+                  <td className="px-4 py-2 font-mono text-sand">{row.repairs}</td>
+                  <td
+                    className={`px-4 py-2 ${row.outcome === 'escalated' ? 'text-signal' : 'text-sand'}`}
                   >
-                    <Play className="h-3 w-3" />
-                    Configure {arm} in Workspace
-                  </button>
-                )}
-              </div>
-              </article>
-            </ScrollReveal>
-          );
-        })}
-      </section>
-
-      {/* Comparison Charts */}
-      <ScrollReveal direction="up" delayMs={80}>
-        <section
-          aria-label="Baseline Comparison Charts"
-          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
-        >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sm font-semibold text-[#FFF9F2]">
-              Observed Arm Comparison Charts
-            </h2>
-            <p className="text-xs text-[#DFBDBA]">
-              Computed strictly from live <code className="font-mono text-[#F5DABF]">GET /api/runs</code> responses.
-            </p>
-          </div>
-          <span className="rounded-full border border-[#F5DABF]/20 bg-[#3D0910] px-2.5 py-0.5 font-mono text-[11px] text-[#E6C6BF]">
-            Live dataset: {runs.length} run{runs.length === 1 ? '' : 's'}
-          </span>
-        </div>
-
-        {!hasLiveRuns ? (
-          <EmptyState
-            title="Live benchmark data unavailable (0 runs returned)"
-            description="No live B0, B1, or B2 runs have been returned by GET /api/runs yet. Charts populate automatically once verification runs are executed."
-          />
-        ) : (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
-              <div className="text-xs font-semibold text-[#FFF9F2]">Observed Parity (%)</div>
-              {ARMS.map(({ arm, barColor }) => {
-                const pct = armSummaries[arm].parityPercent;
-                return (
-                  <div key={`parity-${arm}`} className="space-y-1">
-                    <div className="flex justify-between font-mono text-xs text-[#E6C6BF]">
-                      <span className="font-semibold text-[#FFF9F2]">{arm}</span>
-                      <span>{pct !== null ? `${pct}%` : 'N/A'}</span>
-                    </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#2E070C]">
-                      <div
-                        className={`h-full rounded-full transition-all ${barColor}`}
-                        style={{ width: `${pct ?? 0}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFF9F2]">
-                <Coins className="h-3.5 w-3.5 text-amber-200" />
-                <span>Tokens &amp; List-Price Cost (USD)</span>
-              </div>
-              {ARMS.map(({ arm, barColor }) => {
-                const s = armSummaries[arm];
-                const widthPct =
-                  s.totalTokens > 0
-                    ? Math.max(4, Math.round((s.totalTokens / maxTokens) * 100))
-                    : s.totalCostScaled > 0
-                      ? Math.max(4, Math.round((s.totalCostScaled / maxCostScaled) * 100))
-                      : 0;
-                return (
-                  <div key={`tokens-${arm}`} className="space-y-1">
-                    <div className="flex justify-between font-mono text-xs text-[#E6C6BF]">
-                      <span className="font-semibold text-[#FFF9F2]">{arm}</span>
-                      <span>
-                        {s.totalTokens.toLocaleString()} tok · ${s.totalCostUsd}
-                      </span>
-                    </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#2E070C]">
-                      <div
-                        className={`h-full rounded-full transition-all ${barColor}`}
-                        style={{ width: `${widthPct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="space-y-3 rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-4">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#FFF9F2]">
-                <Clock className="h-3.5 w-3.5 text-[#F5DABF]" />
-                <span>Median Wall Time (ms)</span>
-              </div>
-              {ARMS.map(({ arm, barColor }) => {
-                const wall = armSummaries[arm].medianWallMs;
-                const widthPct =
-                  wall !== null && wall > 0 ? Math.max(4, Math.round((wall / maxWallMs) * 100)) : 0;
-                return (
-                  <div key={`wall-${arm}`} className="space-y-1">
-                    <div className="flex justify-between font-mono text-xs text-[#E6C6BF]">
-                      <span className="font-semibold text-[#FFF9F2]">{arm}</span>
-                      <span>{wall !== null ? `${wall} ms` : 'N/A'}</span>
-                    </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-[#2E070C]">
-                      <div
-                        className={`h-full rounded-full transition-all ${barColor}`}
-                        style={{ width: `${widthPct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        )}
+                    {OUTCOME_LABEL[row.outcome]}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </TableFrame>
         </section>
-      </ScrollReveal>
 
-      {/* Verified Mutation Testing Results */}
-      <ScrollReveal direction="up" delayMs={100}>
-        <section
-          aria-label="Verified Mutation Testing Results"
-          className="flex flex-col gap-4 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
-        >
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2.5">
-            <FlaskConical className="h-4 w-4 text-emerald-300" />
-            <div>
-              <h2 className="text-sm font-semibold text-[#FFF9F2]">
-                Mutation Testing Results ({mutationRun.runId})
-              </h2>
-              <p className="text-xs text-[#DFBDBA]">
-                Repository snapshot from <code className="font-mono text-[#F5DABF]">eval/RESULTS_REMEDIATION.md</code> and{' '}
-                <code className="font-mono text-[#F5DABF]">reports/runs/remediation/rem-mutation-intcalc.jsonl</code>
-              </p>
-            </div>
+        <section aria-labelledby="recorded-mutation" className="space-y-3">
+          <h3 id="recorded-mutation" className="font-display text-xl font-bold text-bone">
+            Mutation testing
+          </h3>
+          <p className="max-w-3xl text-sm leading-relaxed text-sand">
+            Small faults are planted in the code to see whether the tests notice. The Java kill rate
+            is well below the COBOL one, so many planted Java faults went undetected.
+          </p>
+          <div className="grid gap-4 lg:grid-cols-2">
+            {EVAL_SNAPSHOT.mutationByModule.map((row) => (
+              <article key={row.module} className="min-w-0 border border-bone/15 bg-panel p-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <h4 className="text-base font-semibold text-bone">{row.module}</h4>
+                  <span className="font-mono text-xs text-ash">{plural(row.cases, 'test case')}</span>
+                </div>
+                <dl className="mt-4 space-y-4">
+                  {[
+                    {
+                      label: 'COBOL faults detected',
+                      killed: row.cobolKilled,
+                      tested: row.cobolTested,
+                      bar: 'bg-phosphor',
+                      note:
+                        row.cobolInvalid === 0
+                          ? 'No invalid mutants'
+                          : `${plural(row.cobolInvalid, 'invalid mutant')} excluded`,
+                    },
+                    {
+                      label: 'Java faults detected (PIT)',
+                      killed: row.javaKilled,
+                      tested: row.javaTested,
+                      bar: 'bg-cobalt',
+                      note: `${row.javaSurvived} survived, ${row.javaNoCoverage} never executed`,
+                    },
+                  ].map((item) => (
+                    <div key={item.label}>
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                        <dt className="text-sm text-sand">{item.label}</dt>
+                        <dd className="font-mono text-sm text-bone">
+                          {item.killed} of {item.tested}
+                          <span className="ml-2 text-ash">
+                            {((item.killed / item.tested) * 100).toFixed(1)}%
+                          </span>
+                        </dd>
+                      </div>
+                      <div aria-hidden="true" className="mt-1.5 h-1.5 bg-bone/10">
+                        <div
+                          className={`h-full ${item.bar}`}
+                          style={{ width: `${(item.killed / item.tested) * 100}%` }}
+                        />
+                      </div>
+                      <p className="mt-1 text-xs text-ash">{item.note}</p>
+                    </div>
+                  ))}
+                </dl>
+                <p className="mt-4 break-words border-t border-bone/10 pt-3 text-xs leading-relaxed text-ash">
+                  PIT operators:{' '}
+                  <span className="font-mono">{row.javaMutators.split(',').join(', ')}</span>
+                </p>
+              </article>
+            ))}
           </div>
 
-          <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-[#0F3D3A] px-3 py-1 font-mono text-xs font-semibold text-emerald-200">
-            <ShieldCheck className="h-3.5 w-3.5" />
-            COBOL Kill Rate: {mutationRun.cobolKilled}/{mutationRun.cobolTested} (
-            {mutationRun.cobolKillRate})
-          </span>
-        </div>
-
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
-            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Module</div>
-            <div className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
-              {mutationRun.module}
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
-            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">
-              COBOL Killed / Tested
-            </div>
-            <div className="mt-0.5 font-mono text-sm font-semibold text-emerald-200">
-              {mutationRun.cobolKilled} / {mutationRun.cobolTested} (invalid:{' '}
-              {mutationRun.cobolInvalid})
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
-            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Fixture Cases</div>
-            <div className="mt-0.5 font-mono text-sm font-semibold text-[#FFF9F2]">
-              {mutationRun.cases} cases
-            </div>
-          </div>
-          <div className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] p-3">
-            <div className="font-mono text-[10px] uppercase text-[#CFA69F]">Java PIT Kill Rate</div>
-            <div className="mt-0.5 font-mono text-xs font-semibold text-amber-200">
-              {mutationRun.javaKillRateLabel}
-            </div>
-          </div>
-        </div>
-
-        <div>
           <button
             type="button"
+            aria-expanded={showMutants}
             onClick={() => setShowMutants((prev) => !prev)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#F5DABF]/25 bg-[#560F16] px-3 py-1.5 text-xs font-medium text-[#FFF9F2] transition hover:bg-[#6C151E]"
+            className="inline-flex min-h-10 items-center gap-1.5 border border-bone/25 bg-panel px-3 text-xs font-medium text-bone transition-colors hover:bg-raised"
           >
-            {showMutants ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-            {showMutants ? 'Hide' : 'Show'} {mutationRun.mutants.length} COBOL Mutants (M-001..M-018)
+            {showMutants ? (
+              <ChevronUp aria-hidden="true" className="h-3.5 w-3.5" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="h-3.5 w-3.5" />
+            )}
+            {showMutants ? 'Hide' : 'Show'} the {plural(mutationRun.mutants.length, 'INTCALC COBOL mutant')}
           </button>
-
           {showMutants && (
-            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-6">
+            <ul className="grid grid-cols-2 gap-px border border-bone/15 bg-bone/15 sm:grid-cols-3 lg:grid-cols-6">
               {mutationRun.mutants.map((item) => (
-                <div
-                  key={item.mutant}
-                  className="rounded-lg border border-emerald-400/30 bg-[#0F3D3A]/80 px-2.5 py-2 font-mono text-[11px]"
-                >
-                  <div className="flex items-center justify-between text-emerald-200">
-                    <span className="font-semibold">{item.mutant}</span>
-                    <span>{item.outcome}</span>
-                  </div>
-                  <div className="mt-0.5 truncate text-[10px] text-emerald-100/75">
-                    {item.killedBy}
-                  </div>
-                </div>
+                <li key={item.mutant} className="min-w-0 bg-panel px-3 py-2 font-mono text-[11px]">
+                  <span className="flex justify-between gap-2 text-bone">
+                    {item.mutant}
+                    <span className="text-phosphor">{item.outcome}</span>
+                  </span>
+                  <span className="mt-0.5 block break-words text-ash">{item.killedBy}</span>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
-        </div>
         </section>
-      </ScrollReveal>
+      </section>
 
-      {/* Honest Failure Log */}
-      <ScrollReveal direction="up" delayMs={120}>
-        <section
-          aria-label="Honest Failure Log"
-          className="flex flex-col gap-3 rounded-2xl border border-[#F5DABF]/15 bg-[#560F16]/80 backdrop-blur-md p-5 shadow-lg shadow-black/15"
+      {/* Dataset 2: live database */}
+      <section aria-labelledby="live-runs" className="scroll-mt-20 space-y-6">
+        <DatasetHeading
+          id="live-runs"
+          kind="live"
+          title="Live Database Runs"
+          action={
+            <button
+              type="button"
+              disabled={isLoadingRuns}
+              onClick={onRefreshRuns}
+              className="inline-flex min-h-10 w-fit shrink-0 items-center gap-1.5 border border-cobalt/50 px-3.5 text-xs font-semibold text-cobalt transition-colors hover:bg-cobalt/15 disabled:opacity-50"
+            >
+              <RefreshCw
+                aria-hidden="true"
+                className={`h-3.5 w-3.5 ${isLoadingRuns ? 'animate-spin' : ''}`}
+              />
+              {isLoadingRuns ? 'Refreshing…' : 'Refresh live runs'}
+            </button>
+          }
         >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4 text-rose-300" />
-            <h2 className="text-sm font-semibold text-[#FFF9F2]">Honest Failure Log</h2>
-          </div>
-          <span className="font-mono text-xs text-[#CFA69F]">
-            {failureRows.length} event{failureRows.length === 1 ? '' : 's'}
-          </span>
-        </div>
-
-        {failureRows.length === 0 ? (
-          <p className="rounded-xl border border-[#F5DABF]/15 bg-[#3D0910] px-3.5 py-2.5 text-xs text-[#DFBDBA]">
-            No live failures recorded yet (<code className="font-mono text-[#F5DABF]">eval/RESULTS.md</code> records
-            0 of 30 scored runs).
+          <p>
+            Every run saved by this installation, read from{' '}
+            <code className="font-mono text-xs text-bone">GET /api/runs</code>. Some may predate
+            later fixes. Matches here include inputs the repair loop could see, so do not read them
+            against the held-out figures above.
           </p>
-        ) : (
-          <div className="overflow-x-auto rounded-xl border border-[#F5DABF]/15 bg-[#33080D]">
-            <table className="w-full text-left font-mono text-xs">
-              <thead className="border-b border-[#F5DABF]/15 bg-[#2A060A] text-[11px] uppercase text-[#CFA69F]">
-                <tr>
-                  <th className="px-3 py-2">Arm</th>
-                  <th className="px-3 py-2">Module</th>
-                  <th className="px-3 py-2">Run ID</th>
-                  <th className="px-3 py-2">Failure Kind</th>
-                  <th className="px-3 py-2">Detail</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F5DABF]/10 text-[#FFF9F2]">
-                {failureRows.map((row, idx) => (
-                  <tr key={`${row.runId}-${row.kind}-${idx}`}>
-                    <td className="px-3 py-2 font-semibold">{row.arm}</td>
-                    <td className="px-3 py-2">{row.module}</td>
-                    <td className="px-3 py-2 text-[#CFA69F]">{row.runId}</td>
-                    <td className="px-3 py-2 font-medium text-rose-200">{row.kind}</td>
-                    <td className="px-3 py-2 text-[#E6C6BF]">{row.detail}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+        </DatasetHeading>
+
+        <FeatureStatusNote feature="liveBaselineArm" />
+
+        {runsError && (
+          <InvalidInputState
+            status={runsError.status}
+            code={runsError.code}
+            message={runsError.message}
+            retryable={runsError.retryable}
+            attempt={runsError.attempt}
+            rawDetail={runsError.rawDetail}
+            onRetry={onRefreshRuns}
+            retryLabel="Retry loading runs"
+            onReset={onDismissError}
+            resetLabel="Dismiss"
+          />
         )}
-        </section>
-      </ScrollReveal>
+
+        {liveRows.length === 0 ? (
+          !runsError && (
+            <EmptyState
+              title={isLoadingRuns ? 'Loading live runs…' : 'No live runs saved yet'}
+              description="Run a module in the Verification Workspace to record one. The repository benchmark above does not depend on this."
+            />
+          )
+        ) : (
+          <TableFrame minWidth="min-w-[64rem]">
+            <thead className="border-b border-bone/15 bg-well">
+              <tr>
+                <th scope="col" className={TH}>Run</th>
+                <th scope="col" className={TH}>Started</th>
+                <th scope="col" className={TH}>Module</th>
+                <th scope="col" className={TH}>Arm label</th>
+                <th scope="col" className={TH}>Status</th>
+                <th scope="col" className={TH}>All inputs matched</th>
+                <th scope="col" className={TH}>Repairs</th>
+                <th scope="col" className={TH}>Model time</th>
+                <th scope="col" className={TH}>Tokens</th>
+                <th scope="col" className={TH}>List-price cost</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-bone/10 whitespace-nowrap font-mono text-xs text-sand">
+              {liveRows.map(({ run, matched, compared, tokens, costMicros, modelMs }) => (
+                <tr key={run.run_id}>
+                  <th scope="row" title={run.run_id} className={`${TD} text-left font-normal text-bone`}>
+                    {run.run_id.slice(0, 8)}
+                  </th>
+                  <td className={`${TD} font-sans`}>{new Date(run.created_at).toLocaleString()}</td>
+                  <td className={`${TD} text-bone`}>{run.module}</td>
+                  <td className={TD}>{run.baseline}</td>
+                  <td className={TD}>{run.status}</td>
+                  <td
+                    className={`${TD} ${
+                      compared === 0 ? 'text-ash' : matched === compared ? 'text-phosphor' : 'text-sodium'
+                    }`}
+                  >
+                    {compared === 0 ? 'None compared' : `${matched} of ${compared}`}
+                  </td>
+                  <td className={TD}>{run.repair_attempts ?? 0}</td>
+                  <td className={TD}>{modelMs > 0 ? formatDuration(modelMs) : 'None'}</td>
+                  <td className={TD}>{tokens.toLocaleString('en-US')}</td>
+                  <td className={TD}>${(costMicros / 1_000_000).toFixed(6)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </TableFrame>
+        )}
+
+        {liveRows.length > 0 && (
+          <section aria-labelledby="live-failures" className="space-y-3">
+            <h3 id="live-failures" className="font-display text-xl font-bold text-bone">
+              Live failures
+            </h3>
+            {liveFailures.length === 0 ? (
+              <p className="text-sm text-sand">No saved run reports a failed or differing result.</p>
+            ) : (
+              <TableFrame minWidth="min-w-[44rem]">
+                <thead className="border-b border-bone/15 bg-well">
+                  <tr>
+                    <th scope="col" className={TH}>Run</th>
+                    <th scope="col" className={TH}>Module</th>
+                    <th scope="col" className={TH}>Outcome</th>
+                    <th scope="col" className={TH}>Detail</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-bone/10">
+                  {liveFailures.map((row, idx) => (
+                    <tr key={`${row.runId}-${idx}`}>
+                      <th
+                        scope="row"
+                        title={row.runId}
+                        className={`${TD} text-left font-mono text-xs font-normal text-bone`}
+                      >
+                        {row.runId.slice(0, 8)}
+                      </th>
+                      <td className={`${TD} font-mono text-xs text-sand`}>{row.module}</td>
+                      <td className={`${TD} text-signal`}>{FAILURE_LABEL[row.kind] ?? row.kind}</td>
+                      <td className={`${TD} text-sand`}>{row.detail}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </TableFrame>
+            )}
+          </section>
+        )}
+      </section>
     </div>
   );
 }
