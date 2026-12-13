@@ -229,29 +229,25 @@ def compute_traceability_coverage(
     }
 
 
-def persist_run_artifacts(
+def _dump_json(path: Path, obj: Any) -> None:
+    path.write_text(json.dumps(obj, indent=2, default=str) + "\n", encoding="utf-8")
+
+
+def persist_stage_evidence(
     *,
     run_id: str,
-    module: str,
     rules: Sequence[ExtractedRule],
     stage2_outcome: Any | None,
-    stage3_outcome: Any,
-    token_ledger: Sequence[TokenLedgerEntry],
-    audit_head_hash: str | None,
     repo_root: Path | None = None,
-    samples_dir: Path | None = None,
 ) -> Path:
-    """Persist structured JSON/Java/trace artifacts for a completed pipeline run."""
+    """Write the Stage 1 and Stage 2 evidence. Called after each stage, so a later failure keeps it."""
     run_dir = resolve_artifacts_dir(repo_root) / str(run_id)
     run_dir.mkdir(parents=True, exist_ok=True)
 
-    def _dump_json(name: str, obj: Any) -> None:
-        (run_dir / name).write_text(json.dumps(obj, indent=2, default=str) + "\n", encoding="utf-8")
-
-    _dump_json("stage1_rules.json", [r.model_dump(mode="json") for r in rules])
+    _dump_json(run_dir / "stage1_rules.json", [r.model_dump(mode="json") for r in rules])
     if stage2_outcome is not None:
         _dump_json(
-            "stage2_outcome.json",
+            run_dir / "stage2_outcome.json",
             stage2_outcome.model_dump(mode="json") if hasattr(stage2_outcome, "model_dump") else stage2_outcome,
         )
         trace_events = getattr(stage2_outcome, "trace_events", None) or []
@@ -266,10 +262,29 @@ def persist_run_artifacts(
             )
         raw_traces = getattr(stage2_outcome, "raw_traces", None) or {}
         if raw_traces:
-            _dump_json("stage2_raw_traces.json", raw_traces)
+            _dump_json(run_dir / "stage2_raw_traces.json", raw_traces)
+    return run_dir
+
+
+def persist_run_artifacts(
+    *,
+    run_id: str,
+    module: str,
+    rules: Sequence[ExtractedRule],
+    stage2_outcome: Any | None,
+    stage3_outcome: Any,
+    token_ledger: Sequence[TokenLedgerEntry],
+    audit_head_hash: str | None,
+    repo_root: Path | None = None,
+    samples_dir: Path | None = None,
+) -> Path:
+    """Persist structured JSON/Java/trace artifacts for a completed pipeline run."""
+    run_dir = persist_stage_evidence(
+        run_id=run_id, rules=rules, stage2_outcome=stage2_outcome, repo_root=repo_root
+    )
 
     _dump_json(
-        "traceability_report.json",
+        run_dir / "traceability_report.json",
         compute_traceability_coverage(
             module=module,
             rules=rules,
@@ -286,12 +301,12 @@ def persist_run_artifacts(
     if getattr(stage3_outcome, "changes", None):
         (run_dir / "final_translation.java").write_text(stage3_outcome.changes[0].java_code, encoding="utf-8")
         _dump_json(
-            "parity_results.json",
+            run_dir / "parity_results.json",
             [p.model_dump(mode="json") for c in stage3_outcome.changes for p in c.parity_results],
         )
 
     _dump_json(
-        "repair_history.json",
+        run_dir / "repair_history.json",
         {
             "repair_attempts": getattr(stage3_outcome, "repair_attempts", 0),
             "rollbacks": getattr(stage3_outcome, "rollbacks", 0),
@@ -303,9 +318,9 @@ def persist_run_artifacts(
             "repair_prompts": list(getattr(stage3_outcome, "repair_prompts", [])),
         },
     )
-    _dump_json("token_ledger.json", [e.model_dump(mode="json") for e in token_ledger])
+    _dump_json(run_dir / "token_ledger.json", [e.model_dump(mode="json") for e in token_ledger])
     _dump_json(
-        "manifest.json",
+        run_dir / "manifest.json",
         {
             "run_id": str(run_id),
             "module": module,

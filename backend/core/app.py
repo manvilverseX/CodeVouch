@@ -49,6 +49,7 @@ from backend.core.evidence import (
     fixture_evidence,
     module_source_digest,
     persist_run_artifacts,
+    persist_stage_evidence,
     rules_digest,
     sha256_canonical,
     sha256_text,
@@ -65,6 +66,7 @@ from backend.stages.stage2_tests import (
 )
 from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify_detailed
 
+logging.basicConfig(level=logging.INFO)  # includes one line per Gemini request, with model and HTTP status
 logger = logging.getLogger("codevouch.api")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -281,13 +283,22 @@ def create_app(
 
         Problems here are logged, never raised, so the caller still reports the original error.
         """
+        run = runs_store.get(run.run_id, run)  # carries the rules if Stage 1 finished
+        usage = [e for e in active_gemini.ledger if e.run_id == str(run.run_id)]
         update: dict[str, Any] = {"status": RunStatus.FAILED, "updated_at": datetime.now(timezone.utc)}
+        if usage:
+            update["token_ledger"] = usage
         try:
             _ensure_sqlite_tables()
             ev = append_event(
                 str(run.run_id),
                 "run_failed",
-                {"module": run.module, "error_code": code, "message": message[:500]},
+                {
+                    "module": run.module,
+                    "error_code": code,
+                    "message": message[:500],
+                    "token_ledger": [e.model_dump(mode="json") for e in usage],
+                },
             )
             update.update(audit_head_hash=ev.event_hash, audit_event_count=(ev.seq or 0) + 1)
         except Exception:
@@ -511,6 +522,9 @@ def create_app(
         )
         rules = stage1_outcome.rules
         stage1_ledger = stage1_outcome.ledger_entry
+        # Saved stage by stage, so a later failure does not lose evidence that was already paid for.
+        _save_run(run.model_copy(update={"rules": rules}))
+        persist_stage_evidence(run_id=run_id_str, rules=rules, stage2_outcome=None, repo_root=REPO_ROOT)
 
         # C15: Stage 2 characterizes the repair split only; held-out inputs never reach a prompt
         # before Stage 3 has finished.
@@ -535,6 +549,10 @@ def create_app(
                     fx for fx in stage2_outcome.generated_fixtures if fx.case_id not in existing_ids
                 ]
                 run_fixtures_store[run_id] = fixtures
+
+            persist_stage_evidence(
+                run_id=run_id_str, rules=rules, stage2_outcome=stage2_outcome, repo_root=REPO_ROOT
+            )
 
         stage2_context = format_stage2_counterexamples(stage2_outcome) if stage2_outcome is not None else ""
         stage3_outcome = translate_and_verify_detailed(

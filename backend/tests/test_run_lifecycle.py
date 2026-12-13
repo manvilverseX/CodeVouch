@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import json
 import threading
 from pathlib import Path
 
@@ -70,6 +71,39 @@ def test_failed_run_is_saved_as_failed_and_can_be_executed_again(db_url: str) ->
 
     assert client.post(f"/api/runs/{run_id}/execute").status_code == 200
     assert client.get(f"/api/runs/{run_id}").json()["status"] == "completed"
+
+
+def test_failure_after_stage1_keeps_the_rules_and_token_usage(db_url: str, tmp_path: Path) -> None:
+    good, _ = _make_client()
+    rule = {
+        "statement": "Dispatches by LS-FUNCTION-CODE.",
+        "category": "validation",
+        "lines": [{"file": "VALENGN.cbl", "start": 159, "end": 175}],
+    }
+    rules_reply = json.dumps({"rules": [rule]})
+    calls: list[str] = []
+
+    def fails_after_stage1(_model: str, prompt: str, *_rest: object) -> tuple[str, int, int]:
+        calls.append(prompt)
+        if len(calls) == 1:
+            return rules_reply, 100, 20
+        raise RuntimeError("model offline")
+
+    app = create_app(
+        gemini_client=GeminiClient(sdk_caller=fails_after_stage1, sleep_fn=lambda _: None),
+        sandbox_client=SandboxClient(handler=_ok_sandbox),
+    )
+    client = TestClient(app)
+    run_id = _run(client)
+    assert client.post(f"/api/runs/{run_id}/execute", json={"compare_legacy": False}).status_code == 502
+
+    saved = good.get(f"/api/runs/{run_id}").json()
+    assert saved["status"] == "failed"
+    assert len(saved["rules"]) == 1
+    assert [(e["stage"], e["prompt_tokens"]) for e in saved["token_ledger"]] == [("stage1", 100)]
+    event = good.get(f"/api/runs/{run_id}/audit").json()["events"][-1]
+    assert event["payload"]["token_ledger"][0]["completion_tokens"] == 20
+    assert (tmp_path / "artifacts" / run_id / "stage1_rules.json").is_file()
 
 
 def test_completed_run_is_not_executed_again(db_url: str) -> None:

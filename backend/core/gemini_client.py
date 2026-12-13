@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import time
 from dataclasses import dataclass
@@ -17,6 +18,7 @@ from backend.core.contracts import FaultMode, TokenLedgerEntry
 
 DEFAULT_MODEL = "gemini-2.5-flash"
 DEFAULT_TIMEOUT_S = 180.0
+logger = logging.getLogger(__name__)
 # A real rate limit needs seconds to clear; simulated C12 faults keep the short test backoff.
 REAL_BACKOFF_BASE_S = 1.0
 PLACEHOLDER_API_KEY = "your_gemini_api_key_here"
@@ -232,6 +234,7 @@ class GeminiClient:
                 http_options={"timeout": self._get_timeout_ms()},
             ),
         )
+        logger.info("Gemini requested model=%s served model=%s", model, getattr(response, "model_version", None))
         text = getattr(response, "text", "") or ""
         usage = getattr(response, "usage_metadata", None)
         prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
