@@ -46,6 +46,7 @@ services:
       APP_DATABASE_URL: ${APP_DATABASE_URL:-postgresql://codevouch:codevouch@db:5432/codevouch_app}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      REQUIRE_USER_KEY: ${REQUIRE_USER_KEY:-false}
       GEMINI_PROVIDER: ${GEMINI_PROVIDER:-gemini_api}
       GEMINI_MODEL_STAGE1: ${GEMINI_MODEL_STAGE1:-gemini-2.5-flash}
       GEMINI_MODEL_STAGE3: ${GEMINI_MODEL_STAGE3:-gemini-2.5-flash}

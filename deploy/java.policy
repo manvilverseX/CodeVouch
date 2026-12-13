@@ -1,0 +1,8 @@
+// Permissions for Java written by the model or by a visitor: its own folder, and nothing else.
+// No network, no other programs, no files outside the job.
+grant {
+  permission java.io.FilePermission "${codevouch.workdir}", "read";
+  permission java.io.FilePermission "${codevouch.workdir}/-", "read,write,delete";
+  permission java.util.PropertyPermission "*", "read";
+  permission java.lang.RuntimePermission "getenv.AS_OF_DATE";
+};

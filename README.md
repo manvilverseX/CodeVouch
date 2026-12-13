@@ -127,6 +127,12 @@ Reproducible offline via `python -m eval.run_benchmark --replay --runs-dir repor
 Five runs on two programs with 3 and 2 held-out inputs is a small sample. It describes these runs and does
 not predict other programs. [Earlier suites](docs/BENCHMARK_HISTORY.md) are kept in full.
 
+## Public site
+
+[`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) explains how to put CodeVouch online. The page runs on Vercel and the
+API runs from one image, [`deploy/Dockerfile`](deploy/Dockerfile). The server has no Gemini key: each visitor adds
+their own. It is sent with a live run, and is never saved or logged.
+
 ## Limits
 
 - **INTCALC varies between runs.** 4 of 5 recorded B2 runs matched all 3 held-out inputs. One used its 3
@@ -152,7 +158,8 @@ not predict other programs. [Earlier suites](docs/BENCHMARK_HISTORY.md) are kept
   The translator does not produce a line map.
 - **The B0/B1/B2 choice on a live run is only a label.** Every live run uses the full pipeline.
 - **Java mutation scores are low** (43% and 59%), so the inputs would miss some bugs in the Java.
-- **There is no login.** Do not expose the API to a network you do not trust.
+- **There is no login.** Do not expose the local setup. The public image needs no login to be safe for your key,
+  but every visitor can see and review every run on that site.
 - **Next.js 14 has open security advisories** that are fixed only in a later major version. The affected image
   endpoint is turned off and the port is local, but upgrade before any deployment.
 

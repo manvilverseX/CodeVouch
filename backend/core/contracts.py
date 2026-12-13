@@ -309,6 +309,10 @@ class HealthResponse(ContractModel):
     services: dict[str, str] = Field(default_factory=dict)
 
 
+class KeyCheckResponse(ContractModel):
+    valid: bool
+
+
 class CreateRunRequest(ContractModel):
     module: str
     baseline: Literal["B0", "B1", "B2"] = "B2"

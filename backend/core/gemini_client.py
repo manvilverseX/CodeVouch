@@ -95,8 +95,15 @@ class GeminiCallResult:
     attempts: int
 
 
+def user_key_required() -> bool:
+    """On a public site every visitor brings their own key and the server's own settings are never used."""
+    return os.getenv("REQUIRE_USER_KEY", "").strip().lower() in {"1", "true", "yes"}
+
+
 def gemini_configured() -> bool:
     """Whether the selected provider has the settings it needs. Does not check that they work."""
+    if user_key_required():
+        return False
     if os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower() == "vertex_ai":
         return bool(os.getenv("VERTEX_PROJECT_ID", "").strip())
     return os.getenv("GEMINI_API_KEY", "").strip() not in {"", PLACEHOLDER_API_KEY}
@@ -153,8 +160,10 @@ class GeminiClient:
         backoff_base_s: float = 0.05,
         sleep_fn: Callable[[float], None] = time.sleep,
         sdk_caller: Callable[[str, str, float, int], tuple[str, int, int]] | None = None,
+        api_key: str | None = None,
     ) -> None:
         self._client: Any = None
+        self._api_key = api_key
         self._cache: dict[str, dict[str, Any]] = {}
         self._cache_path = Path(cache_path) if cache_path else None
         self._max_retries = max_retries
@@ -167,6 +176,54 @@ class GeminiClient:
 
         if self._cache_path and self._cache_path.exists():
             self._cache = json.loads(self._cache_path.read_text(encoding="utf-8"))
+
+    def with_api_key(self, api_key: str) -> GeminiClient:
+        """A client for one request with a visitor's key. It shares no cache or ledger with other visitors."""
+        client = GeminiClient(
+            max_retries=self._max_retries,
+            backoff_base_s=self._backoff_base_s,
+            sleep_fn=self._sleep_fn,
+            sdk_caller=self._sdk_caller,
+            api_key=api_key,
+        )
+        client.on_reply = self.on_reply
+        return client
+
+    def check_key(self) -> None:
+        """List one model, which is free, to find out whether the key works."""
+        try:
+            next(iter(self._get_client().models.list(config={"page_size": 1})), None)
+        except GeminiClientError:
+            raise
+        except Exception as exc:
+            raise self._describe_error(exc, 1) from None
+
+    def _describe_error(self, exc: Exception, attempt: int) -> GeminiClientError:
+        """Turn an SDK error into ours. The key is removed from the text in case Google echoes it."""
+        if _is_timeout(exc):
+            return GeminiClientError(
+                code="GEMINI_TIMEOUT",
+                message=f"Gemini did not answer within {self._get_timeout_ms() // 1000}s.",
+                retryable=True,
+                attempt=attempt,
+            )
+        status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
+        text = str(exc)
+        if self._api_key:
+            text = text.replace(self._api_key, "[key removed]")
+        if status in (401, 403) or (status == 400 and "api key" in text.lower()):
+            return GeminiClientError(
+                code="GEMINI_KEY_REJECTED",
+                message="Google did not accept this Gemini API key. Check the key and that the Gemini API is enabled for it.",
+                retryable=False,
+                attempt=attempt,
+            )
+        return GeminiClientError(
+            code=f"GEMINI_HTTP_{status}" if status else "GEMINI_SDK_ERROR",
+            message=text,
+            retryable=status in (429, 503),
+            attempt=attempt,
+        )
 
     def resolve_model(self, feature: str) -> str:
         """Resolve per-feature model ID from environment variables."""
@@ -193,6 +250,18 @@ class GeminiClient:
         """Lazily initialize the google-genai client for gemini_api or vertex_ai."""
         if self._client is not None:
             return self._client
+
+        if self._api_key:
+            from google import genai
+
+            self._client = genai.Client(vertexai=False, api_key=self._api_key)
+            return self._client
+        if user_key_required():
+            raise GeminiClientError(
+                code="GEMINI_API_KEY_REQUIRED",
+                message="This site has no Gemini key of its own. Add your key to start a live run.",
+                retryable=False,
+            )
 
         provider = os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower()
         if provider != "vertex_ai" and not gemini_configured():
@@ -389,20 +458,9 @@ class GeminiClient:
                 if is_transient and attempt_idx < self._max_retries:
                     self._sleep_fn(max(self._backoff_base_s, REAL_BACKOFF_BASE_S) * (2**attempt_idx))
                     continue
-                if _is_timeout(exc):
-                    # Not retried automatically: the timed-out call may already have been billed.
-                    raise GeminiClientError(
-                        code="GEMINI_TIMEOUT",
-                        message=f"Gemini did not answer within {self._get_timeout_ms() // 1000}s.",
-                        retryable=True,
-                        attempt=attempts,
-                    ) from exc
-                raise GeminiClientError(
-                    code=f"GEMINI_HTTP_{status}" if status else "GEMINI_SDK_ERROR",
-                    message=str(exc),
-                    retryable=bool(is_transient),
-                    attempt=attempts,
-                ) from exc
+                # A timeout is not retried automatically: the call may already have been billed.
+                # "from None": the original error could carry the key into a traceback.
+                raise self._describe_error(exc, attempts) from None
 
         raise GeminiClientError(
             code="GEMINI_RETRY_EXHAUSTED",

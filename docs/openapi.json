@@ -208,6 +208,66 @@
         }
       }
     },
+    "/api/gemini-key/check": {
+      "post": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Check Gemini Key",
+        "description": "Ask Google whether a visitor's key works. Makes no paid call and saves nothing.",
+        "operationId": "check_gemini_key_api_gemini_key_check_post",
+        "parameters": [
+          {
+            "name": "X-Gemini-Api-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Gemini-Api-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KeyCheckResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Bad Gateway"
+          }
+        }
+      }
+    },
     "/api/runs": {
       "get": {
         "tags": [
@@ -351,6 +411,22 @@
               "type": "string",
               "format": "uuid",
               "title": "Run Id"
+            }
+          },
+          {
+            "name": "X-Gemini-Api-Key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Gemini-Api-Key"
             }
           }
         ],
@@ -1238,6 +1314,20 @@
           "app_env"
         ],
         "title": "HealthResponse"
+      },
+      "KeyCheckResponse": {
+        "properties": {
+          "valid": {
+            "type": "boolean",
+            "title": "Valid"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "valid"
+        ],
+        "title": "KeyCheckResponse"
       },
       "OutputChannel": {
         "type": "string",

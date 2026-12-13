@@ -114,7 +114,11 @@ def probe_fault_recovery(run_id: str) -> dict[str, object] | JSONResponse:
 @router.post("/benchmarks/run", response_model=None)
 def run_benchmark_endpoint(req: BenchmarkRunRequest) -> dict[str, object] | JSONResponse:
     """Execute a B0/B1 baseline run, write reports/runs/<run_id>.jsonl, and record an audit event."""
+    from backend.core.gemini_client import user_key_required
     from eval.baselines import run_baseline
+
+    if user_key_required():
+        return _error_response(404, "NOT_FOUND", "Benchmark runs are not available on a public site.")
 
     run_id = (req.run_id or f"bench-{req.arm.lower()}-{req.module.lower()}-{uuid4().hex[:8]}").strip()
     if not run_id or len(run_id) > 128:
