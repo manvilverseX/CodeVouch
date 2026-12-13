@@ -5,7 +5,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, use
 import { EmptyCase } from '../bits';
 import CodeEditor from '../CodeEditor';
 import { SplitFlap } from '../fx';
-import { BUNDLED_COBOL_SAMPLES, resolveBundledSource } from '@/data/mock-samples';
+import { BUNDLED_COBOL_SAMPLES, resolveBundledSource } from '@/data/cobol-samples';
 import type { CaseController } from '@/hooks/useCase';
 import { parityScore, shortCase, type CaseDiff, type SourceTarget } from '@/lib/case-data';
 import { linkLines, toLines, type CodeLine } from '@/lib/line-links';

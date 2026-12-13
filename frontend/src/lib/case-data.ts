@@ -42,6 +42,8 @@ export interface CaseDiff extends FieldDiff {
 }
 
 export interface CaseFacts {
+  /** Why a failed run stopped, from its run_failed ledger event. */
+  failure: { code: string; message: string } | null;
   stage2Recorded: boolean;
   passedPredictions: number;
   predictionCases: number;
@@ -96,7 +98,10 @@ export function readCase(
   const fromChanges = changes.flatMap((c) => c.parity_results ?? []);
   const parity = fromChanges.length > 0 ? fromChanges : run?.parity_results ?? [];
 
+  const failed = run?.status === 'failed' ? events.filter((e) => e.event_type === 'run_failed').pop()?.payload : null;
+
   return {
+    failure: failed ? { code: String(failed.error_code ?? 'UNKNOWN'), message: String(failed.message ?? '') } : null,
     stage2Recorded: Boolean(s2),
     passedPredictions: num(s2?.passed_cases) ?? 0,
     predictionCases: num(s2?.fixture_count) ?? 0,
