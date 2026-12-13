@@ -197,14 +197,20 @@ def enforce_repair_split_guard(
     *,
     split_path: Path | None = None,
     fixtures_dir: Path = DEFAULT_FIXTURES_DIR,
+    split_manifest: SplitManifest | None = None,
 ) -> list[CanonicalFixture]:
     """Fail-closed C15 guard blocking held-out, spoofed, or unregistered fixtures from repair."""
     if not fixtures:
         raise SplitGuardError("C15 guard requires at least one repair fixture.")
 
     module_upper = fixtures[0].module.upper()
-    resolved_path = split_path or (fixtures_dir / module_upper / "split.json")
-    manifest = load_split_manifest(resolved_path)
+    if split_manifest is not None:
+        _validate_manifest_invariants(split_manifest)
+        manifest = split_manifest
+        resolved_path = Path(f"<generated:{module_upper}>")
+    else:
+        resolved_path = split_path or (fixtures_dir / module_upper / "split.json")
+        manifest = load_split_manifest(resolved_path)
     if manifest.module.upper() != module_upper:
         raise SplitGuardError(
             f"C15 module mismatch: fixture module {module_upper} != manifest {manifest.module}"
