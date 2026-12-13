@@ -101,16 +101,23 @@ def guard_repair_fixtures(
     fixtures: list[CanonicalFixture],
     *,
     fixtures_dir: Path | None = None,
+    split_manifest: SplitManifest | None = None,
 ) -> SplitManifest:
     """C15 fail-closed guard: every repair fixture must be split=='repair' AND registered as repair
-    in the frozen, integrity-checked fixtures/<MODULE>/split.json. A held-out case_id relabelled
-    'repair' in a request, an unregistered case, or a missing/tampered manifest all stop the loop.
-    Returns the verified manifest for the prompt leakage scan.
+    in the frozen, integrity-checked fixtures/<MODULE>/split.json (or validated runtime manifest).
+    A held-out case_id relabelled 'repair', an unregistered case, or a missing/tampered manifest
+    all stop the loop. Returns the verified manifest for the prompt leakage scan.
     """
     assert_repair_split_only(fixtures)
     base_dir = fixtures_dir or DEFAULT_FIXTURES_DIR
     try:
-        enforce_repair_split_guard(fixtures, fixtures_dir=base_dir)
+        enforce_repair_split_guard(
+            fixtures,
+            fixtures_dir=base_dir,
+            split_manifest=split_manifest,
+        )
+        if split_manifest is not None:
+            return split_manifest
         return load_split_manifest(base_dir / fixtures[0].module.upper() / "split.json")
     except SplitGuardError as exc:
         raise SplitManifestGuardError(str(exc)) from exc
@@ -193,9 +200,9 @@ def _format_repair_prompt(
         f"Keep package {java_package} and public class {java_class}.\n"
         "Before editing, trace the numbered COBOL lines against the failing repair inputs and observed COBOL outputs:\n"
         "1) Verify WORKING-STORAGE initial/zero defaults and whether counters/flags are assigned before PERFORM.\n"
-        "2) Trace MOVE/COMPUTE assignments and mutations to WORKING-STORAGE or LINKAGE fields before subsequent PERFORM/DISPLAY.\n"
+        "2) Trace MOVE/COMPUTE assignments to WORKING-STORAGE or LINKAGE fields: `MOVE src TO target` replaces ALL `n` chars of `target` (left-justified, right-padded with spaces for `PIC X(n)` — never keep stale suffix characters from `target`).\n"
         "3) Check PERFORM ... UNTIL loop entry and termination conditions.\n"
-        "4) Match exact PIC, sign clause, USAGE (DISPLAY vs COMP-3), and output formatting (e.g. PIC 9(n) zero-padding vs PIC X(n) trailing spaces).\n"
+        "4) Match exact PIC, sign clause, USAGE, and literal edited-mask widths (count every `$`, `,`, `9`/`Z`, `.`, trailing `-` verbatim so 10-digit+ `$` amounts are never clipped).\n"
         "Return ONLY the complete corrected Java source file.\n\n"
         f"{pic_block}"
         f"{stage2_block}"
@@ -220,11 +227,16 @@ def run_bounded_repair(
     fault: str | FaultMode | None = None,
     max_attempts: int = MAX_REPAIR_ATTEMPTS,
     fixtures_dir: Path | None = None,
+    split_manifest: SplitManifest | None = None,
     stage2_context: str = "",
     initial_parity_results: list[ParityResult] | None = None,
 ) -> RepairOutcome:
     """Run bounded repair (max 3 attempts) on repair-split fixtures with 4-way state tracking."""
-    manifest = guard_repair_fixtures(fixtures, fixtures_dir=fixtures_dir)
+    manifest = guard_repair_fixtures(
+        fixtures,
+        fixtures_dir=fixtures_dir,
+        split_manifest=split_manifest,
+    )
     if max_attempts > MAX_REPAIR_ATTEMPTS:
         max_attempts = MAX_REPAIR_ATTEMPTS
 

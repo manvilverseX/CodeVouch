@@ -865,3 +865,47 @@ def test_stage2_counterexamples_preserve_interest_rpt_leading_spaces() -> None:
     assert "| INTEREST ACCRUAL REPORT|" in txt
     assert "| ACCOUNT          TYPE BALANCE|" in txt
 
+
+def test_intcalc_structured_prediction_renders_ws_rpt_and_catches_math_diffs() -> None:
+    from backend.core.contracts import ParityVerdict
+    from backend.sandboxes.semantic_diff import compare_interest_rpt
+    from backend.stages.stage2_tests import _render_predicted_interest_rpt
+
+    cobol_rpt = (
+        " INTEREST ACCRUAL REPORT\n"
+        " ===================================================================================================================================\n"
+        " ACCOUNT          TYPE BALANCE              RATE       CONV    DAYS  INTEREST ACCRUED     NEW BALANCE\n"
+        " ===================================================================================================================================\n"
+        " BNKA000100000001 SV           $10,000.00   2.000000  ACT/365     29             $15.89          $10,015.89\n"
+        " -----------------------------------------------------------------------------------------------------------------------------------\n"
+        " TOTAL INTEREST ACCRUED:                $15.89     ACCOUNTS PROCESSED:      1\n"
+    )
+    exact_item = {
+        "expected_records": [
+            {
+                "ACCT-NUMBER": "BNKA000100000001",
+                "ACCT-TYPE": "SV",
+                "BAL": "$10,000.00",
+                "RATE": "2.000000%",
+                "CONV": "ACT/365",
+                "DAYS": "29",
+                "INT-AMT": "$15.89",
+                "NEW-BAL": "$10,015.89",
+            }
+        ],
+        "expected_total_interest": "$15.89",
+        "expected_accounts_processed": "1",
+    }
+    res_ok = compare_interest_rpt(case_id="INTCALC-0001", legacy=cobol_rpt, candidate=_render_predicted_interest_rpt(exact_item))
+    assert res_ok.verdict == ParityVerdict.MATCH
+
+    wrong_math = {
+        "expected_records": [{**exact_item["expected_records"][0], "INT-AMT": "$15.88"}],
+        "expected_total_interest": "$15.89",
+        "expected_accounts_processed": "1",
+    }
+    res_bad = compare_interest_rpt(case_id="INTCALC-0001", legacy=cobol_rpt, candidate=_render_predicted_interest_rpt(wrong_math))
+    assert res_bad.verdict == ParityVerdict.MISMATCH
+    assert any(d.field == "INT-AMT" and d.legacy == "$15.89" and d.candidate == "$15.88" for d in res_bad.diffs)
+
+

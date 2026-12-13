@@ -689,4 +689,15 @@ def test_valengn_stdout_diff_gets_c4_legacy_source_and_detailed_outcome() -> Non
     assert outcome.changes[0].evidence_valid is True
 
 
+def test_c16_spec_enforces_full_move_replacement_and_literal_edited_pic_widths() -> None:
+    from backend.stages.stage3_translate import c16_translation_spec
+
+    for mod in ("VALENGN", "INTCALC"):
+        spec = c16_translation_spec(mod)
+        assert "OVERWRITES the entire" in spec
+        assert "19 characters wide" in spec
+        assert "23 characters wide" in spec
+
+
+
 

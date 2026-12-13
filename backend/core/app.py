@@ -440,6 +440,7 @@ def create_app(
             # C15: Stage 2 characterizes the repair split only; held-out inputs never reach a prompt
             # before Stage 3 has finished.
             stage2_fixtures = [fx for fx in fixtures if fx.split == FixtureSplit.REPAIR]
+            generate_stage2_inputs = bool(payload and payload.generate_stage2_inputs)
             if (
                 compare_legacy
                 and stage2_fixtures
@@ -454,7 +455,15 @@ def create_app(
                     samples_dir=SAMPLES_DIR,
                     fixtures_dir=FIXTURES_DIR,
                     run_id=run_id_str,
+                    enforce_repair_only=True,
+                    generate_inputs=generate_stage2_inputs,
                 )
+                if stage2_outcome.generated_fixtures:
+                    existing_ids = {fx.case_id for fx in fixtures}
+                    fixtures = list(fixtures) + [
+                        fx for fx in stage2_outcome.generated_fixtures if fx.case_id not in existing_ids
+                    ]
+                    run_fixtures_store[run_id] = fixtures
 
             stage2_context = format_stage2_counterexamples(stage2_outcome) if stage2_outcome is not None else ""
             stage3_outcome = translate_and_verify_detailed(
@@ -468,6 +477,9 @@ def create_app(
                 compare_legacy=compare_legacy,
                 enable_repair=enable_repair,
                 fixtures_dir=FIXTURES_DIR,
+                split_manifest=(
+                    stage2_outcome.generated_split_manifest if stage2_outcome is not None else None
+                ),
                 stage2_context=stage2_context,
             )
             changes = stage3_outcome.changes
@@ -533,6 +545,9 @@ def create_app(
                         if rb.failed_cases > 0 or rb.tested_cases == 0
                     ],
                     "case_ids": [c.case_id for c in stage2_outcome.case_results],
+                    "generated_fixture_count": len(stage2_outcome.generated_fixtures),
+                    "generated_case_ids": [fx.case_id for fx in stage2_outcome.generated_fixtures],
+                    "generated_origins": sorted({fx.origin.value for fx in stage2_outcome.generated_fixtures}),
                     "case_results_sha256": sha256_canonical(
                         [c.model_dump(mode="json") for c in stage2_outcome.case_results]
                     ),
@@ -557,6 +572,8 @@ def create_app(
         )
         all_parity = [p for ch in changes for p in ch.parity_results]
         ledger_entries = [stage1_ledger]
+        if stage2_outcome is not None and stage2_outcome.generation_ledger_entry is not None:
+            ledger_entries.append(stage2_outcome.generation_ledger_entry)
         if stage2_outcome is not None and stage2_outcome.ledger_entry is not None:
             ledger_entries.append(stage2_outcome.ledger_entry)
         ledger_entries.append(stage3_ledger)
@@ -571,6 +588,7 @@ def create_app(
             token_ledger=ledger_entries,
             audit_head_hash=ev_last.event_hash,
             repo_root=REPO_ROOT,
+            samples_dir=SAMPLES_DIR,
         )
 
         updated_run = run.model_copy(

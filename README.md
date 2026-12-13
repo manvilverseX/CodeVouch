@@ -69,10 +69,33 @@ Instead of assuming compiled AI-generated code is correct, CodeVouch builds a tr
 | `GEMINI_SEED` | `42` | Deterministic seed |
 
 - **Prompt-Hash Caching & Cost Ledger:** Every call hashes `(feature, model, temperature, seed, prompt)` with SHA-256 and records prompt/completion tokens plus list-price-equivalent USD cost (`eval/pricing.json`, `Decimal` strings) in `TokenLedgerEntry`.
+- **Vertex AI Switch (`asia-south1`):** Set `GEMINI_PROVIDER=vertex_ai`, `VERTEX_PROJECT_ID=<your-gcp-project-id>`, `VERTEX_LOCATION=asia-south1`, and configure Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` or `gcloud auth application-default login`). Leaving `VERTEX_PROJECT_ID` empty raises a fail-closed `VERTEX_PROJECT_MISSING` error.
 
 ## Benchmarks
 
-All results below are measured from live Gemini + isolated Docker sandbox executions and are reproducible offline via `--replay`. Both the **Pre-Remediation Historical Snapshot** and the **Post-Remediation Verification Suite** are preserved cleanly:
+All results below are measured from live Gemini + isolated Docker sandbox executions and are reproducible offline via `--replay`. Prior snapshots ([`eval/RESULTS.md`](eval/RESULTS.md), [`eval/RESULTS_REMEDIATION.md`](eval/RESULTS_REMEDIATION.md)) are preserved untouched alongside the latest verification run:
+
+### Final Verification Suite (`30 of 30` scored runs, [`eval/RESULTS_FINAL_REMEDIATION.md`](eval/RESULTS_FINAL_REMEDIATION.md))
+
+Reproducible offline via `python -m eval.run_benchmark --replay --runs-dir reports/runs/final_remediation`:
+
+| Arm Module | Runs | Compiled / Ran | Held-Out Matched (med/min/max) | Prompt Tokens (med) | Completion Tokens (med) | List-Price Cost USD (med) | Wall Time ms (med) | Retries (med) | Rollbacks (med) |
+|---|---:|---:|---|---:|---:|---:|---:|---:|---:|
+| `B0 INTCALC` | 5 | 0 / 5 | `0/0/0 of 3` | 12,203 | 8,024 | $0.023721 | 22,694 | 0 | 0 |
+| `B1 INTCALC` | 5 | 5 / 5 | `2/2/2 of 3` | 54,973 | 23,182 | $0.074439 | 76,988 | 2 | 0 |
+| `B2 INTCALC` | 5 | 5 / 5 | `3/0/3 of 3` | 78,281 | 22,172 | $0.078893 | 73,247 | 1 | 0 |
+| `B0 VALENGN` | 5 | 5 / 5 | `1/1/1 of 2` | 7,535 | 3,857 | $0.011903 | 20,532 | 0 | 0 |
+| `B1 VALENGN` | 5 | 5 / 5 | `1/1/1 of 2` | 7,535 | 3,857 | $0.011903 | 26,503 | 0 | 0 |
+| `B2 VALENGN` | 5 | 5 / 5 | `2/2/2 of 2` | 33,090 | 8,096 | $0.030168 | 37,133 | 0 | 0 |
+
+- **Final Suite Totals (`30` runs):** `1,103,954` prompt tokens, `373,734` completion tokens, **$1.265524** list-price-equivalent USD.
+- **Dual-Module Mutation Testing (`reports/runs/final_remediation/`):**
+  - `fin-mutation-intcalc` (`INTCALC`): `18/18` COBOL mutants killed (`1.0000`, `0` invalid); **`93/216` Java PIT mutants killed (`0.4306`)**.
+  - `fin-mutation-valengn` (`VALENGN`): `10/10` COBOL mutants killed (`1.0000`, `0` invalid); **`66/112` Java PIT mutants killed (`0.5893`, `0` execution errors)**.
+- **Honest Final Suite Notes:**
+  - `B2 VALENGN` resolved `VALENGN-0008` and achieved `0` repair retries, `7/7` repair parity, and `2/2` held-out parity across all `5/5` runs.
+  - `B2 INTCALC` resolved `INTCALC-0006` and achieved `7/7` repair + `3/3` held-out parity on `4/5` runs (`fin-intcalc-B2-1..3,5` in `1–3` retries), while `fin-intcalc-B2-4` exhausted `3` retries (`repair_escalated`, `0/3` held-out).
+  - `B0 INTCALC` failed initial compilation (`5/5`, line `169`), while `B1 INTCALC` recovered compilation in `2` retries (`2/2/2 of 3` held-out).
 
 ### Post-Remediation Results (`30 of 30` scored runs, [`eval/RESULTS_REMEDIATION.md`](eval/RESULTS_REMEDIATION.md))
 
@@ -117,5 +140,6 @@ Preserved unmodified for historical comparison (reproducible offline via `python
 
 - [Project Master Plan](docs/CodeVouch_Project_Master_Plan.md)
 - [Evaluation Protocol](eval/PROTOCOL.md)
+- [Final Remediation Benchmark Results](eval/RESULTS_FINAL_REMEDIATION.md)
 - [Remediation Benchmark Results](eval/RESULTS_REMEDIATION.md)
 - [Sample Licenses](samples/LICENSES.md)

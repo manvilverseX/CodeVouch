@@ -1,0 +1,12 @@
+{
+  "module": "INTCALC",
+  "entrypoint": "com.codevouch.gen.intcalc.IntcalcTranslation",
+  "args": [
+    "--targetTests",
+    "com.codevouch.gen.intcalc.ParityTest",
+    "--mutators",
+    "DEFAULTS,EXPERIMENTAL_BIG_DECIMAL"
+  ],
+  "cases": 3,
+  "expected_channel": "INTEREST.RPT"
+}

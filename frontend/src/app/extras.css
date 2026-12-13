@@ -1,0 +1,211 @@
+/* Additions for controls the design reference does not have. globals.css stays a verbatim copy. */
+
+:root {
+  --f-display: 'Big Shoulders Display';
+  --f-body: 'Archivo Variable';
+  --f-mono: 'IBM Plex Mono';
+  --f-serif: 'Instrument Serif';
+}
+
+a {
+  color: inherit;
+  cursor: none;
+}
+select,
+summary,
+input[type='checkbox'],
+label {
+  cursor: none;
+}
+@media (pointer: coarse) {
+  a,
+  select,
+  summary,
+  input[type='checkbox'],
+  label {
+    cursor: pointer;
+  }
+}
+button:disabled {
+  opacity: 0.35;
+}
+select:focus-visible,
+input:focus-visible,
+summary:focus-visible {
+  outline: 1px dashed var(--phosphor);
+  outline-offset: 4px;
+}
+
+/* Failsafe: stalled animation frames never keep a screen hidden */
+.view-shown > div {
+  opacity: 1 !important;
+  filter: none !important;
+  clip-path: none !important;
+}
+
+.pill-live {
+  border-style: solid;
+  border-color: var(--phosphor);
+  color: var(--phosphor);
+}
+
+.flag.implemented {
+  border-color: var(--phosphor);
+  color: var(--phosphor);
+}
+.flag.experimental {
+  border-color: var(--sodium);
+  color: var(--sodium);
+}
+.flag.under_development {
+  border-color: var(--ash);
+  border-style: dashed;
+  color: var(--ash);
+}
+.flag {
+  white-space: nowrap;
+}
+
+.lineref:is(button) {
+  border-bottom: 1px dotted var(--ash);
+}
+button.lineref:hover {
+  border-color: var(--phosphor);
+  color: var(--phosphor);
+}
+
+.field {
+  background: #07080a;
+  color: var(--bone);
+  border: 1px solid var(--edge-2);
+  border-radius: 0;
+  padding: 10px 12px;
+  min-height: 44px;
+  font-family: var(--f-mono);
+  font-size: 12px;
+}
+.check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 14px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  margin-top: 2px;
+  accent-color: var(--phosphor);
+}
+
+.segments {
+  display: flex;
+  border: 1px solid var(--edge-2);
+}
+.segments button {
+  padding: 12px 18px;
+  min-height: 44px;
+  font-family: var(--f-mono);
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ash);
+}
+.segments button[aria-pressed='true'] {
+  background: var(--phosphor);
+  color: var(--void);
+}
+
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 24px;
+  margin-bottom: 24px;
+  padding: 16px 18px;
+  border: 1px solid var(--signal);
+  background: rgba(60, 10, 16, 0.6);
+}
+.notice.warn {
+  border-color: var(--sodium);
+  background: rgba(30, 18, 10, 0.85);
+}
+
+.code .ln.foc {
+  background: var(--phosphor-d);
+  box-shadow: inset 3px 0 0 var(--phosphor);
+}
+.code .ln.foc .no {
+  color: var(--phosphor);
+}
+
+.two-col {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+}
+@media (max-width: 1000px) {
+  .two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.field-error {
+  position: fixed;
+  z-index: 70;
+  left: var(--rail);
+  right: 0;
+  bottom: 0;
+  padding: 14px 28px;
+  border-top: 1px solid var(--signal);
+  background: #2a0a10;
+  font-family: var(--f-mono);
+  font-size: 12.5px;
+}
+
+/* Monaco file:line decorations */
+.mon-line-info {
+  background: rgba(140, 255, 168, 0.14);
+}
+.mon-gutter-info {
+  border-left: 3px solid var(--phosphor);
+}
+.mon-line-error {
+  background: rgba(255, 138, 42, 0.18);
+}
+.mon-gutter-error {
+  border-left: 3px solid var(--sodium);
+}
+
+/* The reference has no phone layout: its 92px rail leaves too little room. */
+@media (max-width: 700px) {
+  :root {
+    --rail: 58px;
+  }
+  .meta-strip {
+    display: none;
+  }
+  /* No room beside the headline, so the aside goes under it. */
+  .hero-aside {
+    position: static !important;
+    display: block;
+    margin-top: 18px;
+    line-height: 1.3;
+  }
+  .topbar {
+    padding: 0 14px;
+    gap: 12px;
+    justify-content: space-between;
+  }
+  .module-pick,
+  .ev-grid,
+  .towers-note {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* Real source lines are longer than the design's; the slab still scrolls, without a bar across it. */
+.slab .code {
+  scrollbar-width: none;
+}
