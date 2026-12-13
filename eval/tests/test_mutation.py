@@ -66,6 +66,22 @@ def test_parse_pit_xml():
     assert parse_pit_xml(xml) == {"killed": 1, "tested": 2, "kill_rate": "0.5000"}
 
 
+def test_parse_pit_xml_detailed_breakdown():
+    from eval.mutation import parse_pit_xml_detailed
+
+    xml = (
+        "<mutations>"
+        "<mutation detected='true' status='KILLED'/>"
+        "<mutation detected='false' status='SURVIVED'/>"
+        "<mutation detected='false' status='NO_COVERAGE'/>"
+        "<mutation detected='false' status='RUN_ERROR'/>"
+        "</mutations>"
+    )
+    res = parse_pit_xml_detailed(xml)
+    assert (res["killed"], res["survived"], res["no_coverage"], res["execution_errors"], res["tested"]) == (1, 1, 1, 1, 4)
+    assert res["kill_rate"] == "0.2500"
+
+
 def test_every_valengn_mutant_applies_to_temp_copy():
     from eval.mutation import valengn_request
 

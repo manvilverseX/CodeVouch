@@ -308,6 +308,27 @@ def parse_pit_xml(xml_text: str) -> dict:
     return {"killed": killed, "tested": len(rows), "kill_rate": kill_rate(killed, len(rows))}
 
 
+def parse_pit_xml_detailed(xml_text: str) -> dict:
+    from collections import Counter
+
+    rows = ET.fromstring(xml_text).findall("mutation")
+    base = parse_pit_xml(xml_text)
+    statuses = Counter((r.get("status") or "UNKNOWN").upper() for r in rows)
+    return {
+        **base,
+        "survived": statuses.get("SURVIVED", 0),
+        "no_coverage": statuses.get("NO_COVERAGE", 0),
+        "timed_out": statuses.get("TIMED_OUT", 0),
+        "execution_errors": (
+            statuses.get("MEMORY_ERROR", 0)
+            + statuses.get("RUN_ERROR", 0)
+            + statuses.get("NON_VIABLE", 0)
+        ),
+        "equivalent_mutants_note": "PIT does not automatically distinguish equivalent mutants (counted within survived/no_coverage).",
+        "status_counts": dict(sorted(statuses.items())),
+    }
+
+
 def run_pit(
     client: SandboxClient,
     java_source: str,
@@ -315,6 +336,7 @@ def run_pit(
     expected: dict[str, str],
     *,
     module: str = "INTCALC",
+    raw_out_dir: Path | None = None,
 ) -> dict:
     from backend.core.case_json import CASE_JSON_HELPER_PATH, CASE_JSON_JAVA
 
@@ -335,6 +357,7 @@ def run_pit(
     for case in cases:
         files[f"cases/{case.case_id}/case.json"] = _b64(case.model_dump_json())
         files[f"cases/{case.case_id}/{expected_file}"] = _b64(expected[case.case_id])
+    pit_args = ["--targetTests", f"{pkg}.ParityTest", "--mutators", "DEFAULTS,EXPERIMENTAL_BIG_DECIMAL"]
     resp = client.run_java(
         SandboxRunRequest(
             job_id=f"pit-{name}",
@@ -342,7 +365,7 @@ def run_pit(
             workdir_files=files,
             entrypoint=f"{pkg}.{name}",
             # PIT leaves BigDecimal arithmetic alone unless asked; translations are built on it.
-            args=["--targetTests", f"{pkg}.ParityTest", "--mutators", "DEFAULTS,EXPERIMENTAL_BIG_DECIMAL"],
+            args=pit_args,
             timeout_s=SANDBOX_TIMEOUT_MUTATE_S,
             collect=["stdout", "stderr", PIT_XML],
         )
@@ -350,7 +373,28 @@ def run_pit(
     if resp.status != SandboxStatus.OK or PIT_XML not in resp.outputs:
         log = _unb64(resp.outputs.get("stdout", "")) + _unb64(resp.outputs.get("stderr", ""))
         raise RuntimeError(f"PIT failed ({resp.status.value}): {log[-3000:]}")
-    return parse_pit_xml(_unb64(resp.outputs[PIT_XML]))
+    raw_xml = _unb64(resp.outputs[PIT_XML])
+    if raw_out_dir is not None:
+        raw_out_dir.mkdir(parents=True, exist_ok=True)
+        (raw_out_dir / "mutations.xml").write_text(raw_xml, encoding="utf-8")
+        (raw_out_dir / "pit_config.json").write_text(
+            json.dumps(
+                {
+                    "module": module_upper,
+                    "entrypoint": f"{pkg}.{name}",
+                    "args": pit_args,
+                    "cases": len(cases),
+                    "expected_channel": expected_channel,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+    summary = parse_pit_xml_detailed(raw_xml)
+    summary["mutators"] = "DEFAULTS,EXPERIMENTAL_BIG_DECIMAL"
+    summary["target_class"] = f"{pkg}.{name}"
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -383,10 +427,17 @@ def main(argv: list[str] | None = None) -> int:
             module=module_upper,
         ),
     }
-    if args.java:
-        record["java"] = run_pit(client, args.java.read_text(encoding="utf-8"), cases, expected, module=module_upper)
-
     out_dir = Path(args.runs_dir)
+    if args.java:
+        record["java"] = run_pit(
+            client,
+            args.java.read_text(encoding="utf-8"),
+            cases,
+            expected,
+            module=module_upper,
+            raw_out_dir=out_dir / f"pit_{args.run_id}",
+        )
+
     out_dir.mkdir(parents=True, exist_ok=True)
     with (out_dir / f"{args.run_id}.jsonl").open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(record, sort_keys=True) + "\n")
