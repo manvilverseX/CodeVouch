@@ -62,7 +62,7 @@ export const FEATURE_STATUS = {
   intcalcParity: {
     name: 'INTCALC translation and parity',
     status: 'experimental',
-    note: 'Results vary between runs: 4 of 5 recorded B2 runs matched all 3 held-out inputs; 1 was escalated after 3 repairs and matched none.',
+    note: 'Results vary between runs: 4 of 5 recorded B2 runs matched all 3 held-out inputs; 1 was escalated after 3 repairs and matched none. The live run of 13 December 2026 was also escalated, with 5 of 6 held-out inputs matching.',
   },
   stage2Predictions: {
     name: 'Gemini expected-output predictions',
@@ -91,8 +91,8 @@ export const FEATURE_STATUS = {
   },
   fixtureDurability: {
     name: 'Durable fixtures for edit re-verification',
-    status: 'under_development',
-    note: 'Inputs are now saved with each run, but a failed save is not reported and re-verification then falls back to one default input. Restarting with generated inputs has not been validated.',
+    status: 'implemented',
+    note: 'Inputs are saved with each run and reused after a restart. If they are missing, the edit is refused instead of checked against other inputs.',
   },
   perChangeMutation: {
     name: 'Mutation results per change',

@@ -20,9 +20,9 @@ RUN groupadd --system sandbox \
     && useradd --system --gid sandbox --create-home --home-dir /home/sandbox sandbox
 
 RUN pip install --no-cache-dir \
-    "fastapi>=0.110" \
-    "uvicorn[standard]>=0.29" \
-    "pydantic>=2.7"
+    "fastapi==0.165.2" \
+    "uvicorn[standard]==0.56.0" \
+    "pydantic==2.14.4"
 
 WORKDIR /app
 

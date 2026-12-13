@@ -5,6 +5,7 @@ import type {
   FieldDiff,
   ParityResult,
   RunResponse,
+  TokenLedgerEntry,
 } from '@/lib/api-types';
 
 /** The error shape every screen renders, whichever call failed. */
@@ -42,6 +43,8 @@ export interface CaseDiff extends FieldDiff {
 }
 
 export interface CaseFacts {
+  /** Why a failed run stopped, from its run_failed ledger event. */
+  failure: { code: string; message: string } | null;
   stage2Recorded: boolean;
   passedPredictions: number;
   predictionCases: number;
@@ -54,6 +57,8 @@ export interface CaseFacts {
   repairCaseIds: string[];
   heldoutCaseIds: string[];
   repairStatus: string | null;
+  /** Score of each repair attempt. Empty for runs saved before it was recorded. */
+  repairScores: { attempt: number; status: string; passed: number; total: number }[];
   injectionFlags: number;
   parity: ParityResult[];
   diffs: CaseDiff[];
@@ -96,7 +101,10 @@ export function readCase(
   const fromChanges = changes.flatMap((c) => c.parity_results ?? []);
   const parity = fromChanges.length > 0 ? fromChanges : run?.parity_results ?? [];
 
+  const failed = run?.status === 'failed' ? events.filter((e) => e.event_type === 'run_failed').pop()?.payload : null;
+
   return {
+    failure: failed ? { code: String(failed.error_code ?? 'UNKNOWN'), message: String(failed.message ?? '') } : null,
     stage2Recorded: Boolean(s2),
     passedPredictions: num(s2?.passed_cases) ?? 0,
     predictionCases: num(s2?.fixture_count) ?? 0,
@@ -112,6 +120,14 @@ export function readCase(
     repairCaseIds: strings(s3?.repair_case_ids),
     heldoutCaseIds: strings(s3?.heldout_case_ids),
     repairStatus: typeof s3?.repair_status === 'string' ? s3.repair_status : null,
+    repairScores: (Array.isArray(s3?.repair_scores) ? s3.repair_scores : [])
+      .filter((r: { status?: string }) => r.status !== 'escalated')
+      .map((r: Record<string, unknown>) => ({
+        attempt: Number(r.attempt),
+        status: String(r.status),
+        passed: Number(r.passed),
+        total: Number(r.total),
+      })),
     injectionFlags: events.reduce(
       (sum, e) =>
         sum +
@@ -143,6 +159,13 @@ export function parityScore(parity: ParityResult[], only?: string[]): { ok: numb
     byCase.set(p.case_id, (byCase.get(p.case_id) ?? true) && p.verdict === 'match');
   }
   return { ok: Array.from(byCase.values()).filter(Boolean).length, total: byCase.size };
+}
+
+/** The model that answered. Names the requested one too when the provider substituted another. */
+export function modelName(entry: TokenLedgerEntry | undefined): string | undefined {
+  if (!entry) return undefined;
+  const { model, served_model: served } = entry;
+  return served && !served.startsWith(model) ? `${served} (asked for ${model})` : model;
 }
 
 /** "VALENGN-PIC-0003" -> "PIC-0003" */

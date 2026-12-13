@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import time
 from dataclasses import dataclass
@@ -11,9 +12,16 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Callable
 
+import httpx
+
 from backend.core.contracts import FaultMode, TokenLedgerEntry
 
 DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_TIMEOUT_S = 180.0
+logger = logging.getLogger(__name__)
+# A real rate limit needs seconds to clear; simulated C12 faults keep the short test backoff.
+REAL_BACKOFF_BASE_S = 1.0
+PLACEHOLDER_API_KEY = "your_gemini_api_key_here"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PRICING_PATH = REPO_ROOT / "eval" / "pricing.json"
 
@@ -21,6 +29,7 @@ PRICING_PATH = REPO_ROOT / "eval" / "pricing.json"
 _FALLBACK_RATES_PER_1M: dict[str, tuple[Decimal, Decimal]] = {
     "gemini-2.5-flash": (Decimal("0.30"), Decimal("2.50")),
     "gemini-2.5-pro": (Decimal("1.25"), Decimal("10.00")),
+    "gemini-3.5-flash-lite": (Decimal("0.30"), Decimal("2.50")),
     "gemini-2.0-flash": (Decimal("0.10"), Decimal("0.40")),
 }
 
@@ -86,6 +95,22 @@ class GeminiCallResult:
     attempts: int
 
 
+def gemini_configured() -> bool:
+    """Whether the selected provider has the settings it needs. Does not check that they work."""
+    if os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower() == "vertex_ai":
+        return bool(os.getenv("VERTEX_PROJECT_ID", "").strip())
+    return os.getenv("GEMINI_API_KEY", "").strip() not in {"", PLACEHOLDER_API_KEY}
+
+
+def _is_timeout(exc: BaseException | None) -> bool:
+    """True for a timeout from any HTTP library: google-genai has switched libraries between versions."""
+    while exc is not None:
+        if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
+
+
 def compute_prompt_hash(feature: str, model: str, temperature: float, seed: int, prompt: str) -> str:
     """Compute deterministic SHA-256 cache key for a prompt invocation."""
     payload = json.dumps(
@@ -137,6 +162,8 @@ class GeminiClient:
         self._sleep_fn = sleep_fn
         self._sdk_caller = sdk_caller
         self.ledger: list[TokenLedgerEntry] = []
+        # Called with each fresh reply, so paid-for output is kept even if the run fails later.
+        self.on_reply: Callable[[TokenLedgerEntry, str], None] | None = None
 
         if self._cache_path and self._cache_path.exists():
             self._cache = json.loads(self._cache_path.read_text(encoding="utf-8"))
@@ -158,14 +185,25 @@ class GeminiClient:
         raw = os.getenv("GEMINI_SEED", "42").strip()
         return int(raw) if raw else 42
 
+    def _get_timeout_ms(self) -> int:
+        raw = os.getenv("GEMINI_TIMEOUT_S", "").strip()
+        return int(float(raw or DEFAULT_TIMEOUT_S) * 1000)
+
     def _get_client(self) -> Any:
         """Lazily initialize the google-genai client for gemini_api or vertex_ai."""
         if self._client is not None:
             return self._client
 
+        provider = os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower()
+        if provider != "vertex_ai" and not gemini_configured():
+            raise GeminiClientError(
+                code="GEMINI_API_KEY_MISSING",
+                message="GEMINI_API_KEY is not set. Add it to .env and restart the backend.",
+                retryable=False,
+            )
+
         from google import genai
 
-        provider = os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower()
         if provider == "vertex_ai":
             project = os.getenv("VERTEX_PROJECT_ID", "").strip()
             location = os.getenv("VERTEX_LOCATION", "asia-south1").strip() or "asia-south1"
@@ -181,22 +219,27 @@ class GeminiClient:
             self._client = genai.Client(api_key=api_key)
         return self._client
 
-    def _call_sdk(self, model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int]:
-        """Execute a single SDK call and return (text, prompt_tokens, completion_tokens)."""
+    def _call_sdk(self, model: str, prompt: str, temperature: float, seed: int) -> tuple[str, int, int, str | None]:
+        """Execute a single SDK call and return (text, prompt_tokens, completion_tokens, served_model)."""
         if self._sdk_caller is not None:
-            return self._sdk_caller(model, prompt, temperature, seed)
+            return (*self._sdk_caller(model, prompt, temperature, seed), None)
+
+        client = self._get_client()
 
         from google.genai import types
 
-        client = self._get_client()
         response = client.models.generate_content(
             model=model,
             contents=prompt,
             config=types.GenerateContentConfig(
                 temperature=temperature,
                 seed=seed,
+                http_options={"timeout": self._get_timeout_ms()},
             ),
         )
+        served = getattr(response, "model_version", None) or None
+        if served and not served.startswith(model):
+            logger.warning("Gemini was asked for %s but %s answered", model, served)
         text = getattr(response, "text", "") or ""
         usage = getattr(response, "usage_metadata", None)
         prompt_tokens = int(getattr(usage, "prompt_token_count", 0) or 0)
@@ -205,7 +248,7 @@ class GeminiClient:
         completion_tokens = int(getattr(usage, "candidates_token_count", 0) or 0) + int(
             getattr(usage, "thoughts_token_count", 0) or 0
         )
-        return text, prompt_tokens, completion_tokens
+        return text, prompt_tokens, completion_tokens, served
 
     def _resolve_active_fault(self, fault: str | FaultMode | None) -> str | None:
         """Honor fault injection strictly when APP_ENV is dev or demo (fail closed if unset)."""
@@ -259,6 +302,8 @@ class GeminiClient:
                 total_tokens=0,
                 estimated_cost_usd="0.000000",
                 latency_ms=0,
+                served_model=cached_item.get("served_model"),
+                attempts=0,
             )
             self.ledger.append(entry)
             return GeminiCallResult(
@@ -293,12 +338,13 @@ class GeminiClient:
                     raise _SimulatedHTTPFault(503, "Simulated 503 service unavailable (C12).")
 
                 if active_fault == FaultMode.BAD_JSON.value:
-                    text, prompt_tokens, completion_tokens = "{malformed_json_from_fault", 10, 5
+                    text, prompt_tokens, completion_tokens, served = "{malformed_json_from_fault", 10, 5, None
                 else:
-                    text, prompt_tokens, completion_tokens = self._call_sdk(model, prompt, temperature, seed)
+                    text, prompt_tokens, completion_tokens, served = self._call_sdk(model, prompt, temperature, seed)
 
                 latency_ms = max(0, int((time.perf_counter_ns() - start_ns) / 1_000_000))
-                cost_usd = estimate_cost_usd(model, prompt_tokens, completion_tokens)
+                billed = served if served in load_pricing_rates() else model
+                cost_usd = estimate_cost_usd(billed, prompt_tokens, completion_tokens)
                 entry = TokenLedgerEntry(
                     run_id=run_id,
                     stage=feature,
@@ -308,11 +354,15 @@ class GeminiClient:
                     total_tokens=prompt_tokens + completion_tokens,
                     estimated_cost_usd=cost_usd,
                     latency_ms=latency_ms,
+                    served_model=served,
+                    attempts=attempts,
                 )
                 self.ledger.append(entry)
+                if self.on_reply is not None:
+                    self.on_reply(entry, text)
 
                 if active_fault is None:
-                    self._cache[cache_key] = {"text": text, "model": model}
+                    self._cache[cache_key] = {"text": text, "model": model, "served_model": served}
                     self._persist_cache()
 
                 return GeminiCallResult(
@@ -337,8 +387,16 @@ class GeminiClient:
                 status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
                 is_transient = status in (429, 503)
                 if is_transient and attempt_idx < self._max_retries:
-                    self._sleep_fn(self._backoff_base_s * (2**attempt_idx))
+                    self._sleep_fn(max(self._backoff_base_s, REAL_BACKOFF_BASE_S) * (2**attempt_idx))
                     continue
+                if _is_timeout(exc):
+                    # Not retried automatically: the timed-out call may already have been billed.
+                    raise GeminiClientError(
+                        code="GEMINI_TIMEOUT",
+                        message=f"Gemini did not answer within {self._get_timeout_ms() // 1000}s.",
+                        retryable=True,
+                        attempt=attempts,
+                    ) from exc
                 raise GeminiClientError(
                     code=f"GEMINI_HTTP_{status}" if status else "GEMINI_SDK_ERROR",
                     message=str(exc),

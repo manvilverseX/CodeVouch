@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import shutil
+import subprocess
 
 from eval.ci_checks import (
     check_banned_words,
@@ -70,3 +71,20 @@ def test_pricing_json_uses_decimal_strings_and_has_checked_date() -> None:
     for model_id, rates in pricing["models"].items():
         assert isinstance(rates["input_per_1m_usd"], str), model_id
         assert isinstance(rates["output_per_1m_usd"], str), model_id
+
+
+def test_secret_scan_accepts_an_empty_key_but_not_a_real_one(tmp_path: Path) -> None:
+    env = tmp_path / ".env.example"
+    env.write_text("GEMINI_API_KEY=\nGEMINI_PROVIDER=gemini_api\n", encoding="utf-8")
+    assert check_secrets(tmp_path) == []
+    env.write_text("GEMINI_API_KEY=" + "abc123" + "\nGEMINI_PROVIDER=gemini_api\n", encoding="utf-8")
+    assert len(check_secrets(tmp_path)) == 1
+
+
+def test_banned_word_scan_ignores_files_git_does_not_track(tmp_path: Path) -> None:
+    term = "gua" + "ranteed"
+    (tmp_path / "shown.md").write_text(term, encoding="utf-8")
+    (tmp_path / "private.md").write_text(term, encoding="utf-8")
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    subprocess.run(["git", "add", "shown.md"], cwd=tmp_path, check=True)
+    assert [f.split(":")[0] for f in check_banned_words(tmp_path)] == ["shown.md"]

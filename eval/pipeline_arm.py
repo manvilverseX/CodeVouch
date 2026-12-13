@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from backend.core.contracts import CanonicalFixture, ParityVerdict, SandboxStatus
-from backend.core.evidence import persist_run_artifacts
+from backend.core.evidence import persist_run_artifacts, save_model_reply
 from backend.core.gemini_client import GeminiClient
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
 from backend.stages.stage1_rules import extract_rules_detailed
@@ -85,6 +85,7 @@ def run_b2(
     Token use across Stage 1, Stage 2, Stage 3, and all repair iterations is read from gemini.ledger by the caller.
     """
     module = module.upper()
+    gemini.on_reply = save_model_reply
     fixtures = [CanonicalFixture.model_validate(c) for c in repair_cases]
     stage1 = extract_rules_detailed(module=module, run_id=run_id, gemini_client=gemini)
     rules = stage1.rules

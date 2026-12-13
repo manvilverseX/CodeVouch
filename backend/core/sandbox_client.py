@@ -73,6 +73,21 @@ class SandboxClient:
                 retryable=True,
             ) from exc
 
+    def health(self, target: Literal["cobol", "java"], timeout_s: float = 2.0) -> str:
+        """Report 'ok', 'degraded', 'busy' (reachable but occupied by a job) or 'unreachable'."""
+        if self._handler is not None:
+            return "ok"
+        base_url = self.cobol_url if target == "cobol" else self.java_url
+        try:
+            with httpx.Client(transport=self._transport, timeout=timeout_s) as client:
+                resp = client.get(f"{base_url}/health")
+                resp.raise_for_status()
+                return "ok" if resp.json().get("status") == "ok" else "degraded"
+        except httpx.ReadTimeout:
+            return "busy"
+        except (httpx.HTTPError, ValueError):
+            return "unreachable"
+
     def run_cobol(self, req: SandboxRunRequest) -> SandboxRunResponse:
         """Invoke POST {SANDBOX_COBOL_URL}/run."""
         return self.execute("cobol", req)

@@ -3,19 +3,26 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
+import threading
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from functools import partial
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import inspect, text
+from sqlalchemy import delete, insert, inspect, select, text
+from sqlalchemy.exc import SQLAlchemyError
 
-from backend.audit.db import AuditBase, get_engine, resolve_database_url
+from backend.audit.db import AuditBase, RunSnapshotRow, get_engine, resolve_database_url
 from backend.audit.ledger import append_event
 from backend.audit.router import register_audit_routes
 from backend.core.contracts import (
@@ -25,10 +32,10 @@ from backend.core.contracts import (
     ChangeReviewRequest,
     ChangeReviewResponse,
     ChangeReviewState,
+    ChangeUnit,
     CreateRunRequest,
     ErrorDetail,
     ErrorEnvelope,
-    FixtureOrigin,
     FixtureSplit,
     HealthResponse,
     ReviewAction,
@@ -43,11 +50,14 @@ from backend.core.evidence import (
     fixture_evidence,
     module_source_digest,
     persist_run_artifacts,
+    persist_stage_evidence,
     rules_digest,
+    save_model_reply,
+    served_models,
     sha256_canonical,
     sha256_text,
 )
-from backend.core.gemini_client import GeminiClient, GeminiClientError
+from backend.core.gemini_client import GeminiClient, GeminiClientError, gemini_configured
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
 from backend.stages.stage1_rules import Stage1Error, extract_rules_detailed
 from backend.stages.stage2_tests import (
@@ -58,6 +68,9 @@ from backend.stages.stage2_tests import (
     validate_rules_against_cobol,
 )
 from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify_detailed
+
+logging.basicConfig(level=logging.INFO)  # includes one line per Gemini request, with model and HTTP status
+logger = logging.getLogger("codevouch.api")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = REPO_ROOT / "samples" / "cobol-banking-masterclass"
@@ -115,140 +128,84 @@ def _get_cors_origins() -> list[str]:
     return origins or ["http://localhost:3000"]
 
 
-def _ensure_sqlite_audit_table() -> None:
-    """Create audit_events automatically on local SQLite when Alembic has not yet run."""
+def _ensure_sqlite_tables() -> None:
+    """Create the app tables on local SQLite. PostgreSQL is migrated by Alembic only (C7)."""
     url = resolve_database_url()
     if url.startswith("sqlite"):
         engine = get_engine(url)
-        if not inspect(engine).has_table("audit_events"):
+        if not all(inspect(engine).has_table(name) for name in AuditBase.metadata.tables):
             AuditBase.metadata.create_all(bind=engine)
 
 
-def _ensure_run_snapshots_table():
-    """Ensure lightweight ANSI SQL persistence table for runs + fixtures exists on audit DB."""
-    engine = get_engine()
-    if not inspect(engine).has_table("run_snapshots"):
-        with engine.begin() as conn:
-            conn.execute(
-                text(
-                    "CREATE TABLE IF NOT EXISTS run_snapshots ("
-                    "run_id VARCHAR(64) PRIMARY KEY, "
-                    "run_json TEXT NOT NULL, "
-                    "fixtures_json TEXT NOT NULL, "
-                    "updated_at VARCHAR(64) NOT NULL"
-                    ")"
-                )
-            )
-    return engine
-
-
 def _persist_run_snapshot(run: RunResponse, fixtures: list[CanonicalFixture]) -> None:
+    """Save the run and its fixtures. Raises a 503 APIError, because unsaved evidence is lost on restart."""
+    run_id_str = str(run.run_id)
+    values = {
+        "run_id": run_id_str,
+        "run_json": run.model_dump_json(),
+        "fixtures_json": json.dumps([fx.model_dump(mode="json") for fx in fixtures]),
+        "updated_at": (run.updated_at or run.created_at).isoformat(),
+    }
     try:
-        engine = _ensure_run_snapshots_table()
-        run_id_str = str(run.run_id)
-        run_payload = run.model_dump_json()
-        fixtures_payload = json.dumps([fx.model_dump(mode="json") for fx in fixtures])
-        updated_str = run.updated_at.isoformat()
-        with engine.begin() as conn:
-            conn.execute(text("DELETE FROM run_snapshots WHERE run_id = :run_id"), {"run_id": run_id_str})
-            conn.execute(
-                text(
-                    "INSERT INTO run_snapshots (run_id, run_json, fixtures_json, updated_at) "
-                    "VALUES (:run_id, :run_json, :fixtures_json, :updated_at)"
-                ),
-                {
-                    "run_id": run_id_str,
-                    "run_json": run_payload,
-                    "fixtures_json": fixtures_payload,
-                    "updated_at": updated_str,
-                },
-            )
-    except Exception:
-        pass
+        _ensure_sqlite_tables()
+        with get_engine().begin() as conn:
+            conn.execute(delete(RunSnapshotRow).where(RunSnapshotRow.run_id == run_id_str))
+            conn.execute(insert(RunSnapshotRow).values(**values))
+    except SQLAlchemyError as exc:
+        logger.exception("Could not save run %s", run_id_str)
+        raise APIError(
+            status_code=503,
+            code="RUN_NOT_SAVED",
+            message=f"Run '{run_id_str}' could not be saved to the database.",
+            retryable=True,
+        ) from exc
 
 
-def _load_all_run_snapshots() -> tuple[dict[UUID, RunResponse], dict[UUID, list[CanonicalFixture]]]:
+def _parse_snapshot(run_json: str, fixtures_json: str | None) -> tuple[RunResponse, list[CanonicalFixture]]:
+    raw_fixtures = json.loads(fixtures_json) if fixtures_json else []
+    return (
+        RunResponse.model_validate_json(run_json),
+        [CanonicalFixture.model_validate(item) for item in raw_fixtures],
+    )
+
+
+def _load_run_snapshots(
+    run_id: UUID | None = None,
+) -> tuple[dict[UUID, RunResponse], dict[UUID, list[CanonicalFixture]]]:
+    """Load all saved runs, or one. Raises SQLAlchemyError when the database cannot be read."""
+    _ensure_sqlite_tables()
+    stmt = select(RunSnapshotRow.run_id, RunSnapshotRow.run_json, RunSnapshotRow.fixtures_json).order_by(
+        RunSnapshotRow.updated_at.asc()
+    )
+    if run_id is not None:
+        stmt = stmt.where(RunSnapshotRow.run_id == str(run_id))
+    with get_engine().connect() as conn:
+        rows = conn.execute(stmt).all()
+
     runs: dict[UUID, RunResponse] = {}
     fixtures_map: dict[UUID, list[CanonicalFixture]] = {}
-    try:
-        engine = _ensure_run_snapshots_table()
-        with engine.connect() as conn:
-            rows = conn.execute(
-                text("SELECT run_id, run_json, fixtures_json FROM run_snapshots ORDER BY updated_at ASC")
-            ).fetchall()
-        for rid_raw, run_json, fixtures_json in rows:
-            try:
-                rid = UUID(str(rid_raw))
-                runs[rid] = RunResponse.model_validate_json(run_json)
-                raw_fx = json.loads(fixtures_json) if fixtures_json else []
-                fixtures_map[rid] = [CanonicalFixture.model_validate(item) for item in raw_fx]
-            except Exception:
-                continue
-    except Exception:
-        pass
+    for raw_id, run_json, fixtures_json in rows:
+        try:
+            run, fixtures = _parse_snapshot(run_json, fixtures_json)
+        except ValueError:
+            logger.exception("Skipping unreadable saved run %s", raw_id)
+            continue
+        runs[run.run_id] = run
+        fixtures_map[run.run_id] = fixtures
     return runs, fixtures_map
 
 
-def _load_single_run_snapshot(run_id: UUID) -> tuple[RunResponse | None, list[CanonicalFixture] | None]:
+def _database_status() -> str:
     try:
-        engine = _ensure_run_snapshots_table()
+        _ensure_sqlite_tables()
+        engine = get_engine()
         with engine.connect() as conn:
-            row = conn.execute(
-                text("SELECT run_json, fixtures_json FROM run_snapshots WHERE run_id = :run_id"),
-                {"run_id": str(run_id)},
-            ).fetchone()
-        if row is None:
-            return None, None
-        run_obj = RunResponse.model_validate_json(row[0])
-        raw_fx = json.loads(row[1]) if row[1] else []
-        fx_list = [CanonicalFixture.model_validate(item) for item in raw_fx]
-        return run_obj, fx_list
-    except Exception:
-        return None, None
-
-
-def _record_run_failure(run_id: str, module: str, code: str, message: str) -> None:
-    """Append a run_failed C8 event so failed runs leave evidence too. Never masks the original error."""
-    try:
-        _ensure_sqlite_audit_table()
-        append_event(run_id, "run_failed", {"module": module, "error_code": code, "message": message[:500]})
-    except Exception:
-        pass
-
-
-def _default_fixtures_for_module(module: str) -> list[CanonicalFixture]:
-    module_upper = module.strip().upper()
-    if module_upper == "VALENGN":
-        return [
-            CanonicalFixture(
-                case_id="VALENGN-0001",
-                module="VALENGN",
-                split=FixtureSplit.REPAIR,
-                as_of_date="20260329",
-                origin=FixtureOrigin.MANUAL,
-                inputs={
-                    "function_code": "VDAT",
-                    "input_data": "20240229".ljust(80),
-                },
-            )
-        ]
-    return [
-        CanonicalFixture(
-            case_id=f"{module_upper}-0001",
-            module=module_upper,
-            split=FixtureSplit.REPAIR,
-            as_of_date="20260329",
-            origin=FixtureOrigin.MANUAL,
-            inputs={
-                "accounts": [
-                    {
-                        "ACCT-NUMBER": "BNKA000100000011",
-                        "ACCT-CURRENT-BAL": "12345.67",
-                    }
-                ]
-            },
-        )
-    ]
+            conn.execute(text("SELECT 1"))
+        tables = inspect(engine)
+        return "ok" if all(tables.has_table(name) for name in AuditBase.metadata.tables) else "not_migrated"
+    except (SQLAlchemyError, RuntimeError):
+        logger.exception("Database health check failed")
+        return "unreachable"
 
 
 def create_app(
@@ -257,7 +214,14 @@ def create_app(
     sandbox_client: SandboxClient | None = None,
 ) -> FastAPI:
     """Construct and configure the FastAPI application."""
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+        _fail_interrupted_runs()
+        yield
+
     application = FastAPI(
+        lifespan=lifespan,
         title="CodeVouch API",
         version="0.1.0",
         description="Evidence-driven legacy COBOL modernization and verification API.",
@@ -274,27 +238,104 @@ def create_app(
     )
 
     active_gemini = gemini_client or GeminiClient()
+    active_gemini.on_reply = partial(save_model_reply, repo_root=REPO_ROOT)
     active_sandbox = sandbox_client or SandboxClient()
 
-    runs_store, run_fixtures_store = _load_all_run_snapshots()
+    runs_store: dict[UUID, RunResponse] = {}
+    run_fixtures_store: dict[UUID, list[CanonicalFixture]] = {}
+    try:
+        runs_store, run_fixtures_store = _load_run_snapshots()
+    except SQLAlchemyError:
+        logger.exception("Saved runs could not be loaded at startup; they are retried on the next request")
 
-    def _get_persisted_run(run_id: UUID) -> RunResponse | None:
+    # Endpoints run in worker threads. One lock covers run state changes, the other serializes reviews.
+    state_lock = threading.Lock()
+    review_lock = threading.Lock()
+    executing: set[UUID] = set()
+
+    def _require_run(run_id: UUID) -> RunResponse:
         run = runs_store.get(run_id)
-        if run is not None:
-            return run
-        loaded_run, loaded_fx = _load_single_run_snapshot(run_id)
-        if loaded_run is not None:
-            runs_store[run_id] = loaded_run
-            if loaded_fx is not None:
-                run_fixtures_store[run_id] = loaded_fx
-        return loaded_run
+        if run is None:
+            try:
+                loaded, loaded_fixtures = _load_run_snapshots(run_id)
+            except SQLAlchemyError as exc:
+                raise _database_unavailable() from exc
+            runs_store.update(loaded)
+            run_fixtures_store.update(loaded_fixtures)
+            run = loaded.get(run_id)
+        if run is None:
+            raise APIError(status_code=404, code="RUN_NOT_FOUND", message=f"Run '{run_id}' not found.")
+        return run
 
-    def _save_persisted_run(run: RunResponse, fixtures: list[CanonicalFixture] | None = None) -> None:
+    def _database_unavailable() -> APIError:
+        logger.exception("Saved runs could not be read")
+        return APIError(
+            status_code=503,
+            code="DATABASE_UNAVAILABLE",
+            message="Saved runs could not be read from the database.",
+            retryable=True,
+        )
+
+    def _save_run(run: RunResponse, fixtures: list[CanonicalFixture] | None = None) -> None:
         runs_store[run.run_id] = run
         if fixtures is not None:
             run_fixtures_store[run.run_id] = fixtures
-        active_fx = run_fixtures_store.get(run.run_id, [])
-        _persist_run_snapshot(run, active_fx)
+        _persist_run_snapshot(run, run_fixtures_store.get(run.run_id, []))
+
+    def _fail_run(run: RunResponse, code: str, message: str) -> None:
+        """Leave evidence of a failed run: a run_failed C8 event and status=failed.
+
+        Problems here are logged, never raised, so the caller still reports the original error.
+        """
+        run = runs_store.get(run.run_id, run)  # carries the rules if Stage 1 finished
+        usage = [e for e in active_gemini.ledger if e.run_id == str(run.run_id)]
+        update: dict[str, Any] = {"status": RunStatus.FAILED, "updated_at": datetime.now(timezone.utc)}
+        if usage:
+            update["token_ledger"] = usage
+        try:
+            _ensure_sqlite_tables()
+            ev = append_event(
+                str(run.run_id),
+                "run_failed",
+                {
+                    "module": run.module,
+                    "error_code": code,
+                    "message": message[:500],
+                    "token_ledger": [e.model_dump(mode="json") for e in usage],
+                },
+            )
+            update.update(audit_head_hash=ev.event_hash, audit_event_count=(ev.seq or 0) + 1)
+        except Exception:
+            logger.exception("Could not record the failure of run %s in the audit chain", run.run_id)
+        try:
+            _save_run(run.model_copy(update=update))
+        except APIError:
+            pass  # _persist_run_snapshot already logged it
+
+    def _fail_interrupted_runs() -> None:
+        """A run still marked running at startup was cut off by the previous shutdown."""
+        for run in list(runs_store.values()):
+            if run.status == RunStatus.RUNNING:
+                _fail_run(run, "RUN_INTERRUPTED", "The backend stopped while this run was executing.")
+
+    def _fixtures_for_reverify(run: RunResponse, change: ChangeUnit) -> list[CanonicalFixture]:
+        """The inputs this change was verified against. Never substitutes other ones."""
+        saved = run_fixtures_store.get(run.run_id)
+        if saved:
+            return saved
+        wanted = {p.case_id for p in change.parity_results}
+        try:
+            canonical = {fx.case_id: fx for fx in load_module_cases(run.module, FIXTURES_DIR)}
+        except FileNotFoundError:
+            canonical = {}
+        if not wanted or not wanted <= canonical.keys():
+            raise APIError(
+                status_code=422,
+                code="FIXTURES_UNAVAILABLE",
+                message="The inputs this change was verified against were not saved, so an edit cannot be "
+                "re-verified. Start a new run instead.",
+            )
+        return [canonical[case_id] for case_id in sorted(wanted)]
 
     @application.exception_handler(APIError)
     async def handle_api_error(_request: Request, exc: APIError) -> JSONResponse:
@@ -327,12 +368,22 @@ def create_app(
         )
 
     @application.get("/api/health", response_model=HealthResponse, tags=["system"])
-    async def get_health() -> HealthResponse:
+    def get_health() -> HealthResponse:
+        """Always 200 while the API is up; status is "degraded" when a dependency is not usable."""
+        services = {
+            "api": "ok",
+            "database": _database_status(),
+            "sandbox_cobol": active_sandbox.health("cobol"),
+            "sandbox_java": active_sandbox.health("java"),
+        }
+        degraded = any(state not in {"ok", "busy"} for state in services.values())
+        # Saved runs stay readable without a model, so a missing key does not degrade the service.
+        services["gemini"] = "configured" if gemini_configured() else "not_configured"
         return HealthResponse(
-            status="ok",
+            status="degraded" if degraded else "ok",
             app_env=_get_app_env(),
             version="0.1.0",
-            services={"api": "ok"},
+            services=services,
         )
 
     @application.post(
@@ -342,7 +393,7 @@ def create_app(
         responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}},
         tags=["runs"],
     )
-    async def create_run(payload: CreateRunRequest) -> RunResponse:
+    def create_run(payload: CreateRunRequest) -> RunResponse:
         module_name = payload.module.strip().upper()
         if not _MODULE_NAME_RE.match(module_name):
             raise APIError(
@@ -368,14 +419,17 @@ def create_app(
             created_at=now,
             updated_at=now,
         )
-        _save_persisted_run(run, [])
+        _save_run(run, [])
         return run
 
     @application.get("/api/runs", response_model=list[RunResponse], tags=["runs"])
-    async def list_runs() -> list[RunResponse]:
-        persisted, _fx = _load_all_run_snapshots()
-        if persisted:
-            runs_store.update(persisted)
+    def list_runs() -> list[RunResponse]:
+        try:
+            persisted, persisted_fixtures = _load_run_snapshots()
+        except SQLAlchemyError as exc:
+            raise _database_unavailable() from exc
+        runs_store.update(persisted)
+        run_fixtures_store.update(persisted_fixtures)
         return list(runs_store.values())
 
     @application.get(
@@ -384,133 +438,147 @@ def create_app(
         responses={404: {"model": ErrorEnvelope}},
         tags=["runs"],
     )
-    async def get_run(run_id: UUID) -> RunResponse:
-        run = _get_persisted_run(run_id)
-        if run is None:
-            raise APIError(
-                status_code=404,
-                code="RUN_NOT_FOUND",
-                message=f"Run '{run_id}' not found.",
-            )
-        return run
+    def get_run(run_id: UUID) -> RunResponse:
+        return _require_run(run_id)
 
     @application.post(
         "/api/runs/{run_id}/execute",
         response_model=RunExecuteResponse,
-        responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}, 502: {"model": ErrorEnvelope}},
+        responses={
+            404: {"model": ErrorEnvelope},
+            409: {"model": ErrorEnvelope},
+            422: {"model": ErrorEnvelope},
+            502: {"model": ErrorEnvelope},
+        },
         tags=["runs"],
     )
-    async def execute_run(
+    def execute_run(
         run_id: UUID,
         payload: RunExecuteRequest | None = Body(default=None),
     ) -> RunExecuteResponse:
-        run = _get_persisted_run(run_id)
-        if run is None:
-            raise APIError(
-                status_code=404,
-                code="RUN_NOT_FOUND",
-                message=f"Run '{run_id}' not found.",
-            )
-
-        canonical_loaded = False
-        if payload and payload.fixtures:
-            fixtures = payload.fixtures
-        else:
-            try:
-                fixtures = load_module_cases(run.module, FIXTURES_DIR)
-                canonical_loaded = True
-            except FileNotFoundError:
-                fixtures = _default_fixtures_for_module(run.module)
-        run_fixtures_store[run_id] = fixtures
-        run_id_str = str(run_id)
-
-        enable_repair = bool(payload and payload.enable_repair)
-        compare_legacy = payload.compare_legacy if payload is not None else True
-        stage2_outcome: Stage2Outcome | None = None
+        run = _require_run(run_id)
+        with state_lock:
+            run = runs_store.get(run_id, run)
+            if run_id in executing:
+                raise APIError(409, "RUN_IN_PROGRESS", f"Run '{run_id}' is already executing.")
+            if run.status == RunStatus.COMPLETED:
+                # Executing again would replace reviewed code and its evidence.
+                raise APIError(409, "RUN_ALREADY_COMPLETED", f"Run '{run_id}' is complete. Create a new run instead.")
+            executing.add(run_id)
         try:
-            stage1_outcome = extract_rules_detailed(
-                module=run.module,
-                run_id=run_id_str,
-                gemini_client=active_gemini,
-                samples_dir=SAMPLES_DIR,
-            )
-            rules = stage1_outcome.rules
-            stage1_ledger = stage1_outcome.ledger_entry
-
-            # C15: Stage 2 characterizes the repair split only; held-out inputs never reach a prompt
-            # before Stage 3 has finished.
-            stage2_fixtures = [fx for fx in fixtures if fx.split == FixtureSplit.REPAIR]
-            generate_stage2_inputs = bool(payload and payload.generate_stage2_inputs)
-            if (
-                compare_legacy
-                and stage2_fixtures
-                and (canonical_loaded or (payload and payload.fixtures))
-            ):
-                stage2_outcome = validate_rules_against_cobol(
-                    module=run.module,
-                    rules=rules,
-                    fixtures=stage2_fixtures,
-                    sandbox_client=active_sandbox,
-                    gemini_client=active_gemini,
-                    samples_dir=SAMPLES_DIR,
-                    fixtures_dir=FIXTURES_DIR,
-                    run_id=run_id_str,
-                    enforce_repair_only=True,
-                    generate_inputs=generate_stage2_inputs,
-                )
-                if stage2_outcome.generated_fixtures:
-                    existing_ids = {fx.case_id for fx in fixtures}
-                    fixtures = list(fixtures) + [
-                        fx for fx in stage2_outcome.generated_fixtures if fx.case_id not in existing_ids
-                    ]
-                    run_fixtures_store[run_id] = fixtures
-
-            stage2_context = format_stage2_counterexamples(stage2_outcome) if stage2_outcome is not None else ""
-            stage3_outcome = translate_and_verify_detailed(
-                module=run.module,
-                run_id=run_id_str,
-                rules=rules,
-                fixtures=fixtures,
-                gemini_client=active_gemini,
-                sandbox_client=active_sandbox,
-                samples_dir=SAMPLES_DIR,
-                compare_legacy=compare_legacy,
-                enable_repair=enable_repair,
-                fixtures_dir=FIXTURES_DIR,
-                split_manifest=(
-                    stage2_outcome.generated_split_manifest if stage2_outcome is not None else None
-                ),
-                stage2_context=stage2_context,
-            )
-            changes = stage3_outcome.changes
-            stage3_ledger = stage3_outcome.ledger_entry
-        except GeminiClientError as exc:
-            _record_run_failure(run_id_str, run.module, exc.code, exc.message)
+            run = run.model_copy(update={"status": RunStatus.RUNNING, "updated_at": datetime.now(timezone.utc)})
+            # Saved before the first model call, so an unusable database fails the run before it costs anything.
+            _save_run(run)
+            return _run_pipeline(run, payload)
+        except APIError as exc:
+            _fail_run(run, exc.code, exc.message)
+            raise
+        except (GeminiClientError, SandboxClientError) as exc:
+            _fail_run(run, exc.code, exc.message)
             raise APIError(
                 status_code=502,
                 code=exc.code,
                 message=exc.message,
                 retryable=exc.retryable,
-                attempt=exc.attempt,
-            ) from exc
-        except SandboxClientError as exc:
-            _record_run_failure(run_id_str, run.module, exc.code, exc.message)
-            raise APIError(
-                status_code=502,
-                code=exc.code,
-                message=exc.message,
-                retryable=exc.retryable,
+                attempt=getattr(exc, "attempt", 1),
             ) from exc
         except (Stage1Error, Stage2Error, Stage3Error) as exc:
-            _record_run_failure(run_id_str, run.module, exc.code, exc.message)
+            _fail_run(run, exc.code, exc.message)
             raise APIError(
                 status_code=422,
                 code=exc.code,
                 message=exc.message,
                 retryable=exc.retryable,
             ) from exc
+        except Exception as exc:
+            logger.exception("Run %s failed unexpectedly", run_id)
+            _fail_run(run, "INTERNAL_ERROR", type(exc).__name__)
+            raise APIError(
+                status_code=500,
+                code="INTERNAL_ERROR",
+                message="The run failed unexpectedly. The backend log has the details.",
+            ) from exc
+        finally:
+            with state_lock:
+                executing.discard(run_id)
 
-        _ensure_sqlite_audit_table()
+    def _run_pipeline(run: RunResponse, payload: RunExecuteRequest | None) -> RunExecuteResponse:
+        """Stages 1-3, then the audit events, artifacts and saved run."""
+        run_id = run.run_id
+        if payload and payload.fixtures:
+            fixtures = payload.fixtures
+        else:
+            try:
+                fixtures = load_module_cases(run.module, FIXTURES_DIR)
+            except FileNotFoundError as exc:
+                raise APIError(422, "FIXTURES_MISSING", f"No test inputs are registered for {run.module}.") from exc
+        run_fixtures_store[run_id] = fixtures
+        run_id_str = str(run_id)
+
+        enable_repair = bool(payload and payload.enable_repair)
+        compare_legacy = payload.compare_legacy if payload is not None else True
+        stage2_outcome: Stage2Outcome | None = None
+        stage1_outcome = extract_rules_detailed(
+            module=run.module,
+            run_id=run_id_str,
+            gemini_client=active_gemini,
+            samples_dir=SAMPLES_DIR,
+        )
+        rules = stage1_outcome.rules
+        stage1_ledger = stage1_outcome.ledger_entry
+        # Saved stage by stage, so a later failure does not lose evidence that was already paid for.
+        _save_run(run.model_copy(update={"rules": rules}))
+        persist_stage_evidence(run_id=run_id_str, rules=rules, stage2_outcome=None, repo_root=REPO_ROOT)
+
+        # C15: Stage 2 characterizes the repair split only; held-out inputs never reach a prompt
+        # before Stage 3 has finished.
+        stage2_fixtures = [fx for fx in fixtures if fx.split == FixtureSplit.REPAIR]
+        generate_stage2_inputs = bool(payload and payload.generate_stage2_inputs)
+        if compare_legacy and stage2_fixtures:
+            stage2_outcome = validate_rules_against_cobol(
+                module=run.module,
+                rules=rules,
+                fixtures=stage2_fixtures,
+                sandbox_client=active_sandbox,
+                gemini_client=active_gemini,
+                samples_dir=SAMPLES_DIR,
+                fixtures_dir=FIXTURES_DIR,
+                run_id=run_id_str,
+                enforce_repair_only=True,
+                generate_inputs=generate_stage2_inputs,
+            )
+            if stage2_outcome.generated_fixtures:
+                existing_ids = {fx.case_id for fx in fixtures}
+                fixtures = list(fixtures) + [
+                    fx for fx in stage2_outcome.generated_fixtures if fx.case_id not in existing_ids
+                ]
+                run_fixtures_store[run_id] = fixtures
+
+            persist_stage_evidence(
+                run_id=run_id_str, rules=rules, stage2_outcome=stage2_outcome, repo_root=REPO_ROOT
+            )
+
+        stage2_context = format_stage2_counterexamples(stage2_outcome) if stage2_outcome is not None else ""
+        stage3_outcome = translate_and_verify_detailed(
+            module=run.module,
+            run_id=run_id_str,
+            rules=rules,
+            fixtures=fixtures,
+            gemini_client=active_gemini,
+            sandbox_client=active_sandbox,
+            samples_dir=SAMPLES_DIR,
+            compare_legacy=compare_legacy,
+            enable_repair=enable_repair,
+            fixtures_dir=FIXTURES_DIR,
+            split_manifest=(
+                stage2_outcome.generated_split_manifest if stage2_outcome is not None else None
+            ),
+            stage2_context=stage2_context,
+        )
+        changes = stage3_outcome.changes
+        stage3_ledger = stage3_outcome.ledger_entry
+
+        _ensure_sqlite_tables()
         ev_last = append_event(
             run_id_str,
             "stage1_completed",
@@ -522,6 +590,7 @@ def create_app(
                 "rules_sha256": rules_digest(rules),
                 "cobol_source_sha256": module_source_digest(run.module, SAMPLES_DIR),
                 "model": stage1_ledger.model,
+                "served_model": stage1_ledger.served_model,
             },
         )
         if stage2_outcome is not None:
@@ -568,6 +637,11 @@ def create_app(
                 **fixture_evidence(fixtures, module=run.module, fixtures_dir=FIXTURES_DIR),
                 "changes": [change_evidence(c) for c in changes],
                 "model": stage3_ledger.model,
+                "served_models": served_models([stage3_ledger, *stage3_outcome.repair_ledger_entries]),
+                "repair_scores": [
+                    {"attempt": a.attempt, "status": a.status, "passed": a.passed_count, "total": a.total_count}
+                    for a in stage3_outcome.attempt_logs
+                ],
             },
         )
         all_parity = [p for ch in changes for p in ch.parity_results]
@@ -604,7 +678,7 @@ def create_app(
                 "audit_event_count": (ev_last.seq + 1) if ev_last.seq is not None else run.audit_event_count + len(ledger_entries),
             }
         )
-        _save_persisted_run(updated_run, fixtures)
+        _save_run(updated_run, fixtures)
         return RunExecuteResponse(run=updated_run, rules=rules, changes=changes)
 
     @application.get(
@@ -613,14 +687,8 @@ def create_app(
         responses={404: {"model": ErrorEnvelope}},
         tags=["changes"],
     )
-    async def list_run_changes(run_id: UUID) -> ChangeListResponse:
-        run = _get_persisted_run(run_id)
-        if run is None:
-            raise APIError(
-                status_code=404,
-                code="RUN_NOT_FOUND",
-                message=f"Run '{run_id}' not found.",
-            )
+    def list_run_changes(run_id: UUID) -> ChangeListResponse:
+        run = _require_run(run_id)
         return ChangeListResponse(run_id=str(run_id), changes=run.changes)
 
     @application.post(
@@ -629,19 +697,17 @@ def create_app(
         responses={404: {"model": ErrorEnvelope}, 422: {"model": ErrorEnvelope}, 502: {"model": ErrorEnvelope}},
         tags=["changes"],
     )
-    async def review_change(
+    def review_change(
         run_id: UUID,
         change_id: str,
         payload: ChangeReviewRequest,
     ) -> ChangeReviewResponse:
-        run = _get_persisted_run(run_id)
-        if run is None:
-            raise APIError(
-                status_code=404,
-                code="RUN_NOT_FOUND",
-                message=f"Run '{run_id}' not found.",
-            )
+        """Record one reviewer decision. A later decision may replace an earlier one; the chain keeps both."""
+        with review_lock:
+            return _review_change(run_id, change_id, payload)
 
+    def _review_change(run_id: UUID, change_id: str, payload: ChangeReviewRequest) -> ChangeReviewResponse:
+        run = _require_run(run_id)
         idx = next((i for i, c in enumerate(run.changes) if c.change_id == change_id), None)
         if idx is None:
             raise APIError(
@@ -651,7 +717,6 @@ def create_app(
             )
 
         change = run.changes[idx]
-        # Taken before review: reverify_change edits the change object in place.
         previous_java_sha256 = sha256_text(change.java_code)
         reverify_triggered = False
 
@@ -677,7 +742,7 @@ def create_app(
                     message="edited_code must be non-empty when action is 'edit'.",
                 )
             reverify_triggered = True
-            fixtures = run_fixtures_store.get(run_id) or _default_fixtures_for_module(run.module)
+            fixtures = _fixtures_for_reverify(run, change)
             try:
                 updated_change, _passed = reverify_change(
                     change=change,
@@ -708,7 +773,7 @@ def create_app(
         new_changes[idx] = updated_change
         all_parity = [p for ch in new_changes for p in ch.parity_results]
 
-        _ensure_sqlite_audit_table()
+        _ensure_sqlite_tables()
         ev = append_event(
             str(run_id),
             f"change_{payload.action.value}",
@@ -735,7 +800,7 @@ def create_app(
                 "audit_event_count": new_count,
             }
         )
-        _save_persisted_run(persisted_run)
+        _save_run(persisted_run)
         return ChangeReviewResponse(
             change=updated_change,
             reverify_triggered=reverify_triggered,

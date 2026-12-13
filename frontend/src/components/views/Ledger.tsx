@@ -15,11 +15,13 @@ function detail(e: AuditEvent): string {
   const list = (v: unknown) => (Array.isArray(v) ? v.length : 0);
   switch (e.event_type) {
     case 'stage1_completed':
-      return `${p.rule_count} rules · ${list(p.injection_flags)} injection flags · ${p.model}`;
+      return `${p.rule_count} rules · ${list(p.injection_flags)} injection flags · ${p.served_model ?? p.model}`;
     case 'stage2_completed':
-      return `${p.passed_cases} of ${p.fixture_count} predictions matched COBOL · ${p.mismatch_count} missed`;
+      return `${p.passed_cases} of ${p.fixture_count} predictions matched COBOL · ${plural(Number(p.mismatch_count), 'field')} predicted wrongly`;
     case 'stage3_completed':
       return `${plural(Number(p.change_count), 'change')} · ${plural(Number(p.repair_attempts), 'repair')} · ${p.repair_status ?? 'no repair status'} · evidence ${p.evidence_valid ? 'valid' : 'not valid'}`;
+    case 'run_failed':
+      return `${p.error_code} · ${p.message}`;
     default: {
       if (!e.event_type.startsWith('change_')) return Object.keys(p).slice(0, 4).join(' · ') || 'no payload';
       return `${p.change_id} → ${p.state}${p.reason ? ` · reason: ${p.reason}` : ''}`;

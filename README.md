@@ -1,81 +1,108 @@
 # CodeVouch
 
-**CodeVouch** is an evidence-driven legacy COBOL modernization and verification platform powered by Gemini (`google-genai`, with a one-line switch to Vertex AI in `asia-south1`). Built for **Code Red '26 · Track 1 · PS-01**.
+CodeVouch helps an engineer decide whether an AI translation of a COBOL program can be trusted. It runs
+the original COBOL and the generated Java on the same inputs, shows every difference with its COBOL line,
+and records each human decision in a tamper-evident log.
 
-Instead of assuming compiled AI-generated code is correct, CodeVouch builds a traceable **3-Stage COBOL Evidence Chain** and reports **observed parity on N inputs (M held-out)** with a per-change human review gate:
+Built by Team Eternals (Manvil, Suhas, Swarna, Bhuvan) for **CODERED '26, Track 1, PS-01: Verified AI
+Modernization of Legacy Code**.
 
-## 3-Stage COBOL Evidence Chain
+## The problem
 
-1. **Stage 1 — Understand (Business-Rule Extraction):** Extracts concise business rules from executable COBOL statements (treating comments strictly as claims to verify, never ground truth), maps each rule to exact `1-based` physical legacy source lines, flags comment-vs-code contradictions, and wraps legacy inputs in `<UNTRUSTED_LEGACY_CODE>` prompt-injection delimiters.
-2. **Stage 2 — Validate & Lock In Behaviour:** Splits test fixtures into **Repair (`split == "repair"`)** and **Held-Out (`split == "heldout"`)** sets, runs unmodified COBOL in an isolated Docker sandbox, and strengthens coverage with mutation testing.
-3. **Stage 3 — Translate & Compare (COBOL → Java `BigDecimal`):** Translates COBOL modules into Java (`java.math.BigDecimal` + `java.time.Clock` pinned from `as_of_date`), executes both COBOL and Java in isolated sandboxes on identical `case.json` fixtures, runs a copybook-aware semantic diff, and applies a **bounded repair loop (max 3 attempts per issue on the Repair Set only, reverting to the last passing snapshot on regression)**.
-4. **Per-Change Human Review Gate:** Reviewers inspect each change unit alongside its evidence chain and **Accept**, **Edit** (automatically invalidating stale evidence and re-verifying against the sandboxes), or **Reject** (accepting unverified output requires a typed reason).
+A model can rewrite COBOL in seconds, and the result usually compiles. Compiling does not show that it
+behaves the same: rounding, day-count rules, packed decimals and fixed-width text break without an error.
+In the sample `INTCALC.cbl`, a comment says the program uses banker's rounding. The code does not. On an
+interest of exactly $0.005 the real program returns $0.01, where banker's rounding gives $0.00.
 
-## Architecture & Service Map
+## How it works
 
-| Service | Stack / Role | Port | Network |
-| :--- | :--- | :---: | :--- |
-| `frontend` | Next.js + Monaco (`ssr: false`) | `3000` | `app-net` |
-| `backend` | FastAPI + `google-genai` | `8000` | `app-net`, `sandbox-net` |
-| `db` | PostgreSQL 16 + Alembic SHA-256 audit log | `5432` | `app-net` |
-| `sandbox-cobol` | GnuCOBOL runner (`read_only`, `512m`, `128` pids) | `9001` | `sandbox-net` (internal) |
-| `sandbox-java` | OpenJDK + JUnit/JaCoCo/PIT (`read_only`, `512m`, `128` pids) | `9002` | `sandbox-net` (internal) |
+1. **Understand.** Gemini extracts business rules from the executable COBOL. Each rule cites 1-based
+   source lines. Comments are treated as claims to check.
+2. **Validate.** Gemini predicts what the program will output from those rules. The unmodified COBOL then
+   runs in a sandbox, and its real output replaces any wrong prediction.
+3. **Translate and compare.** Gemini writes Java (`BigDecimal`, pinned clock). Both programs run on the
+   same inputs and a field-level comparison reports the differences. A bounded repair loop makes at most 3
+   attempts and reverts to the last passing snapshot if an attempt makes things worse.
+4. **Review.** An engineer accepts, edits or rejects the change. An edit discards the old evidence and
+   runs the comparison again. Accepting a change without valid evidence needs a written reason.
 
-- `sandbox-net` is an internal Docker bridge network with **zero `/var/run/docker.sock` mounts** anywhere.
+The inputs are split in two. The repair loop sees only the *repair* inputs. The *held-out* inputs run once,
+after repair has ended, so they show how the Java does on cases it was not tuned for.
 
-## Quickstart Setup
+Every step is added to a SHA-256 hash chain: `sha256(prev_hash + canonical_json(event))`.
 
-1. **Configure environment:**
-   ```bash
-   cp .env.example .env
-   # Set GEMINI_API_KEY in .env (never commit .env)
-   ```
-2. **Start services:**
-   ```bash
-   docker compose up --build -d
-   # Or with the full profile (once frontend/Dockerfile is present):
-   docker compose --profile full up --build -d
-   ```
-3. **Run Alembic audit DB migrations:**
-   ```bash
-   docker compose exec -T backend alembic -c backend/audit/alembic.ini upgrade head
-   ```
-4. **Run tests and CI guardrails:**
-   ```bash
-   pytest -v
-   python eval/ci_checks.py
-   ```
+**Supported programs:** `VALENGN` (validation subprogram, 447 lines) and `INTCALC` (batch interest
+calculator, 614 lines), with their copybooks.
 
-## Pinned Sample Repositories & Licenses
+## Run it
 
-| Rank | Repository | URL | License | Pinned Upstream Commit / Role |
-| :--- | :--- | :--- | :--- | :--- |
-| #1 | `brookejlacey/cobol-banking-masterclass` | https://github.com/brookejlacey/cobol-banking-masterclass | MIT License | `bb4b386454bfca0335889f2047b0c6c7bbde6abb` — Primary COBOL benchmark corpus flattened under `samples/cobol-banking-masterclass/` (`VALENGN.cbl`, `INTCALC.cbl`, copybooks); read-only and SHA-256 verified in CI |
-| #2 | `devrimgunduz/pagila` | https://github.com/devrimgunduz/pagila | PostgreSQL License | Conditional stretch database schema corpus (`pagila_sandbox`, never migrated by app `C7`) |
-| #3 | `spring-projects/spring-petclinic` | https://github.com/spring-projects/spring-petclinic | Apache License 2.0 | Supplementary open-source Java reference corpus |
-| #4 | `aws-samples/aws-mainframe-modernization-carddemo` | https://github.com/aws-samples/aws-mainframe-modernization-carddemo | Apache License 2.0 | Reference enterprise mainframe benchmark (`CBACT04C` batch interest/VSAM/JCL) scoped in `reports/Enterprise_Pilot_Plan.md` |
+You need Docker Desktop with Compose, about 6 GB of disk, and free ports 3000 and 8000. A
+[Gemini API key](https://aistudio.google.com/apikey) is needed only to start *new* live runs.
 
-## Pinned Gemini Models & FinOps
+```bash
+cp .env.example .env        # then set GEMINI_API_KEY in .env
+docker compose up --build -d --wait
+```
 
-| Env Variable | Default | Purpose |
+The first build takes several minutes. The command returns when all five services are healthy. Database
+migrations run by themselves.
+
+| Open | What it is |
+| :--- | :--- |
+| http://localhost:3000 | The application |
+| http://localhost:8000/api/health | State of the API, database, both sandboxes and the Gemini setting |
+| http://localhost:8000/docs | API reference |
+
+The API has no login and can start paid model calls, so by default it answers only on your own machine.
+
+## Use it
+
+A new database has no runs. To build one:
+
+1. **Intake:** choose a program.
+2. **Run:** select **New live run**. It takes one to three minutes and costs a few cents at list price.
+3. **Trace:** read the COBOL beside the Java. Rule and difference links open the cited COBOL line.
+4. **Review:** accept, edit or reject the change.
+5. **Baseline:** see the recorded benchmark, and below it the runs saved in your own database.
+6. **Ledger:** verify the hash chain in the browser and against the backend.
+
+[`docs/DEMO_RUNBOOK.md`](docs/DEMO_RUNBOOK.md) has the demo script, health checks and fixes for common problems.
+
+## Test it
+
+| Check | Command |
+| :--- | :--- |
+| Backend and evaluation tests (Python 3.12) | `pip install -r backend/requirements.txt`, then `python -m pytest -q` |
+| Wording, pinned samples and secrets | `python eval/ci_checks.py` |
+| API schema matches `docs/openapi.json` | `python -m backend.core.export_openapi --check` |
+| Frontend types and build (Node 20) | `cd frontend`, then `npm ci`, `npm run typecheck`, `npm run build` |
+| Recorded benchmark, recomputed offline | `python -m eval.run_benchmark --replay --runs-dir reports/runs/final_remediation` |
+| Mutation tests in the running sandboxes | `docker compose exec backend python -m eval.mutation --module INTCALC --run-id local --runs-dir /tmp/mutation` |
+
+The automated tests use fake model replies. No test calls Gemini. CI runs the first five on every push.
+
+## Read the evidence
+
+Four numbers look alike and mean different things:
+
+| Number | Meaning | Where |
 | :--- | :--- | :--- |
-| `GEMINI_PROVIDER` | `gemini_api` | `gemini_api` or one-line switch to `vertex_ai` |
-| `VERTEX_PROJECT_ID` | *(empty)* | GCP project ID when `GEMINI_PROVIDER=vertex_ai` |
-| `VERTEX_LOCATION` | `asia-south1` | Vertex AI region for India data residency |
-| `GEMINI_MODEL_STAGE1` | `gemini-2.5-flash` | Stage 1 business-rule extraction |
-| `GEMINI_MODEL_STAGE3` | `gemini-2.5-flash` | Stage 3 COBOL → Java translation |
-| `GEMINI_MODEL_REPAIR` | `gemini-2.5-flash` | Bounded repair loop |
-| `GEMINI_TEMPERATURE` | `0` | Deterministic sampling |
-| `GEMINI_SEED` | `42` | Deterministic seed |
+| Rule predictions | How often Gemini *predicted* the COBOL output correctly in Stage 2 | Run screen, `stage2` in the run files |
+| Repair parity | Final Java against COBOL on the inputs the repair loop could see | Trace screen |
+| **Held-out parity** | Final Java against COBOL on inputs the loop never saw. This is the headline result | Trace and Baseline screens |
+| Mutation kill rate | How many deliberately planted bugs the test inputs detect | `reports/runs/final_remediation/fin-mutation-*.jsonl` |
 
-- **Prompt-Hash Caching & Cost Ledger:** Every call hashes `(feature, model, temperature, seed, prompt)` with SHA-256 and records prompt/completion tokens plus list-price-equivalent USD cost (`eval/pricing.json`, `Decimal` strings) in `TokenLedgerEntry`.
-- **Vertex AI Switch (`asia-south1`):** Set `GEMINI_PROVIDER=vertex_ai`, `VERTEX_PROJECT_ID=<your-gcp-project-id>`, `VERTEX_LOCATION=asia-south1`, and configure Application Default Credentials (`GOOGLE_APPLICATION_CREDENTIALS` or `gcloud auth application-default login`). Leaving `VERTEX_PROJECT_ID` empty raises a fail-closed `VERTEX_PROJECT_MISSING` error.
+- `reports/runs/` holds one JSON line per benchmark run, including the failures.
+- `reports/artifacts/` holds the rules, model replies, prompts, traces, Java and comparison results of a run. The committed
+  ones belong to the earlier `remediation` suite: the Java files of the final suite were not kept. Your own live
+  runs are written there too and are not committed.
+- The Baseline screen labels recorded benchmark results and live database runs separately and never
+  combines them.
 
-## Benchmarks
+## Benchmark
 
-All results below are measured from live Gemini + isolated Docker sandbox executions and are reproducible offline via `--replay`. Prior snapshots ([`eval/RESULTS.md`](eval/RESULTS.md), [`eval/RESULTS_REMEDIATION.md`](eval/RESULTS_REMEDIATION.md)) are preserved untouched alongside the latest verification run:
-
-### Final Verification Suite (`30 of 30` scored runs, [`eval/RESULTS_FINAL_REMEDIATION.md`](eval/RESULTS_FINAL_REMEDIATION.md))
+Three ways of translating, 5 runs each, same model, settings and inputs: **B0** is one prompt, **B1** adds
+retries on compiler errors, **B2** is CodeVouch. Costs are list-price equivalents.
 
 Reproducible offline via `python -m eval.run_benchmark --replay --runs-dir reports/runs/final_remediation`:
 
@@ -97,49 +124,92 @@ Reproducible offline via `python -m eval.run_benchmark --replay --runs-dir repor
   - `B2 INTCALC` resolved `INTCALC-0006` and achieved `7/7` repair + `3/3` held-out parity on `4/5` runs (`fin-intcalc-B2-1..3,5` in `1–3` retries), while `fin-intcalc-B2-4` exhausted `3` retries (`repair_escalated`, `0/3` held-out).
   - `B0 INTCALC` failed initial compilation (`5/5`, line `169`), while `B1 INTCALC` recovered compilation in `2` retries (`2/2/2 of 3` held-out).
 
-### Post-Remediation Results (`30 of 30` scored runs, [`eval/RESULTS_REMEDIATION.md`](eval/RESULTS_REMEDIATION.md))
+Five runs on two programs with 3 and 2 held-out inputs is a small sample. It describes these runs and does
+not predict other programs. [Earlier suites](docs/BENCHMARK_HISTORY.md) are kept in full.
 
-Reproducible offline via `python -m eval.run_benchmark --replay --runs-dir reports/runs/remediation`:
+## Limits
 
-| Arm Module | Runs | Compiled / Ran | Held-Out Matched (med/min/max) | Prompt Tokens (med) | Completion Tokens (med) | List-Price Cost USD (med) | Wall Time ms (med) | Retries (med) | Rollbacks (med) |
-|---|---:|---:|---|---:|---:|---:|---:|---:|---:|
-| `B0 INTCALC` | 5 | 0 / 5 | `0/0/0 of 3` | 12,045 | 8,576 | $0.025054 | 20,499 | 0 | 0 |
-| `B1 INTCALC` | 5 | 5 / 5 | `0/0/0 of 3` | 32,704 | 17,002 | $0.052316 | 41,742 | 1 | 0 |
-| `B2 INTCALC` | 5 | 5 / 5 | `3/3/3 of 3` | 145,581 | 41,578 | $0.147620 | 117,927 | 3 | 1 |
-| `B0 VALENGN` | 5 | 5 / 5 | `1/1/1 of 2` | 7,377 | 4,833 | $0.014296 | 14,889 | 0 | 0 |
-| `B1 VALENGN` | 5 | 5 / 5 | `1/1/1 of 2` | 7,377 | 4,833 | $0.014296 | 14,836 | 0 | 0 |
-| `B2 VALENGN` | 5 | 5 / 5 | `2/2/2 of 2` | 93,815 | 23,666 | $0.087309 | 53,947 | 3 | 0 |
+- **INTCALC varies between runs.** 4 of 5 recorded B2 runs matched all 3 held-out inputs. One used its 3
+  repairs, was escalated and matched none, although the model ran at temperature 0 with a fixed seed.
+- **The only live INTCALC run on this version did not pass.** Run `b2e780ee` (2026-12-13) matched 5 of 6 held-out
+  and 12 of 13 repair inputs, used all 3 repairs and was escalated. When a statement date is after the run date,
+  the Java prints a minus sign that COBOL drops. Gemini predicted 5 of 13 COBOL outputs correctly. This run also
+  used generated inputs, so do not compare it directly with the benchmark.
+- **A busy Gemini service can stop a run.** In that run, 3 of 7 calls succeeded only on the last allowed try.
+- **Google now answers with a different model.** Since 2026-12-01, requests for `gemini-2.5-flash` are
+  [answered by `gemini-3.5-flash-lite`](https://ai.google.dev/gemini-api/docs/deprecations). New runs record
+  the model that answered. The recorded benchmark kept only the requested name. It was committed on 12 and 13
+  December, so it was probably answered by the newer model too. Both have the same list price.
+- **The report comparison ignores one character.** COBOL leaves out the `%` after the interest rate. A `%` in the
+  Java report is not counted as a difference.
+- **Rule accuracy is not measured.** It needs two people to label the rules independently. One set of labels
+  exists for VALENGN and none by a named person for INTCALC, so no precision or recall is reported.
+- **Vertex AI has not been tested live.** The setting and its checks exist. No run has used a real Google
+  Cloud project.
+- **No manual verification time has been recorded.** The plan asks for one timed session as a reference.
+- **One change per program.** The reviewer decides on the whole generated class, not on parts of it.
+- **The links between COBOL and Java lines are a reading aid.** They join lines that share names or text.
+  The translator does not produce a line map.
+- **The B0/B1/B2 choice on a live run is only a label.** Every live run uses the full pipeline.
+- **Java mutation scores are low** (43% and 59%), so the inputs would miss some bugs in the Java.
+- **There is no login.** Do not expose the API to a network you do not trust.
+- **Next.js 14 has open security advisories** that are fixed only in a later major version. The affected image
+  endpoint is turned off and the port is local, but upgrade before any deployment.
 
-- **Total Post-Remediation Usage (30 runs):** `1,494,634` prompt tokens, `502,207` completion tokens, **$1.703913** list-price-equivalent USD.
-- **Stage 2 `-ftraceall` Physical Coverage (`rem-*-B2-1`):** `VALENGN` achieved `46.71%` statement / `100%` paragraph coverage (`6/7` prediction match); `INTCALC` achieved `72.03%` statement / `100%` paragraph coverage (`0/7` exact ASCII-column prediction match, with live COBOL outputs supplying exact ground truth for Stage 3).
-- **Mutation Testing (`reports/runs/remediation/`):**
-  - `rem-mutation-intcalc` (`INTCALC`): `18/18` COBOL mutants killed (`1.0000` kill rate, `0` invalid); **`105/240` Java PIT mutants killed (`0.4375` kill rate)**.
-  - `rem-mutation-valengn` (`VALENGN`): `10/10` COBOL mutants killed (`1.0000` kill rate, `0` invalid).
-- **Honest Failure Notes (Post-Remediation):**
-  - `B0 INTCALC` failed Java compilation (`5/5`, incompatible types `List<Object>`), while `B1 INTCALC` compiled after 1 retry (`5/5`) yet scored `0/3` held-out parity (`0/3` across all 5 runs).
-  - `B2 INTCALC` achieved `3/3` held-out parity on all 5 runs (triggering `1` regression rollback per run) and stopped at `repair_escalated` due to a remaining 12-digit currency overflow case (`INTCALC-0006`) on the repair split.
-  - `B2 VALENGN` achieved `2/2` held-out parity on all 5 runs (`B0`/`B1` scored `1/2`), stopping at `repair_escalated` on one repair case (`VALENGN-0008`, `DISPLAY` trailing vs leading padding at `VALENGN.cbl:445`).
-- **Single-Engineer Timed Reference (`n=1`, explicitly non-statistical):** Live post-remediation `VALENGN` UI/API run (`508032a3-d4a3-4d59-885d-b16e4dfabcfd`) completed all 3 stages + bounded repair in `80.01s` (`8/9` parity, `2/2` held-out, C4 trace pointer `VALENGN.cbl:445`), and querying changes/audit + submitting human review took `0.064s`.
+[`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) compares the code with every requirement in the plan.
 
-### Historical Pre-Remediation Snapshot (`30 of 30` scored runs, [`eval/RESULTS.md`](eval/RESULTS.md))
+## Architecture
 
-Preserved unmodified for historical comparison (reproducible offline via `python -m eval.run_benchmark --replay`):
+| Service | Role | Port | Network |
+| :--- | :--- | :---: | :--- |
+| `frontend` | Next.js 14, React 18, Three.js, Monaco (served locally) | 3000 | `app-net` |
+| `backend` | FastAPI, `google-genai`, SQLAlchemy, Alembic | 8000 | `app-net`, `sandbox-net` |
+| `db` | PostgreSQL 16: saved runs and the audit chain | not published | `app-net` |
+| `sandbox-cobol` | GnuCOBOL runner | not published | `sandbox-net` |
+| `sandbox-java` | OpenJDK 17, JUnit, JaCoCo, PIT | not published | `sandbox-net` |
 
-| Arm Module | Runs | Compiled / Ran | Held-Out Matched (med/min/max) | Prompt Tokens (med) | Completion Tokens (med) | List-Price Cost USD (med) | Wall Time ms (med) | Retries (med) |
-|---|---:|---:|---|---:|---:|---:|---:|---:|
-| `B0 INTCALC` | 5 | 5 / 5 | `0/0/0 of 3` | 11,187 | 5,447 | $0.016974 | 22,123 | 0 |
-| `B1 INTCALC` | 5 | 5 / 5 | `0/0/0 of 3` | 11,187 | 5,447 | $0.016974 | 22,547 | 0 |
-| `B2 INTCALC` | 5 | 0 / 5 | `0/0/0 of 3` | 90,642 | 24,122 | $0.087498 | 61,415 | 3 |
-| `B0 VALENGN` | 5 | 0 / 5 | `0/0/0 of 2` | 6,518 | 3,372 | $0.010385 | 15,014 | 0 |
-| `B1 VALENGN` | 5 | 5 / 5 | `0/0/0 of 2` | 26,988 | 10,359 | $0.033994 | 51,399 | 2 |
-| `B2 VALENGN` | 5 | 5 / 5 | `0/0/0 of 2` | 62,902 | 17,571 | $0.062798 | 97,547 | 3 |
+Generated code runs only in the sandboxes: read-only file system, non-root user, 512 MB, 128 processes, no
+internet (`sandbox-net` is internal) and no Docker socket.
 
-- **Historical Totals (30 runs):** `1,037,183` prompt tokens, `326,378` completion tokens, **$1.127106** USD; `mutation-intcalc-001` killed `18/18` COBOL mutants (`1.0000`).
+```text
+backend/core/       API, shared contracts, Gemini client, sandbox client
+backend/stages/     Stage 1 to 3 and the repair loop
+backend/sandboxes/  COBOL and Java runners, comparison, traces, input split
+backend/audit/      Hash chain, fault injection, database migrations
+eval/               Protocol, benchmark, mutation tests, ground truth, CI checks
+fixtures/           Test inputs and the frozen repair/held-out split
+frontend/           The web application
+reports/            Recorded runs, artifacts and team phase reports
+samples/            Unmodified COBOL programs (read-only, checked by SHA-256)
+```
 
-## Documentation
+## Settings
 
-- [Project Master Plan](docs/CodeVouch_Project_Master_Plan.md)
-- [Evaluation Protocol](eval/PROTOCOL.md)
-- [Final Remediation Benchmark Results](eval/RESULTS_FINAL_REMEDIATION.md)
-- [Remediation Benchmark Results](eval/RESULTS_REMEDIATION.md)
-- [Sample Licenses](samples/LICENSES.md)
+`.env.example` explains every setting. The ones you are most likely to change:
+
+| Variable | Default | Purpose |
+| :--- | :--- | :--- |
+| `GEMINI_API_KEY` | empty | Needed for live runs |
+| `GEMINI_MODEL_STAGE1`, `_STAGE3`, `_REPAIR` | `gemini-2.5-flash` | Model for each stage |
+| `GEMINI_TIMEOUT_S` | `180` | Limit for one model call |
+| `APP_ENV` | `dev` | `demo` turns off the developer page `/dev-ui` |
+| `BIND_ADDRESS` | `127.0.0.1` | `0.0.0.0` exposes the app to your network |
+| `GEMINI_PROVIDER` | `gemini_api` | `vertex_ai` also needs `VERTEX_PROJECT_ID` and Google credentials inside the backend container. Not tested live |
+
+## Pinned Sample Repositories & Licenses
+
+| Rank | Repository | URL | License | Pinned Upstream Commit / Role |
+| :--- | :--- | :--- | :--- | :--- |
+| #1 | `brookejlacey/cobol-banking-masterclass` | https://github.com/brookejlacey/cobol-banking-masterclass | MIT License | `bb4b386454bfca0335889f2047b0c6c7bbde6abb` — Primary COBOL benchmark corpus flattened under `samples/cobol-banking-masterclass/` (`VALENGN.cbl`, `INTCALC.cbl`, copybooks); read-only and SHA-256 verified in CI |
+| #2 | `devrimgunduz/pagila` | https://github.com/devrimgunduz/pagila | PostgreSQL License | Conditional stretch database schema corpus (`pagila_sandbox`, never migrated by app `C7`) |
+| #3 | `spring-projects/spring-petclinic` | https://github.com/spring-projects/spring-petclinic | Apache License 2.0 | Supplementary open-source Java reference corpus |
+| #4 | `aws-samples/aws-mainframe-modernization-carddemo` | https://github.com/aws-samples/aws-mainframe-modernization-carddemo | Apache License 2.0 | Reference enterprise mainframe benchmark (`CBACT04C` batch interest/VSAM/JCL) scoped in `reports/Enterprise_Pilot_Plan.md` |
+
+## More documents
+
+- [Project master plan](docs/CodeVouch_Project_Master_Plan.md) and [compliance status](docs/COMPLIANCE.md)
+- [Demo runbook](docs/DEMO_RUNBOOK.md)
+- [Evaluation protocol](eval/PROTOCOL.md) and [earlier benchmark suites](docs/BENCHMARK_HISTORY.md)
+- [Enterprise pilot plan](reports/Enterprise_Pilot_Plan.md)
+
+Released under the [MIT License](LICENSE). The samples keep their own [licenses](samples/LICENSES.md).

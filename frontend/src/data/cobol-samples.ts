@@ -1,18 +1,11 @@
 /**
- * Bundled read-only COBOL sample definitions and 3-Stage Evidence Chain metadata.
+ * Real COBOL sources shown in the editor, copied from `samples/cobol-banking-masterclass/`.
  *
- * Line numbers in `VALENGN.cbl` and `INTCALC.cbl` match the pinned backend files in
- * `samples/cobol-banking-masterclass/` so Stage 1 rule line ranges align 1:1.
+ * Rule and difference links use line numbers from the backend, so each copy must match its pinned
+ * file. `backend/tests/test_bundled_sources.py` compares them line by line.
  */
 
 export type SampleModuleId = 'VALENGN' | 'INTCALC';
-
-export interface EvidenceStageDefinition {
-  step: number;
-  title: string;
-  shortLabel: string;
-  description: string;
-}
 
 export interface BundledCobolSample {
   id: SampleModuleId;
@@ -356,30 +349,6 @@ export function resolveBundledSource(
 
   return null;
 }
-
-export const EVIDENCE_STAGES: EvidenceStageDefinition[] = [
-  {
-    step: 1,
-    title: 'Understand',
-    shortLabel: 'Business-rule extraction',
-    description:
-      'Extract candidate business rules from executable COBOL statements with 1-based source lines, risk flags, and static verification.',
-  },
-  {
-    step: 2,
-    title: 'Validate',
-    shortLabel: 'Characterization against COBOL',
-    description:
-      'Check what the extracted rules predict against what the unmodified COBOL does, with line coverage. This is separate from Java parity.',
-  },
-  {
-    step: 3,
-    title: 'Translate & Compare',
-    shortLabel: 'Java, parity, and human review',
-    description:
-      'Inspect the generated Java, compare its output with COBOL, then accept, edit, or reject each change. Every decision is added to the audit chain.',
-  },
-];
 
 export const BUNDLED_COBOL_SAMPLES: Record<SampleModuleId, BundledCobolSample> = {
   VALENGN: {

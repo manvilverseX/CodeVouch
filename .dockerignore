@@ -1,0 +1,12 @@
+.git
+.venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+**/node_modules
+**/.next
+*.db
+*.log
+design-ref
+reports
