@@ -1,0 +1,360 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ApiClientError,
+  createRun,
+  executeRun,
+  getHealth,
+  getRunAudit,
+  listRunChanges,
+  listRuns,
+  probeFaultRecovery,
+  reviewChange,
+} from '@/lib/api-client';
+import type {
+  AuditTrailResponse,
+  ChangeReviewRequest,
+  ChangeUnit,
+  ExtractedRule,
+  FaultMode,
+  HealthResponse,
+  RunResponse,
+} from '@/lib/api-types';
+import { readCase, type CaseError } from '@/lib/case-data';
+import type { SampleModuleId } from '@/data/mock-samples';
+
+export interface RunOptions {
+  baseline: RunResponse['baseline'];
+  compareLegacy: boolean;
+  enableRepair: boolean;
+  generateStage2Inputs: boolean;
+}
+
+const DEFAULT_OPTIONS: RunOptions = {
+  baseline: 'B2',
+  compareLegacy: true,
+  enableRepair: true,
+  // The backend defaults this to false, so the full workflow has to ask for it.
+  generateStage2Inputs: true,
+};
+
+function toError(source: CaseError['source'], err: unknown): CaseError {
+  if (err instanceof ApiClientError) {
+    const { status, code, message, retryable, attempt } = err;
+    return { source, status, code, message, retryable, attempt };
+  }
+  return {
+    source,
+    status: 0,
+    code: err instanceof Error ? 'NETWORK_ERROR' : 'UNKNOWN_ERROR',
+    message: err instanceof Error ? err.message : 'The backend could not be reached.',
+    retryable: err instanceof Error,
+    attempt: 1,
+  };
+}
+
+const toModule = (name: string): SampleModuleId =>
+  name.toUpperCase() === 'INTCALC' ? 'INTCALC' : 'VALENGN';
+
+const newestFor = (runs: RunResponse[], moduleId: SampleModuleId) =>
+  runs
+    .filter((r) => toModule(r.module) === moduleId)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
+
+/** All case state and every backend call. The screens only render what this returns. */
+export function useCase() {
+  // VALENGN first: it is the module with saved runs in a fresh checkout's demo data.
+  const [module, setModule] = useState<SampleModuleId>('VALENGN');
+  const [options, setOptions] = useState<RunOptions>(DEFAULT_OPTIONS);
+  const [faultMode, setFaultMode] = useState<FaultMode | null>(null);
+
+  const [health, setHealth] = useState<HealthResponse | null>(null);
+  const [healthChecked, setHealthChecked] = useState(false);
+  const [runs, setRuns] = useState<RunResponse[]>([]);
+  const [runsState, setRunsState] = useState<'loading' | 'ready' | 'error'>('loading');
+
+  const [run, setRun] = useState<RunResponse | null>(null);
+  const [rules, setRules] = useState<ExtractedRule[]>([]);
+  const [changes, setChanges] = useState<ChangeUnit[]>([]);
+  const [audit, setAudit] = useState<AuditTrailResponse | null>(null);
+  const [auditState, setAuditState] = useState<'idle' | 'loading' | 'ready' | 'none'>('idle');
+
+  const [executingSince, setExecutingSince] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [probing, setProbing] = useState(false);
+  const [probeResult, setProbeResult] = useState<unknown>(null);
+  const [error, setError] = useState<CaseError | null>(null);
+
+  const inFlight = useRef(false);
+  const reviewing = useRef(new Set<string>());
+  // Answers for a run that is no longer open are dropped.
+  const openId = useRef<string | null>(null);
+
+  const executing = executingSince !== null;
+
+  const loadAudit = useCallback(
+    async (runId: string, fault: FaultMode | null = null): Promise<AuditTrailResponse | null> => {
+      setAuditState('loading');
+      try {
+        const trail = await getRunAudit(runId, undefined, { faultMode: fault });
+        if (openId.current !== runId) return null;
+        setAudit(trail);
+        setAuditState('ready');
+        return trail;
+      } catch (err) {
+        if (openId.current !== runId) return null;
+        setAuditState('none');
+        if (!(err instanceof ApiClientError && err.status === 404)) setError(toError('audit', err));
+        return null;
+      }
+    },
+    [],
+  );
+
+  const loadChanges = useCallback(async (runId: string, fault: FaultMode | null = null) => {
+    setRefreshing(true);
+    try {
+      const next = (await listRunChanges(runId, { faultMode: fault })).changes ?? [];
+      if (openId.current === runId) setChanges(next);
+    } catch (err) {
+      if (openId.current === runId) setError(toError('changes', err));
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
+
+  const openRun = useCallback(
+    (target: RunResponse) => {
+      if (inFlight.current) return;
+      openId.current = target.run_id;
+      setModule(toModule(target.module));
+      setRun(target);
+      setRules(target.rules ?? []);
+      setChanges(target.changes ?? []);
+      setAudit(null);
+      setError(null);
+      void loadAudit(target.run_id);
+      void loadChanges(target.run_id);
+    },
+    [loadAudit, loadChanges],
+  );
+
+  const closeRun = useCallback(() => {
+    if (inFlight.current) return;
+    openId.current = null;
+    setRun(null);
+    setRules([]);
+    setChanges([]);
+    setAudit(null);
+    setAuditState('idle');
+    setError(null);
+  }, []);
+
+  const refreshRuns = useCallback(async (): Promise<RunResponse[]> => {
+    setRunsState('loading');
+    try {
+      const fetched = await listRuns();
+      setRuns(fetched);
+      setRunsState('ready');
+      return fetched;
+    } catch (err) {
+      setRunsState('error');
+      setError(toError('runs', err));
+      return [];
+    }
+  }, []);
+
+  // Open the newest saved run, so every screen starts on real evidence.
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current) return;
+    started.current = true;
+    void (async () => {
+      const [healthResult, saved] = await Promise.all([
+        getHealth().catch(() => null),
+        refreshRuns(),
+      ]);
+      setHealth(healthResult);
+      setHealthChecked(true);
+      const newest = newestFor(saved, 'VALENGN') ?? newestFor(saved, 'INTCALC');
+      if (newest && openId.current === null) openRun(newest);
+    })();
+  }, [refreshRuns, openRun]);
+
+  const selectModule = useCallback(
+    (next: SampleModuleId) => {
+      if (inFlight.current || next === module) return;
+      setModule(next);
+      const saved = newestFor(runs, next);
+      if (saved) openRun(saved);
+      else closeRun();
+    },
+    [module, runs, openRun, closeRun],
+  );
+
+  const startRun = useCallback(
+    async (resumeId?: string, faultOverride?: FaultMode | null) => {
+      if (inFlight.current) return;
+      const fault = faultOverride === undefined ? faultMode : faultOverride;
+      inFlight.current = true;
+      setExecutingSince(Date.now());
+      setError(null);
+      try {
+        let runId = resumeId;
+        if (!runId) {
+          const created = await createRun(
+            { module, baseline: options.baseline, fault_mode: fault },
+            { faultMode: fault },
+          );
+          runId = created.run_id;
+          openId.current = runId;
+          setRun(created);
+          setRuns((prev) => [created, ...prev]);
+          setRules([]);
+          setChanges([]);
+          setAudit(null);
+          setAuditState('idle');
+        }
+        const done = await executeRun(
+          runId,
+          {
+            enable_repair: options.enableRepair,
+            compare_legacy: options.compareLegacy,
+            // Stage 2 runs only beside the COBOL comparison.
+            generate_stage2_inputs: options.compareLegacy && options.generateStage2Inputs,
+          },
+          { faultMode: fault },
+        );
+        openId.current = done.run.run_id;
+        setRun(done.run);
+        setRuns((prev) => prev.map((r) => (r.run_id === done.run.run_id ? done.run : r)));
+        setRules(done.rules ?? done.run.rules ?? []);
+        setChanges(done.changes ?? done.run.changes ?? []);
+        await loadAudit(done.run.run_id, fault);
+      } catch (err) {
+        if (err instanceof ApiClientError && err.code === 'RUN_NOT_FOUND') setRun(null);
+        setError(toError('run', err));
+      } finally {
+        inFlight.current = false;
+        setExecutingSince(null);
+      }
+    },
+    [module, options, faultMode, loadAudit],
+  );
+
+  const probe = useCallback(
+    async (faultOverride?: FaultMode | null) => {
+      if (probing || inFlight.current) return;
+      const fault = faultOverride === undefined ? faultMode : faultOverride;
+      setProbing(true);
+      setError(null);
+      try {
+        // A throwaway id: the backend refuses to add probe events to a real run (409).
+        const id = `probe-${crypto.randomUUID?.() ?? Date.now()}`;
+        setProbeResult(await probeFaultRecovery(id, { faultMode: fault }));
+      } catch (err) {
+        setError(toError('probe', err));
+      } finally {
+        setProbing(false);
+      }
+    },
+    [probing, faultMode],
+  );
+
+  /** Resolves to the updated change, or to the error the backend gave. */
+  const review = useCallback(
+    async (
+      changeId: string,
+      payload: ChangeReviewRequest,
+    ): Promise<{ change: ChangeUnit } | { error: CaseError } | null> => {
+      if (!run || inFlight.current || reviewing.current.has(changeId)) return null;
+      const runId = run.run_id;
+      reviewing.current.add(changeId);
+      try {
+        const res = await reviewChange(runId, changeId, payload, { faultMode });
+        if (openId.current === runId) {
+          const swap = (list: ChangeUnit[]) =>
+            list.map((c) => (c.change_id === changeId ? res.change : c));
+          setChanges(swap);
+          const patch = (r: RunResponse): RunResponse =>
+            r.run_id === runId
+              ? {
+                  ...r,
+                  changes: swap(r.changes ?? []),
+                  parity_results: swap(r.changes ?? []).flatMap((c) => c.parity_results ?? []),
+                  audit_head_hash: res.audit_head_hash ?? r.audit_head_hash,
+                  audit_event_count: res.audit_event_count,
+                }
+              : r;
+          setRun((prev) => (prev ? patch(prev) : prev));
+          setRuns((prev) => prev.map(patch));
+          void loadAudit(runId);
+        }
+        return { change: res.change };
+      } catch (err) {
+        return { error: toError('review', err) };
+      } finally {
+        reviewing.current.delete(changeId);
+      }
+    },
+    [run, faultMode, loadAudit],
+  );
+
+  /** Repeats whatever failed. A run that was created but not executed is resumed, not recreated. */
+  const retry = useCallback(
+    (faultOverride?: FaultMode | null) => {
+      if (!error) return;
+      if (error.source === 'run') {
+        void startRun(run?.status === 'pending' ? run.run_id : undefined, faultOverride);
+        return;
+      }
+      setError(null);
+      if (error.source === 'probe') void probe(faultOverride);
+      else if (error.source === 'runs') void refreshRuns();
+      else if (error.source === 'changes' && run) void loadChanges(run.run_id);
+      else if (error.source === 'audit' && run) void loadAudit(run.run_id);
+    },
+    [error, run, startRun, probe, refreshRuns, loadChanges, loadAudit],
+  );
+
+  const ownAudit = audit && run && audit.run_id === run.run_id ? audit : null;
+  const facts = useMemo(() => readCase(run, changes, ownAudit), [run, changes, ownAudit]);
+
+  return {
+    module,
+    selectModule,
+    options,
+    setOptions,
+    faultMode,
+    setFaultMode,
+    health,
+    healthChecked,
+    runs,
+    runsState,
+    refreshRuns,
+    run,
+    rules,
+    changes,
+    audit: ownAudit,
+    auditState,
+    facts,
+    executing,
+    executingSince,
+    refreshing,
+    probing,
+    probeResult,
+    error,
+    dismissError: () => setError(null),
+    openRun,
+    closeRun,
+    startRun,
+    probe,
+    review,
+    retry,
+    reloadChanges: () => (run ? loadChanges(run.run_id) : Promise.resolve()),
+    reloadAudit: () => (run ? loadAudit(run.run_id) : Promise.resolve(null)),
+  };
+}
+
+export type CaseController = ReturnType<typeof useCase>;
