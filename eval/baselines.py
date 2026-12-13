@@ -276,7 +276,7 @@ def run_baseline(
     stage2_meta: dict[str, Any] | None = None
     if norm_arm == "B2":
         from backend.core.gemini_client import GeminiClient
-        from backend.core.sandbox_client import SandboxClient
+        from backend.core.sandbox_client import SandboxClient, SandboxClientError
         from eval.pipeline_arm import run_b2
 
         gemini = gemini_client or GeminiClient()
@@ -287,6 +287,9 @@ def run_baseline(
             retry_count, rollback_count = result["retry_count"], result["rollback_count"]
             repair_status = result["repair_status"]
             stage2_meta = result.get("stage2")
+        except SandboxClientError as exc:
+            status = "infra_failed"
+            error_msg = str(exc)
         except Exception as exc:
             status = "llm_failed"
             error_msg = str(exc)
@@ -356,7 +359,10 @@ def run_baseline(
 
     heldout_results: list[dict[str, str]] = []
     if heldout:
-        if status in {"llm_failed", "compile_failed", "stage2_failed"} or not java_source.strip():
+        if status == "infra_failed" and not java_source.strip():
+            # The sandbox was down: the inputs were not scored, which is not a failure of the Java.
+            heldout_results = [{"case_id": c["case_id"], "verdict": "infra_error"} for c in heldout]
+        elif status in {"llm_failed", "compile_failed", "stage2_failed"} or not java_source.strip():
             # No runnable Java: every held-out case counts as failed, none are dropped.
             heldout_results = [{"case_id": c["case_id"], "verdict": "candidate_error"} for c in heldout]
         else:

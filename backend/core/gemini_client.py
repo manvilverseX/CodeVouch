@@ -11,9 +11,15 @@ from decimal import Decimal, ROUND_HALF_UP
 from pathlib import Path
 from typing import Any, Callable
 
+import httpx
+
 from backend.core.contracts import FaultMode, TokenLedgerEntry
 
 DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_TIMEOUT_S = 180.0
+# A real rate limit needs seconds to clear; simulated C12 faults keep the short test backoff.
+REAL_BACKOFF_BASE_S = 1.0
+PLACEHOLDER_API_KEY = "your_gemini_api_key_here"
 REPO_ROOT = Path(__file__).resolve().parents[2]
 PRICING_PATH = REPO_ROOT / "eval" / "pricing.json"
 
@@ -84,6 +90,22 @@ class GeminiCallResult:
     cached: bool
     ledger_entry: TokenLedgerEntry
     attempts: int
+
+
+def gemini_configured() -> bool:
+    """Whether the selected provider has the settings it needs. Does not check that they work."""
+    if os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower() == "vertex_ai":
+        return bool(os.getenv("VERTEX_PROJECT_ID", "").strip())
+    return os.getenv("GEMINI_API_KEY", "").strip() not in {"", PLACEHOLDER_API_KEY}
+
+
+def _is_timeout(exc: BaseException | None) -> bool:
+    """True for a timeout from any HTTP library: google-genai has switched libraries between versions."""
+    while exc is not None:
+        if isinstance(exc, (TimeoutError, httpx.TimeoutException)):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    return False
 
 
 def compute_prompt_hash(feature: str, model: str, temperature: float, seed: int, prompt: str) -> str:
@@ -158,14 +180,25 @@ class GeminiClient:
         raw = os.getenv("GEMINI_SEED", "42").strip()
         return int(raw) if raw else 42
 
+    def _get_timeout_ms(self) -> int:
+        raw = os.getenv("GEMINI_TIMEOUT_S", "").strip()
+        return int(float(raw or DEFAULT_TIMEOUT_S) * 1000)
+
     def _get_client(self) -> Any:
         """Lazily initialize the google-genai client for gemini_api or vertex_ai."""
         if self._client is not None:
             return self._client
 
+        provider = os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower()
+        if provider != "vertex_ai" and not gemini_configured():
+            raise GeminiClientError(
+                code="GEMINI_API_KEY_MISSING",
+                message="GEMINI_API_KEY is not set. Add it to .env and restart the backend.",
+                retryable=False,
+            )
+
         from google import genai
 
-        provider = os.getenv("GEMINI_PROVIDER", "gemini_api").strip().lower()
         if provider == "vertex_ai":
             project = os.getenv("VERTEX_PROJECT_ID", "").strip()
             location = os.getenv("VERTEX_LOCATION", "asia-south1").strip() or "asia-south1"
@@ -186,15 +219,17 @@ class GeminiClient:
         if self._sdk_caller is not None:
             return self._sdk_caller(model, prompt, temperature, seed)
 
+        client = self._get_client()
+
         from google.genai import types
 
-        client = self._get_client()
         response = client.models.generate_content(
             model=model,
             contents=prompt,
             config=types.GenerateContentConfig(
                 temperature=temperature,
                 seed=seed,
+                http_options={"timeout": self._get_timeout_ms()},
             ),
         )
         text = getattr(response, "text", "") or ""
@@ -337,8 +372,16 @@ class GeminiClient:
                 status = getattr(exc, "code", None) or getattr(exc, "status_code", None)
                 is_transient = status in (429, 503)
                 if is_transient and attempt_idx < self._max_retries:
-                    self._sleep_fn(self._backoff_base_s * (2**attempt_idx))
+                    self._sleep_fn(max(self._backoff_base_s, REAL_BACKOFF_BASE_S) * (2**attempt_idx))
                     continue
+                if _is_timeout(exc):
+                    # Not retried automatically: the timed-out call may already have been billed.
+                    raise GeminiClientError(
+                        code="GEMINI_TIMEOUT",
+                        message=f"Gemini did not answer within {self._get_timeout_ms() // 1000}s.",
+                        retryable=True,
+                        attempt=attempts,
+                    ) from exc
                 raise GeminiClientError(
                     code=f"GEMINI_HTTP_{status}" if status else "GEMINI_SDK_ERROR",
                     message=str(exc),

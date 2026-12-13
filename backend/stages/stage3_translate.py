@@ -326,6 +326,28 @@ def compare_case_outputs(
     return _attribute_diffs_to_cobol_lines(parity, module=module, legacy_outputs=legacy_outputs)
 
 
+# Only a SandboxClientError produces these diff fields: the runner could not be reached.
+_SANDBOX_OUTAGE_FIELDS = frozenset({"sandbox_java", "sandbox_cobol"})
+
+
+def raise_if_sandbox_unreachable(results: list[ParityResult]) -> None:
+    """Stop on a sandbox outage: it says nothing about the Java, and must not spend repair attempts."""
+    for result in results:
+        for diff in result.diffs:
+            if diff.field in _SANDBOX_OUTAGE_FIELDS:
+                detail = diff.candidate if diff.field == "sandbox_java" else diff.legacy
+                raise SandboxClientError(
+                    code="SANDBOX_UNAVAILABLE",
+                    message=f"{diff.field.replace('_', '-')} could not be reached: {detail}",
+                    retryable=True,
+                )
+
+
+def has_repairable_failure(results: list[ParityResult]) -> bool:
+    """True when editing the Java could help. A failed or skipped COBOL run is not the Java's fault."""
+    return any(r.verdict in (ParityVerdict.MISMATCH, ParityVerdict.CANDIDATE_ERROR) for r in results)
+
+
 def _validate_c16_structure(java_code: str, java_package: str, java_class: str) -> list[str]:
     issues: list[str] = []
     if f"package {java_package};" not in java_code:
@@ -757,8 +779,12 @@ def translate_and_verify_detailed(
             compare_legacy=compare_legacy,
         )
 
+        raise_if_sandbox_unreachable(parity_results)
+
         if not repair_ok:
-            if enable_repair:
+            if not has_repairable_failure(parity_results):
+                repair_status = "not_repairable"
+            elif enable_repair:
                 from backend.stages.repair_loop import run_bounded_repair
 
                 repair_outcome = run_bounded_repair(
@@ -880,17 +906,17 @@ def reverify_change(
     sandbox_client: SandboxClient,
     compare_legacy: bool = True,
 ) -> tuple[ChangeUnit, bool]:
-    """Invalidate old evidence, re-verify edited Java code, and transition to rechecked."""
+    """Invalidate old evidence, re-verify edited Java code, and transition to rechecked.
+
+    The given change is never modified, so a sandbox outage (SandboxClientError) leaves the saved
+    code and its evidence exactly as they were.
+    """
     clean_code = _strip_code_fences(edited_code)
     java_package, java_class = (
         (change.java_package, change.java_class)
         if change.java_package and change.java_class
         else java_coords(change.module)
     )
-
-    change.java_code = clean_code
-    change.evidence_valid = False
-    change.state = ChangeReviewState.EDITED
 
     parity_results, passed = _compile_and_run_java(
         run_id=f"{change.run_id}-recheck",
@@ -902,6 +928,7 @@ def reverify_change(
         sandbox_client=sandbox_client,
         compare_legacy=compare_legacy,
     )
+    raise_if_sandbox_unreachable(parity_results)
 
     updated = change.model_copy(
         update={
