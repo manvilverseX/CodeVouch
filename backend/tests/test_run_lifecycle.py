@@ -104,6 +104,8 @@ def test_failure_after_stage1_keeps_the_rules_and_token_usage(db_url: str, tmp_p
     event = good.get(f"/api/runs/{run_id}/audit").json()["events"][-1]
     assert event["payload"]["token_ledger"][0]["completion_tokens"] == 20
     assert (tmp_path / "artifacts" / run_id / "stage1_rules.json").is_file()
+    reply = tmp_path / "artifacts" / run_id / "model_replies" / "01_stage1.txt"
+    assert reply.read_text(encoding="utf-8") == rules_reply
 
 
 def test_completed_run_is_not_executed_again(db_url: str) -> None:

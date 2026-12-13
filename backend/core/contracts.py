@@ -381,6 +381,9 @@ class TokenLedgerEntry(ContractModel):
     total_tokens: int = Field(..., ge=0)
     estimated_cost_usd: str
     latency_ms: int = Field(..., ge=0)
+    # The model the provider says answered. Google can redirect a retired model id to another model.
+    served_model: str | None = None
+    attempts: int | None = Field(default=None, ge=0)
 
     @field_validator("estimated_cost_usd")
     @classmethod

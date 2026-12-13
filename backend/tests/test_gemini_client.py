@@ -187,3 +187,33 @@ def test_vertex_ai_fails_closed_when_project_id_missing(monkeypatch: pytest.Monk
         client._get_client()
     assert exc_info.value.code == "VERTEX_PROJECT_MISSING"
 
+
+def test_served_model_and_attempts_are_recorded_when_the_provider_redirects() -> None:
+    class Response:
+        text = "ok"
+        model_version = "gemini-3.5-flash-lite"
+        usage_metadata = None
+
+    class Models:
+        calls = 0
+
+        def generate_content(self, **_kwargs: object) -> Response:
+            self.calls += 1
+            if self.calls == 1:
+                error = RuntimeError("busy")
+                error.code = 503  # type: ignore[attr-defined]
+                raise error
+            return Response()
+
+    pytest.importorskip("google.genai", reason="google-genai is not installed")
+    client = GeminiClient(sleep_fn=lambda _: None)
+    client._client = type("Sdk", (), {"models": Models()})()
+    replies: list[str] = []
+    client.on_reply = lambda entry, text: replies.append(f"{entry.stage}:{text}")
+
+    entry = client.generate(run_id="r", feature="stage1", prompt="p").ledger_entry
+    assert (entry.model, entry.served_model, entry.attempts) == ("gemini-2.5-flash", "gemini-3.5-flash-lite", 2)
+    assert replies == ["stage1:ok"]
+    # A cached answer still names the model that produced it, and is not kept twice.
+    assert client.generate(run_id="r", feature="stage1", prompt="p").ledger_entry.served_model == "gemini-3.5-flash-lite"
+    assert len(replies) == 1

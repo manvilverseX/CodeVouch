@@ -29,6 +29,7 @@ class LLMResult:
     model_id: str
     prompt_tokens: int
     completion_tokens: int
+    served_model: str | None = None
 
 
 @dataclass
@@ -182,6 +183,7 @@ def default_gemini_caller(gemini_client: Any = None) -> LLMCallable:
             model_id=res.model,
             prompt_tokens=res.ledger_entry.prompt_tokens,
             completion_tokens=res.ledger_entry.completion_tokens,
+            served_model=res.ledger_entry.served_model,
         )
 
     return _call
@@ -263,6 +265,7 @@ def run_baseline(
     completion_tokens = 0
     total_cost = Decimal("0")
     model_ids: set[str] = set()
+    served_ids: set[str | None] = set()
     retry_count = 0
     max_retries = 0 if norm_arm == "B0" else max_b1_retries
 
@@ -299,6 +302,7 @@ def run_baseline(
             completion_tokens += entry.completion_tokens
             total_cost += Decimal(compute_cost_usd(entry.model, entry.prompt_tokens, entry.completion_tokens, pricing))
             model_ids.add(entry.model)
+            served_ids.add(entry.served_model)
     else:
         llm = llm_fn or (default_gemini_caller(gemini_client) if gemini_client is not None else default_gemini_caller())
         sandbox = sandbox_fn or default_sandbox_java_caller()
@@ -310,6 +314,7 @@ def run_baseline(
             completion_tokens += res.completion_tokens
             total_cost += Decimal(compute_cost_usd(res.model_id, res.prompt_tokens, res.completion_tokens, pricing))
             model_ids.add(res.model_id)
+            served_ids.add(res.served_model)
         except Exception as exc:
             status = "llm_failed"
             error_msg = str(exc)
@@ -350,6 +355,7 @@ def run_baseline(
                     completion_tokens += res.completion_tokens
                     total_cost += Decimal(compute_cost_usd(res.model_id, res.prompt_tokens, res.completion_tokens, pricing))
                     model_ids.add(res.model_id)
+                    served_ids.add(res.served_model)
                 except Exception as exc:
                     status = "llm_failed"
                     error_msg = str(exc)
@@ -379,6 +385,8 @@ def run_baseline(
         "arm": norm_arm,
         "module": module.upper(),
         "model_ids": sorted(model_ids),
+        # What the provider says answered; a retired model id can be redirected.
+        "served_model_ids": sorted(m for m in served_ids if m),
         "case_json_helper_sha256": CASE_JSON_HELPER_SHA256,
         "prompt_tokens": prompt_tokens,
         "completion_tokens": completion_tokens,

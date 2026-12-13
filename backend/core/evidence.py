@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 import os
 import tempfile
 from pathlib import Path
@@ -25,6 +26,8 @@ from backend.core.contracts import (
     TokenLedgerEntry,
 )
 from backend.sandboxes.fixture_split import SplitGuardError, load_split_manifest
+
+logger = logging.getLogger(__name__)
 
 EVIDENCE_HASH_ALGORITHM = "sha256(canonical_json)"
 
@@ -93,6 +96,22 @@ def change_evidence(change: ChangeUnit) -> dict[str, Any]:
 
 def models_used(entries: Sequence[TokenLedgerEntry]) -> list[str]:
     return sorted({e.model for e in entries})
+
+
+def served_models(entries: Sequence[TokenLedgerEntry]) -> list[str]:
+    """Models the provider says answered. Empty when it was not recorded."""
+    return sorted({e.served_model for e in entries if e.served_model})
+
+
+def save_model_reply(entry: TokenLedgerEntry, text: str, repo_root: Path | None = None) -> None:
+    """Keep each raw model reply, including every repair attempt. Logged on failure, never raised."""
+    try:
+        replies = resolve_artifacts_dir(repo_root) / entry.run_id / "model_replies"
+        replies.mkdir(parents=True, exist_ok=True)
+        number = sum(1 for _ in replies.iterdir()) + 1
+        (replies / f"{number:02d}_{entry.stage}.txt").write_text(text, encoding="utf-8")
+    except OSError:
+        logger.exception("Could not save the %s reply of run %s", entry.stage, entry.run_id)
 
 
 def resolve_artifacts_dir(repo_root: Path | None = None) -> Path:
@@ -334,6 +353,7 @@ def persist_run_artifacts(
             ),
             "audit_head_hash": audit_head_hash,
             "models": models_used(token_ledger),
+            "served_models": served_models(token_ledger),
         },
     )
     return run_dir

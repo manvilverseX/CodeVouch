@@ -93,7 +93,7 @@ Four numbers look alike and mean different things:
 | Mutation kill rate | How many deliberately planted bugs the test inputs detect | `reports/runs/final_remediation/fin-mutation-*.jsonl` |
 
 - `reports/runs/` holds one JSON line per benchmark run, including the failures.
-- `reports/artifacts/` holds the rules, prompts, traces, Java and comparison results of a run. The committed
+- `reports/artifacts/` holds the rules, model replies, prompts, traces, Java and comparison results of a run. The committed
   ones belong to the earlier `remediation` suite: the Java files of the final suite were not kept. Your own live
   runs are written there too and are not committed.
 - The Baseline screen labels recorded benchmark results and live database runs separately and never
@@ -131,6 +131,12 @@ not predict other programs. [Earlier suites](docs/BENCHMARK_HISTORY.md) are kept
 
 - **INTCALC varies between runs.** 4 of 5 recorded B2 runs matched all 3 held-out inputs. One used its 3
   repairs, was escalated and matched none, although the model ran at temperature 0 with a fixed seed.
+- **Google now answers with a different model.** Since 2026-12-01, requests for `gemini-2.5-flash` are
+  [answered by `gemini-3.5-flash-lite`](https://ai.google.dev/gemini-api/docs/deprecations). New runs record
+  the model that answered. The recorded benchmark kept only the requested name. It was committed on 12 and 13
+  December, so it was probably answered by the newer model too. Both have the same list price.
+- **The report comparison ignores one character.** COBOL leaves out the `%` after the interest rate. A `%` in the
+  Java report is not counted as a difference.
 - **Rule accuracy is not measured.** It needs two people to label the rules independently. One set of labels
   exists for VALENGN and none by a named person for INTCALC, so no precision or recall is reported.
 - **Vertex AI has not been tested live.** The setting and its checks exist. No run has used a real Google
