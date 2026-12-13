@@ -165,3 +165,25 @@ def test_vertex_ai_client_initialization_and_location(monkeypatch: pytest.Monkey
     resolved = client._get_client()
     assert resolved == "mock-vertex-client"
     assert captured == [{"vertexai": True, "project": "demo-project-123", "location": "asia-south1"}]
+
+
+def test_vertex_ai_fails_closed_when_project_id_missing(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+    from types import ModuleType
+
+    fake_genai = ModuleType("google.genai")
+    fake_genai.Client = lambda **kwargs: "should-not-init"  # type: ignore[attr-defined]
+    fake_google = ModuleType("google")
+    fake_google.genai = fake_genai  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "google", fake_google)
+    monkeypatch.setitem(sys.modules, "google.genai", fake_genai)
+
+    monkeypatch.setenv("GEMINI_PROVIDER", "vertex_ai")
+    monkeypatch.delenv("VERTEX_PROJECT_ID", raising=False)
+    monkeypatch.setenv("VERTEX_LOCATION", "asia-south1")
+
+    client = GeminiClient(sleep_fn=lambda _: None)
+    with pytest.raises(GeminiClientError) as exc_info:
+        client._get_client()
+    assert exc_info.value.code == "VERTEX_PROJECT_MISSING"
+

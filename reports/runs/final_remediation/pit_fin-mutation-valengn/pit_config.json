@@ -1,0 +1,12 @@
+{
+  "module": "VALENGN",
+  "entrypoint": "com.codevouch.gen.valengn.ValengnTranslation",
+  "args": [
+    "--targetTests",
+    "com.codevouch.gen.valengn.ParityTest",
+    "--mutators",
+    "DEFAULTS,EXPERIMENTAL_BIG_DECIMAL"
+  ],
+  "cases": 10,
+  "expected_channel": "stdout"
+}
