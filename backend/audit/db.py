@@ -55,6 +55,17 @@ class AuditEventRow(AuditBase):
     payload_json: Mapped[str] = mapped_column(Text, nullable=False)
 
 
+class RunSnapshotRow(AuditBase):
+    """Latest saved state of one run and the exact fixtures it was verified against."""
+
+    __tablename__ = "run_snapshots"
+
+    run_id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    run_json: Mapped[str] = mapped_column(Text, nullable=False)
+    fixtures_json: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
 @lru_cache(maxsize=8)
 def get_engine(db_url: str | None = None) -> Engine:
     """Return a cached SQLAlchemy Engine for the given (non-pagila) database URL."""

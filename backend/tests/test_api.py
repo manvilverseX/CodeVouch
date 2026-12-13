@@ -8,11 +8,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.core.app import create_app
+from backend.core.sandbox_client import SandboxClient
 
 
 @pytest.fixture()
-def client() -> TestClient:
-    return TestClient(create_app())
+def client(tmp_path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
+    monkeypatch.setenv("APP_DATABASE_URL", f"sqlite:///{(tmp_path / 'api.db').as_posix()}")
+    return TestClient(create_app(sandbox_client=SandboxClient(handler=lambda _target, _req: None)))
 
 
 def test_health_and_openapi(client: TestClient) -> None:
@@ -21,6 +23,7 @@ def test_health_and_openapi(client: TestClient) -> None:
     body = health.json()
     assert body["status"] == "ok"
     assert body["app_env"] in {"dev", "demo"}
+    assert {body["services"][k] for k in ("database", "sandbox_cobol", "sandbox_java")} == {"ok"}
 
     openapi = client.get("/openapi.json")
     assert openapi.status_code == 200
