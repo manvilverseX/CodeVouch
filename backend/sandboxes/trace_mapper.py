@@ -40,6 +40,15 @@ REPORT_FIELD_ALIASES: dict[str, tuple[str, ...]] = {
     "DAYS": ("WS-RD-DAYS", "WS-DAYS-IN-PERIOD"),
     "TOTAL-INT-ACCRUED": ("WS-RT-TOTAL", "WS-TOTAL-INT-ACCRUED"),
     "ACCOUNTS-PROCESSED": ("WS-RT-COUNT", "WS-ACCTS-PROCESSED"),
+    "RESULT": ("LS-RESULT-CODE",),
+    "LS-RESULT-CODE": ("LS-RESULT-CODE",),
+    "ERROR_CODE": ("LS-ERROR-CODE",),
+    "LS-ERROR-CODE": ("LS-ERROR-CODE",),
+    "ERROR_MESSAGE": ("LS-ERROR-MESSAGE",),
+    "LS-ERROR-MESSAGE": ("LS-ERROR-MESSAGE",),
+    "LS-INPUT-DATA": ("LS-INPUT-DATA",),
+    "DISPLAY": ("DISPLAY", "LS-INPUT-DATA"),
+    "STDOUT": ("DISPLAY", "LS-INPUT-DATA"),
 }
 
 
@@ -206,22 +215,49 @@ def normalize_trace_to_jsonl(
     samples_dir: Path = DEFAULT_SAMPLES_DIR,
     output_path: Path | None = None,
 ) -> NormalizedTraceBundle:
-    """Normalize GnuCOBOL -ftrace output into C4 trace.jsonl without fabricating line numbers."""
+    """Normalize GnuCOBOL -ftrace/-ftraceall output into C4 trace.jsonl without fabricating line numbers."""
     sources = _load_source_lines(module, samples_dir)
     records: list[NormalizedTraceRecord] = []
     trace_events: list[TraceEvent] = []
     malformed_lines: list[str] = []
+    sticky_file: str | None = None
+    sticky_para: str | None = None
+    sticky_prog: str | None = None
 
     for raw_line in raw_trace.splitlines():
-        if not raw_line.strip():
+        stripped = raw_line.strip()
+        if not stripped:
             continue
+
+        # Handle GnuCOBOL 3.x standalone header lines ("Source: '...'" / "Program-Id: PROG").
+        if stripped.lower().startswith("source:") and _TRACE_KV_LINE_RE.search(stripped) is None:
+            src_only = _TRACE_KV_SRC_RE.search(stripped)
+            if src_only:
+                sticky_file = _normalize_filename(src_only.group(1))
+                sticky_para = None
+            continue
+        if re.fullmatch(r"Program(?:-Id)?\s*[:=]\s*[A-Z0-9_-]+", stripped, re.IGNORECASE):
+            prog_only = _TRACE_KV_PROG_RE.match(stripped)
+            if prog_only:
+                sticky_prog = prog_only.group(1).upper()
+            continue
+
         parsed = _parse_single_trace_line(raw_line)
         if parsed is None:
             malformed_lines.append(raw_line)
             continue
 
         prog, para, fname, line_num = parsed
-        prog_name = prog or module.strip().upper()
+        if para is not None:
+            sticky_para = para
+        if fname is not None:
+            sticky_file = fname
+        elif line_num is not None and sticky_file is not None:
+            fname = sticky_file
+        if para is None and line_num is not None and sticky_para is not None:
+            para = sticky_para
+
+        prog_name = prog or sticky_prog or module.strip().upper()
         stmt = _lookup_statement(sources, fname, line_num)
         complete = bool(prog_name and para and fname and line_num is not None and line_num >= 1)
 
@@ -314,7 +350,7 @@ def _record_write_site(
     statement_text: str,
 ) -> None:
     cleaned_target = _clean_ident(target)
-    if not _is_cobol_var(cleaned_target):
+    if cleaned_target != "DISPLAY" and not _is_cobol_var(cleaned_target):
         return
     writes.setdefault(cleaned_target, []).append(
         CobolWriteSite(
@@ -435,6 +471,50 @@ def _extract_writes_from_statement(
             end_line=end_line,
             paragraph=paragraph,
             verb="WRITE",
+            source_var=None,
+            statement_text=stmt_text,
+        )
+        return
+
+    string_match = re.match(r"^STRING\b.+\bINTO\s+([A-Z0-9_-]+)", upper)
+    if string_match:
+        _record_write_site(
+            writes,
+            target=string_match.group(1),
+            file_name=file_name,
+            start_line=start_line,
+            end_line=end_line,
+            paragraph=paragraph,
+            verb="STRING",
+            source_var=None,
+            statement_text=stmt_text,
+        )
+        return
+
+    if re.match(r"^DISPLAY\b", upper):
+        _record_write_site(
+            writes,
+            target="DISPLAY",
+            file_name=file_name,
+            start_line=start_line,
+            end_line=end_line,
+            paragraph=paragraph,
+            verb="DISPLAY",
+            source_var=None,
+            statement_text=stmt_text,
+        )
+        return
+
+    set_match = re.match(r"^SET\s+([A-Z0-9_-]+)\s+TO\s+", upper)
+    if set_match:
+        _record_write_site(
+            writes,
+            target=set_match.group(1),
+            file_name=file_name,
+            start_line=start_line,
+            end_line=end_line,
+            paragraph=paragraph,
+            verb="SET",
             source_var=None,
             statement_text=stmt_text,
         )

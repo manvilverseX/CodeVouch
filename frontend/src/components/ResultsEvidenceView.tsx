@@ -501,6 +501,7 @@ export function ResultsEvidenceView({
           <Stage2ParityPanel
             run={run}
             parityResults={parityResults}
+            audit={audit}
             compareLegacyEnabled={compareLegacyEnabled}
             onJumpToSource={handleLocalJumpToSource}
           />

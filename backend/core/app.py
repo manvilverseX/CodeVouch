@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from datetime import datetime, timezone
@@ -12,7 +13,7 @@ from fastapi import Body, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse, JSONResponse
-from sqlalchemy import inspect
+from sqlalchemy import inspect, text
 
 from backend.audit.db import AuditBase, get_engine, resolve_database_url
 from backend.audit.ledger import append_event
@@ -41,6 +42,7 @@ from backend.core.evidence import (
     change_evidence,
     fixture_evidence,
     module_source_digest,
+    persist_run_artifacts,
     rules_digest,
     sha256_canonical,
     sha256_text,
@@ -51,10 +53,11 @@ from backend.stages.stage1_rules import Stage1Error, extract_rules_detailed
 from backend.stages.stage2_tests import (
     Stage2Error,
     Stage2Outcome,
+    format_stage2_counterexamples,
     load_module_cases,
     validate_rules_against_cobol,
 )
-from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify
+from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify_detailed
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SAMPLES_DIR = REPO_ROOT / "samples" / "cobol-banking-masterclass"
@@ -119,6 +122,89 @@ def _ensure_sqlite_audit_table() -> None:
         engine = get_engine(url)
         if not inspect(engine).has_table("audit_events"):
             AuditBase.metadata.create_all(bind=engine)
+
+
+def _ensure_run_snapshots_table():
+    """Ensure lightweight ANSI SQL persistence table for runs + fixtures exists on audit DB."""
+    engine = get_engine()
+    if not inspect(engine).has_table("run_snapshots"):
+        with engine.begin() as conn:
+            conn.execute(
+                text(
+                    "CREATE TABLE IF NOT EXISTS run_snapshots ("
+                    "run_id VARCHAR(64) PRIMARY KEY, "
+                    "run_json TEXT NOT NULL, "
+                    "fixtures_json TEXT NOT NULL, "
+                    "updated_at VARCHAR(64) NOT NULL"
+                    ")"
+                )
+            )
+    return engine
+
+
+def _persist_run_snapshot(run: RunResponse, fixtures: list[CanonicalFixture]) -> None:
+    try:
+        engine = _ensure_run_snapshots_table()
+        run_id_str = str(run.run_id)
+        run_payload = run.model_dump_json()
+        fixtures_payload = json.dumps([fx.model_dump(mode="json") for fx in fixtures])
+        updated_str = run.updated_at.isoformat()
+        with engine.begin() as conn:
+            conn.execute(text("DELETE FROM run_snapshots WHERE run_id = :run_id"), {"run_id": run_id_str})
+            conn.execute(
+                text(
+                    "INSERT INTO run_snapshots (run_id, run_json, fixtures_json, updated_at) "
+                    "VALUES (:run_id, :run_json, :fixtures_json, :updated_at)"
+                ),
+                {
+                    "run_id": run_id_str,
+                    "run_json": run_payload,
+                    "fixtures_json": fixtures_payload,
+                    "updated_at": updated_str,
+                },
+            )
+    except Exception:
+        pass
+
+
+def _load_all_run_snapshots() -> tuple[dict[UUID, RunResponse], dict[UUID, list[CanonicalFixture]]]:
+    runs: dict[UUID, RunResponse] = {}
+    fixtures_map: dict[UUID, list[CanonicalFixture]] = {}
+    try:
+        engine = _ensure_run_snapshots_table()
+        with engine.connect() as conn:
+            rows = conn.execute(
+                text("SELECT run_id, run_json, fixtures_json FROM run_snapshots ORDER BY updated_at ASC")
+            ).fetchall()
+        for rid_raw, run_json, fixtures_json in rows:
+            try:
+                rid = UUID(str(rid_raw))
+                runs[rid] = RunResponse.model_validate_json(run_json)
+                raw_fx = json.loads(fixtures_json) if fixtures_json else []
+                fixtures_map[rid] = [CanonicalFixture.model_validate(item) for item in raw_fx]
+            except Exception:
+                continue
+    except Exception:
+        pass
+    return runs, fixtures_map
+
+
+def _load_single_run_snapshot(run_id: UUID) -> tuple[RunResponse | None, list[CanonicalFixture] | None]:
+    try:
+        engine = _ensure_run_snapshots_table()
+        with engine.connect() as conn:
+            row = conn.execute(
+                text("SELECT run_json, fixtures_json FROM run_snapshots WHERE run_id = :run_id"),
+                {"run_id": str(run_id)},
+            ).fetchone()
+        if row is None:
+            return None, None
+        run_obj = RunResponse.model_validate_json(row[0])
+        raw_fx = json.loads(row[1]) if row[1] else []
+        fx_list = [CanonicalFixture.model_validate(item) for item in raw_fx]
+        return run_obj, fx_list
+    except Exception:
+        return None, None
 
 
 def _record_run_failure(run_id: str, module: str, code: str, message: str) -> None:
@@ -190,8 +276,25 @@ def create_app(
     active_gemini = gemini_client or GeminiClient()
     active_sandbox = sandbox_client or SandboxClient()
 
-    runs_store: dict[UUID, RunResponse] = {}
-    run_fixtures_store: dict[UUID, list[CanonicalFixture]] = {}
+    runs_store, run_fixtures_store = _load_all_run_snapshots()
+
+    def _get_persisted_run(run_id: UUID) -> RunResponse | None:
+        run = runs_store.get(run_id)
+        if run is not None:
+            return run
+        loaded_run, loaded_fx = _load_single_run_snapshot(run_id)
+        if loaded_run is not None:
+            runs_store[run_id] = loaded_run
+            if loaded_fx is not None:
+                run_fixtures_store[run_id] = loaded_fx
+        return loaded_run
+
+    def _save_persisted_run(run: RunResponse, fixtures: list[CanonicalFixture] | None = None) -> None:
+        runs_store[run.run_id] = run
+        if fixtures is not None:
+            run_fixtures_store[run.run_id] = fixtures
+        active_fx = run_fixtures_store.get(run.run_id, [])
+        _persist_run_snapshot(run, active_fx)
 
     @application.exception_handler(APIError)
     async def handle_api_error(_request: Request, exc: APIError) -> JSONResponse:
@@ -265,11 +368,14 @@ def create_app(
             created_at=now,
             updated_at=now,
         )
-        runs_store[run.run_id] = run
+        _save_persisted_run(run, [])
         return run
 
     @application.get("/api/runs", response_model=list[RunResponse], tags=["runs"])
     async def list_runs() -> list[RunResponse]:
+        persisted, _fx = _load_all_run_snapshots()
+        if persisted:
+            runs_store.update(persisted)
         return list(runs_store.values())
 
     @application.get(
@@ -279,7 +385,7 @@ def create_app(
         tags=["runs"],
     )
     async def get_run(run_id: UUID) -> RunResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -298,7 +404,7 @@ def create_app(
         run_id: UUID,
         payload: RunExecuteRequest | None = Body(default=None),
     ) -> RunExecuteResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -336,7 +442,6 @@ def create_app(
             stage2_fixtures = [fx for fx in fixtures if fx.split == FixtureSplit.REPAIR]
             if (
                 compare_legacy
-                and run.module == "VALENGN"
                 and stage2_fixtures
                 and (canonical_loaded or (payload and payload.fixtures))
             ):
@@ -351,7 +456,8 @@ def create_app(
                     run_id=run_id_str,
                 )
 
-            changes, stage3_ledger = translate_and_verify(
+            stage2_context = format_stage2_counterexamples(stage2_outcome) if stage2_outcome is not None else ""
+            stage3_outcome = translate_and_verify_detailed(
                 module=run.module,
                 run_id=run_id_str,
                 rules=rules,
@@ -362,7 +468,10 @@ def create_app(
                 compare_legacy=compare_legacy,
                 enable_repair=enable_repair,
                 fixtures_dir=FIXTURES_DIR,
+                stage2_context=stage2_context,
             )
+            changes = stage3_outcome.changes
+            stage3_ledger = stage3_outcome.ledger_entry
         except GeminiClientError as exc:
             _record_run_failure(run_id_str, run.module, exc.code, exc.message)
             raise APIError(
@@ -416,6 +525,13 @@ def create_app(
                     "mismatch_count": stage2_outcome.mismatch_count,
                     "statement_coverage": str(stage2_outcome.coverage.statement_coverage),
                     "paragraph_coverage": str(stage2_outcome.coverage.paragraph_coverage),
+                    "mismatch_flags": [f.model_dump(mode="json") for f in stage2_outcome.mismatch_flags],
+                    "uncovered_paragraphs": list(stage2_outcome.coverage.uncovered_paragraphs),
+                    "unverified_rule_ids": [
+                        rb.rule_id
+                        for rb in stage2_outcome.rule_breakdown
+                        if rb.failed_cases > 0 or rb.tested_cases == 0
+                    ],
                     "case_ids": [c.case_id for c in stage2_outcome.case_results],
                     "case_results_sha256": sha256_canonical(
                         [c.model_dump(mode="json") for c in stage2_outcome.case_results]
@@ -429,6 +545,9 @@ def create_app(
                 "module": run.module,
                 "change_count": len(changes),
                 "evidence_valid": all(c.evidence_valid for c in changes),
+                "repair_attempts": stage3_outcome.repair_attempts,
+                "rollbacks": stage3_outcome.rollbacks,
+                "repair_status": stage3_outcome.repair_status,
                 "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
                 "rules_sha256": rules_digest(rules),
                 **fixture_evidence(fixtures, module=run.module, fixtures_dir=FIXTURES_DIR),
@@ -441,6 +560,18 @@ def create_app(
         if stage2_outcome is not None and stage2_outcome.ledger_entry is not None:
             ledger_entries.append(stage2_outcome.ledger_entry)
         ledger_entries.append(stage3_ledger)
+        ledger_entries.extend(stage3_outcome.repair_ledger_entries)
+
+        persist_run_artifacts(
+            run_id=run_id_str,
+            module=run.module,
+            rules=rules,
+            stage2_outcome=stage2_outcome,
+            stage3_outcome=stage3_outcome,
+            token_ledger=ledger_entries,
+            audit_head_hash=ev_last.event_hash,
+            repo_root=REPO_ROOT,
+        )
 
         updated_run = run.model_copy(
             update={
@@ -449,12 +580,13 @@ def create_app(
                 "rules": rules,
                 "changes": changes,
                 "parity_results": all_parity,
+                "repair_attempts": stage3_outcome.repair_attempts,
                 "token_ledger": ledger_entries,
                 "audit_head_hash": ev_last.event_hash,
                 "audit_event_count": (ev_last.seq + 1) if ev_last.seq is not None else run.audit_event_count + len(ledger_entries),
             }
         )
-        runs_store[run_id] = updated_run
+        _save_persisted_run(updated_run, fixtures)
         return RunExecuteResponse(run=updated_run, rules=rules, changes=changes)
 
     @application.get(
@@ -464,7 +596,7 @@ def create_app(
         tags=["changes"],
     )
     async def list_run_changes(run_id: UUID) -> ChangeListResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -484,7 +616,7 @@ def create_app(
         change_id: str,
         payload: ChangeReviewRequest,
     ) -> ChangeReviewResponse:
-        run = runs_store.get(run_id)
+        run = _get_persisted_run(run_id)
         if run is None:
             raise APIError(
                 status_code=404,
@@ -576,7 +708,7 @@ def create_app(
         new_head = ev.event_hash
         new_count = (ev.seq + 1) if ev.seq is not None else run.audit_event_count + 1
 
-        runs_store[run_id] = run.model_copy(
+        persisted_run = run.model_copy(
             update={
                 "changes": new_changes,
                 "parity_results": all_parity,
@@ -585,6 +717,7 @@ def create_app(
                 "audit_event_count": new_count,
             }
         )
+        _save_persisted_run(persisted_run)
         return ChangeReviewResponse(
             change=updated_change,
             reverify_triggered=reverify_triggered,

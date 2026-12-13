@@ -1,0 +1,12 @@
+# truncate numeric slice length in VAMT (line 324)
+--- a/VALENGN.cbl
++++ b/VALENGN.cbl
+@@ -321,7 +321,7 @@
+       *    COBOL LESSON: FUNCTION NUMVAL converts a string
+       *    containing a formatted number to a numeric value.
+       *    It handles commas, signs, and decimal points.
+-           IF LS-INPUT-DATA(1:15) IS NOT NUMERIC
++           IF LS-INPUT-DATA(1:14) IS NOT NUMERIC
+                MOVE "N" TO LS-RESULT-CODE
+                MOVE ERR-INVALID-AMOUNT TO LS-ERROR-CODE
+                MOVE "Amount must be numeric"

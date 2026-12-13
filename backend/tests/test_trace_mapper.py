@@ -192,3 +192,60 @@ def test_inferred_vs_unresolved_attribution_and_parity_annotation() -> None:
         module="INTCALC",
     )
     assert annotated.diffs[0].legacy_source == SourceLocation(file="INTCALC.cbl", line=571)
+
+
+def test_valengn_write_extraction_and_trace_attribution(tmp_path: Path) -> None:
+    """STRING/DISPLAY write sites in VALENGN must resolve ERROR_CODE/ERROR_MESSAGE/DISPLAY diffs to exact lines."""
+    cbl = tmp_path / "VALENGN.cbl"
+    cbl.write_text(
+        "\n".join(
+            [
+                "       IDENTIFICATION DIVISION.",
+                "       PROGRAM-ID. VALENGN.",
+                "       PROCEDURE DIVISION.",
+                "       1000-MAIN.",
+                "           DISPLAY '  Full validation passed for ' LS-INPUT-DATA.",
+                "           MOVE 'N' TO LS-RESULT-CODE",
+                "           MOVE '1010' TO LS-ERROR-CODE",
+                "           STRING 'Luhn check failed (sum=' DELIMITED SIZE",
+                "                  '00081)' DELIMITED SIZE",
+                "             INTO LS-ERROR-MESSAGE.",
+                "           SET WS-FLAG TO TRUE.",
+            ]
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+    writes = index_cobol_writes(module="VALENGN", samples_dir=tmp_path)
+    assert any(w.file == "VALENGN.cbl" and w.line == 8 for w in writes["LS-ERROR-MESSAGE"])
+    assert any(w.file == "VALENGN.cbl" and w.line == 5 for w in writes["DISPLAY"])
+    assert any(w.file == "VALENGN.cbl" and w.line == 11 for w in writes["WS-FLAG"])
+
+    trace = normalize_trace_to_jsonl(
+        "VALENGN.cbl:5: VALENGN 1000-MAIN\n"
+        "VALENGN.cbl:7: VALENGN 1000-MAIN\n"
+        "VALENGN.cbl:8: VALENGN 1000-MAIN\n",
+        module="VALENGN",
+        run_id="r-val",
+        case_id="VALENGN-0007",
+        samples_dir=tmp_path,
+    )
+    parity = ParityResult(
+        case_id="VALENGN-0007",
+        channel=OutputChannel.STDOUT,
+        verdict=ParityVerdict.MISMATCH,
+        diffs=[
+            FieldDiff(record=1, field="DISPLAY", pic="X", legacy="A", candidate="B", kind=DiffKind.OTHER),
+            FieldDiff(record=3, field="ERROR_CODE", pic="X(4)", legacy="1010", candidate="1005", kind=DiffKind.OTHER),
+            FieldDiff(record=4, field="ERROR_MESSAGE", pic="X(50)", legacy="sum=00081", candidate="sum=81", kind=DiffKind.OTHER),
+        ],
+    )
+    annotated = annotate_parity_diffs_with_trace(
+        parity,
+        trace_records=trace.records,
+        module="VALENGN",
+        samples_dir=tmp_path,
+    )
+    assert annotated.diffs[0].legacy_source == SourceLocation(file="VALENGN.cbl", line=5)
+    assert annotated.diffs[1].legacy_source == SourceLocation(file="VALENGN.cbl", line=7)
+    assert annotated.diffs[2].legacy_source == SourceLocation(file="VALENGN.cbl", line=8)

@@ -1,0 +1,13 @@
+{
+  "run_id": "rem-intcalc-B2-5",
+  "module": "INTCALC",
+  "rule_count": 7,
+  "repair_attempts": 3,
+  "rollbacks": 1,
+  "repair_status": "escalated",
+  "evidence_valid": false,
+  "audit_head_hash": null,
+  "models": [
+    "gemini-2.5-flash"
+  ]
+}

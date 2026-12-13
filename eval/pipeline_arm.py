@@ -5,15 +5,21 @@ from __future__ import annotations
 from typing import Any
 
 from backend.core.contracts import CanonicalFixture, ParityVerdict, SandboxStatus
+from backend.core.evidence import persist_run_artifacts
 from backend.core.gemini_client import GeminiClient
 from backend.core.sandbox_client import SandboxClient, SandboxClientError
-from backend.stages.repair_loop import run_bounded_repair
-from backend.stages.stage1_rules import extract_rules_detailed, load_module_sources
+from backend.stages.stage1_rules import extract_rules_detailed
+from backend.stages.stage2_tests import (
+    Stage2Error,
+    Stage2Outcome,
+    format_stage2_counterexamples,
+    validate_rules_against_cobol,
+)
 from backend.stages.stage3_translate import (
     build_legacy_run_request,
     compare_case_outputs,
     declared_channels,
-    translate_and_verify,
+    translate_and_verify_detailed,
 )
 
 
@@ -74,38 +80,80 @@ def run_b2(
     gemini: GeminiClient,
     sandbox: SandboxClient,
 ) -> dict[str, Any]:
-    """Stage 1, then Stage 3 with the bounded repair loop, using repair-split cases only.
+    """Full 3-stage CodeVouch pipeline (Stage 1 -> Stage 2 -> Stage 3 + bounded repair) on repair cases only.
 
-    Calls the repair loop here (as translate_and_verify does) because that wrapper drops
-    the attempt and rollback counts. Token use is read from gemini.ledger by the caller.
+    Token use across Stage 1, Stage 2, Stage 3, and all repair iterations is read from gemini.ledger by the caller.
     """
     module = module.upper()
     fixtures = [CanonicalFixture.model_validate(c) for c in repair_cases]
-    rules = extract_rules_detailed(module=module, run_id=run_id, gemini_client=gemini).rules
-    changes, _ = translate_and_verify(
+    stage1 = extract_rules_detailed(module=module, run_id=run_id, gemini_client=gemini)
+    rules = stage1.rules
+
+    stage2_outcome: Stage2Outcome | None = None
+    stage2_context = ""
+    stage2_meta: dict[str, Any] = {}
+    try:
+        stage2_outcome = validate_rules_against_cobol(
+            module=module,
+            rules=rules,
+            fixtures=fixtures,
+            sandbox_client=sandbox,
+            gemini_client=gemini,
+            run_id=run_id,
+            enforce_repair_only=True,
+        )
+        stage2_context = format_stage2_counterexamples(stage2_outcome)
+        stage2_meta = {
+            "status": "ok",
+            "total_cases": stage2_outcome.total_cases,
+            "passed_cases": stage2_outcome.passed_cases,
+            "failed_cases": stage2_outcome.failed_cases,
+            "pass_rate": str(stage2_outcome.rule_validation_pass_rate),
+            "statement_coverage": str(stage2_outcome.coverage.statement_coverage),
+            "paragraph_coverage": str(stage2_outcome.coverage.paragraph_coverage),
+        }
+    except Stage2Error as exc:
+        if "C15" in exc.code or "HELDOUT" in exc.code:
+            raise
+        stage2_meta = {"status": "failed", "code": exc.code, "error": exc.message[:500]}
+        return {
+            "java_source": "",
+            "status": "stage2_failed",
+            "error": exc.message[:500],
+            "retry_count": 0,
+            "rollback_count": 0,
+            "repair_status": "skipped",
+            "stage2": stage2_meta,
+        }
+
+    stage3 = translate_and_verify_detailed(
         module=module,
         run_id=run_id,
         rules=rules,
         fixtures=fixtures,
         gemini_client=gemini,
         sandbox_client=sandbox,
+        enable_repair=True,
+        stage2_context=stage2_context,
     )
-    java_source = changes[0].java_code
-    parity = changes[0].parity_results
-    outcome: dict[str, Any] = {"retry_count": 0, "rollback_count": 0, "repair_status": "passed_first_time"}
+    java_source = stage3.changes[0].java_code
+    parity = stage3.changes[0].parity_results
+    outcome: dict[str, Any] = {
+        "retry_count": stage3.repair_attempts,
+        "rollback_count": stage3.rollbacks,
+        "repair_status": stage3.repair_status,
+        "stage2": stage2_meta,
+    }
 
-    if not changes[0].evidence_valid:
-        repair = run_bounded_repair(
-            run_id=run_id,
-            module=module,
-            initial_java_code=java_source,
-            fixtures=fixtures,
-            sources=load_module_sources(module),
-            gemini_client=gemini,
-            sandbox_client=sandbox,
-        )
-        java_source, parity = repair.final_java_code, repair.final_parity_results
-        outcome = {"retry_count": repair.attempts, "rollback_count": repair.rollbacks, "repair_status": repair.status}
+    persist_run_artifacts(
+        run_id=run_id,
+        module=module,
+        rules=rules,
+        stage2_outcome=stage2_outcome,
+        stage3_outcome=stage3,
+        token_ledger=list(gemini.ledger),
+        audit_head_hash=None,
+    )
 
     # Same meaning as B0/B1: "passed" is compiles and runs. Parity is reported on the held-out set.
     status, error = "passed", None

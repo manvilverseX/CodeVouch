@@ -18,6 +18,7 @@ from backend.core.contracts import (
     DiffKind,
     ExtractedRule,
     FieldDiff,
+    FixtureSplit,
     OutputChannel,
     ParityResult,
     ParityVerdict,
@@ -31,7 +32,9 @@ from backend.core.contracts import (
 from backend.core.gemini_client import GeminiClient
 from backend.core.sandbox_client import SandboxClient
 from backend.sandboxes.fixture_split import (
+    DEFAULT_SPLIT_SEED,
     SplitGuardError,
+    SplitManifest,
     enforce_repair_split_guard,
     load_split_manifest,
 )
@@ -313,10 +316,13 @@ def parse_gnucobol_trace(
     default_file: str = "VALENGN.cbl",
     paragraph_lines: Mapping[str, int] | None = None,
 ) -> list[TraceEvent]:
-    """Normalize raw GnuCOBOL -ftrace output into C4 TraceEvent records."""
+    """Normalize raw GnuCOBOL -ftrace/-ftraceall output into C4 TraceEvent records."""
     events: list[TraceEvent] = []
     para_map = {k.upper(): v for k, v in (paragraph_lines or {}).items()}
     known_paras = sorted(para_map.keys(), key=len, reverse=True)
+    sticky_file = default_file
+    sticky_program = default_program
+    sticky_paragraph = "UNKNOWN"
 
     for raw_line in trace_text.splitlines():
         line_str = raw_line.strip()
@@ -340,31 +346,47 @@ def parse_gnucobol_trace(
             except (json.JSONDecodeError, ValueError, TypeError):
                 pass
 
-        program = default_program
+        # GnuCOBOL 3.x emits sticky standalone header lines: "Source: '...'" and "Program-Id:  PROG"
+        if line_str.lower().startswith("source:") and _TRACE_KV_LINE_RE.search(line_str) is None:
+            src_only = _TRACE_KV_SRC_RE.search(line_str)
+            if src_only:
+                sticky_file = _normalize_trace_filename(src_only.group(1), default_file)
+                sticky_paragraph = "UNKNOWN"
+            continue
+        if re.fullmatch(r"Program(?:-Id)?\s*[:=]\s*[A-Z0-9_-]+", line_str, re.IGNORECASE):
+            prog_only = _TRACE_KV_PROG_RE.match(line_str)
+            if prog_only:
+                sticky_program = prog_only.group(1).upper()
+            continue
+
+        program = sticky_program
         paragraph = ""
-        file_name = default_file
+        file_name = sticky_file
         line_num: int | None = None
 
         colon_match = _TRACE_COLON_RE.match(line_str)
         if colon_match:
-            file_name = _normalize_trace_filename(colon_match.group("file"), default_file)
+            file_name = _normalize_trace_filename(colon_match.group("file"), sticky_file)
             line_num = int(colon_match.group("line"))
             if colon_match.group("program"):
                 program = colon_match.group("program").upper()
             if colon_match.group("paragraph"):
                 paragraph = colon_match.group("paragraph").upper()
+                sticky_paragraph = paragraph
         else:
             prog_match = _TRACE_KV_PROG_RE.search(line_str)
             if prog_match:
                 program = prog_match.group(1).upper()
+                sticky_program = program
 
             para_match = _TRACE_KV_PARA_RE.search(line_str)
             if para_match:
                 paragraph = para_match.group(1).upper()
+                sticky_paragraph = paragraph
 
             src_match = _TRACE_KV_SRC_RE.search(line_str)
             if src_match:
-                file_name = _normalize_trace_filename(src_match.group(1), default_file)
+                file_name = _normalize_trace_filename(src_match.group(1), sticky_file)
 
             num_match = _TRACE_KV_LINE_RE.search(line_str)
             if num_match:
@@ -375,10 +397,11 @@ def parse_gnucobol_trace(
                 for candidate_para in known_paras:
                     if candidate_para in upper_line:
                         paragraph = candidate_para
+                        sticky_paragraph = paragraph
                         break
 
         if not paragraph:
-            paragraph = "UNKNOWN"
+            paragraph = sticky_paragraph if program == sticky_program else "UNKNOWN"
         if line_num is None or line_num < 1:
             line_num = para_map.get(paragraph, 1)
 
@@ -416,7 +439,11 @@ def compute_cobol_trace_coverage(
 
     for ev in trace_events:
         ev_file = _normalize_trace_filename(ev.file, "")
-        if ev.program.upper() != module_upper and ev_file.upper() != source_file.upper():
+        if ev.program.upper() in {"VALENGNDRV", "INTCALCLDR"}:
+            continue
+        if ev_file and ev_file.upper() != source_file.upper():
+            continue
+        if not ev_file and ev.program.upper() != module_upper:
             continue
 
         para_upper = ev.paragraph.upper()
@@ -474,6 +501,19 @@ def _strip_json_fences(raw: str) -> str:
     return text
 
 
+def _load_copybook_reference_text(module: str, samples_dir: Path | None) -> str:
+    """Load relevant copybook declarations (e.g., ERRCODES.cpy, ACCTREC.cpy) so Stage 2 uses real error codes & layouts."""
+    if not samples_dir or not samples_dir.is_dir():
+        return ""
+    wanted = ("ERRCODES.cpy",) if module == "VALENGN" else ("ACCTREC.cpy", "DATEUTIL.cpy")
+    sections: list[str] = []
+    for name in wanted:
+        path = samples_dir / name
+        if path.is_file():
+            sections.append(f"--- {name} ---\n{path.read_text(encoding='utf-8')}")
+    return "\n\n".join(sections)
+
+
 def predict_expectations_from_rules(
     *,
     module: str,
@@ -481,11 +521,14 @@ def predict_expectations_from_rules(
     fixtures: Sequence[CanonicalFixture],
     gemini_client: GeminiClient,
     run_id: str = "stage2",
+    samples_dir: Path | None = DEFAULT_SAMPLES_DIR,
 ) -> tuple[list[RulePrediction], TokenLedgerEntry]:
-    """Ask Gemini to predict expected linkage & stdout outputs strictly from Stage 1 rules."""
+    """Ask Gemini to predict expected linkage & stdout outputs strictly from Stage 1 rules + copybook definitions."""
     module_upper = module.strip().upper()
     rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
     cases_json = json.dumps([fx.model_dump(mode="json") for fx in fixtures], indent=2)
+    copybook_ref = _load_copybook_reference_text(module_upper, samples_dir)
+    copybook_block = f"\n\nCopybook Constants & Record Layouts:\n{copybook_ref}" if copybook_ref else ""
 
     if module_upper == "INTCALC":
         prompt = (
@@ -495,19 +538,22 @@ def predict_expectations_from_rules(
             "- expected_interest_rpt: expected INTEREST.RPT text\n"
             "Return ONLY valid JSON of the form:\n"
             '{"predictions": [{"case_id": "...", "rule_ids": ["R-..."], "expected_interest_rpt": "...", "rationale": "..."}]}\n\n'
-            f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
+            f"Stage 1 Extracted Rules:\n{rules_json}"
+            f"{copybook_block}\n\n"
             f"Canonical Fixtures (C2):\n{cases_json}"
         )
     else:
         prompt = (
             f"You are predicting expected COBOL subprogram outputs for {module_upper} strictly from Stage 1 extracted rules.\n"
+            "Use exact 4-character error codes from the copybook (e.g., \"1001\", \"1004\", \"1005\", \"1010\", \"3002\", \"9999\"), never descriptive names.\n"
             "For each fixture case_id, predict:\n"
             "- rule_ids: matching Stage 1 rule IDs\n"
             "- expected_linkage: {\"LS-RESULT-CODE\": \"Y|N\", \"LS-ERROR-CODE\": \"4-char code or empty\", \"LS-ERROR-MESSAGE\": \"message or empty\"}\n"
             "- expected_stdout: expected stdout line(s) for FULL function_code, or empty string otherwise\n"
             "Return ONLY valid JSON of the form:\n"
             '{"predictions": [{"case_id": "...", "rule_ids": ["R-..."], "expected_linkage": {"LS-RESULT-CODE": "Y", "LS-ERROR-CODE": "", "LS-ERROR-MESSAGE": ""}, "expected_stdout": "", "rationale": "..."}]}\n\n'
-            f"Stage 1 Extracted Rules:\n{rules_json}\n\n"
+            f"Stage 1 Extracted Rules:\n{rules_json}"
+            f"{copybook_block}\n\n"
             f"Canonical Fixtures (C2):\n{cases_json}"
         )
 
@@ -811,6 +857,7 @@ def validate_rules_against_cobol(
             fixtures=active_fixtures,
             gemini_client=gemini_client,
             run_id=run_id,
+            samples_dir=samples_dir,
         )
         pred_by_case = {p.case_id: p for p in pred_list}
     elif isinstance(predictions, Mapping):
@@ -1030,3 +1077,131 @@ def validate_rules_against_cobol(
         rounding_observed_rule=rounding_observed_rule,
         rounding_comment_contradiction=rounding_comment_contradiction,
     )
+
+
+def generate_gemini_fixtures(
+    *,
+    module: str,
+    rules: Sequence[ExtractedRule],
+    gemini_client: GeminiClient,
+    run_id: str = "stage2-gen",
+    samples_dir: Path = DEFAULT_SAMPLES_DIR,
+    count: int = 3,
+    seed: str = DEFAULT_SPLIT_SEED,
+) -> tuple[list[CanonicalFixture], TokenLedgerEntry, SplitManifest]:
+    """Ask Gemini to generate targeted C2 edge-case fixtures from Stage 1 rules (strictly decimal strings)."""
+    from backend.sandboxes.fixture_split import SplitManifest, build_split_manifest
+
+    module_upper = module.strip().upper()
+    rules_json = json.dumps([r.model_dump(mode="json") for r in rules], indent=2)
+    copybook_ref = _load_copybook_reference_text(module_upper, samples_dir)
+    schema_hint = (
+        'inputs: {"accounts": [{"ACCT-NUMBER": "...", "ACCT-TYPE": "CH|SV|MM|CD|LN|MG|CC", '
+        '"ACCT-STATUS": "A|C|F|D", "ACCT-CURRENT-BAL": "100.00", "ACCT-INTEREST-RATE": "0.018000", '
+        '"ACCT-OPEN-DATE": "20240101", "ACCT-LAST-STMT-DATE": "20260309"}]}'
+        if module_upper == "INTCALC"
+        else 'inputs: {"function_code": "VACT|VDAT|VAMT|LUHN|FULL", "input_data": "<80-char string>"}'
+    )
+    prompt = (
+        f"Generate {count} diverse boundary/edge-case test fixtures for COBOL module {module_upper} "
+        "based ONLY on the Stage 1 rules and copybook constraints below.\n"
+        f"Schema per case ({schema_hint}). Use decimal strings (never floats), valid YYYYMMDD as_of_date.\n"
+        "Return ONLY valid JSON of the form:\n"
+        '{"cases": [{"as_of_date": "20260329", "inputs": {...}}]}\n\n'
+        f"Stage 1 Rules:\n{rules_json}\n\n"
+        f"Copybooks:\n{copybook_ref}"
+    )
+    call_result = gemini_client.generate(run_id=run_id, feature="stage2_gen", prompt=prompt)
+    try:
+        parsed = json.loads(_strip_json_fences(call_result.text))
+    except json.JSONDecodeError as exc:
+        raise Stage2Error("STAGE2_GEN_BAD_JSON", f"Stage 2 input generator returned invalid JSON: {exc}") from exc
+
+    raw_cases = parsed.get("cases", []) if isinstance(parsed, dict) else []
+    if not isinstance(raw_cases, list) or not raw_cases:
+        raise Stage2Error("STAGE2_GEN_EMPTY", "Stage 2 input generator returned no cases.")
+
+    generated: list[CanonicalFixture] = []
+    for idx, item in enumerate(raw_cases[:count], start=1):
+        if not isinstance(item, dict):
+            continue
+        case_dict = {
+            "case_id": f"{module_upper}-GEN-{idx:04d}",
+            "module": module_upper,
+            "split": "repair",
+            "as_of_date": str(item.get("as_of_date", "20260329")),
+            "origin": "gemini",
+            "inputs": item.get("inputs", {}),
+        }
+        try:
+            fx = (
+                load_valengn_case(case_dict)
+                if module_upper == "VALENGN"
+                else (load_intcalc_case(case_dict, samples_dir=samples_dir) if module_upper == "INTCALC" else CanonicalFixture.model_validate(case_dict))
+            )
+            generated.append(fx)
+        except Exception:
+            continue
+
+    if not generated:
+        raise Stage2Error("STAGE2_GEN_INVALID", "All Gemini-generated Stage 2 cases failed C2/driver validation.")
+
+    manifest: SplitManifest = build_split_manifest(
+        module=module_upper,
+        fixtures=generated,
+        seed=seed,
+    )
+    heldout_ids = set(manifest.heldout_case_ids)
+    partitioned = [
+        fx.model_copy(
+            update={"split": FixtureSplit.HELDOUT if fx.case_id in heldout_ids else FixtureSplit.REPAIR}
+        )
+        for fx in generated
+    ]
+    return partitioned, call_result.ledger_entry, manifest
+
+
+def format_stage2_counterexamples(outcome: Stage2Outcome | None, *, max_items: int = 8) -> str:
+    """Summarize COBOL-verified Stage 2 oracle facts (repair-split only) for Stage 3 and Repair prompts."""
+    if outcome is None:
+        return ""
+    lines: list[str] = [
+        f"Stage 2 COBOL Characterization Summary (repair-split oracle; {outcome.passed_cases}/{outcome.total_cases} rule predictions matched unmodified COBOL):"
+    ]
+    if outcome.rounding_observed_rule is not None:
+        lines.append(
+            f"- Empirical R4 .xx5 rounding check on unmodified COBOL: {outcome.rounding_observed_rule} "
+            f"(comment_contradiction_confirmed={outcome.rounding_comment_contradiction})."
+        )
+    lines.append(
+        f"- COBOL coverage observed: {len(outcome.coverage.covered_paragraphs)}/{outcome.coverage.total_paragraphs} paragraphs, "
+        f"{len(outcome.coverage.covered_statement_lines)}/{outcome.coverage.total_statement_lines} traced statement lines."
+    )
+    sample_rpt_added = False
+    for res in outcome.case_results[:max_items]:
+        if res.actual_linkage:
+            summary_out = (
+                f"RESULT={res.actual_linkage.get('LS-RESULT-CODE', '')}, "
+                f"ERROR_CODE={res.actual_linkage.get('LS-ERROR-CODE', '')}, "
+                f"ERROR_MESSAGE={res.actual_linkage.get('LS-ERROR-MESSAGE', '').strip()}"
+            )
+            if res.actual_stdout.strip():
+                summary_out += f", STDOUT={res.actual_stdout.strip()}"
+        elif res.actual_interest_rpt.strip():
+            non_empty = [ln.rstrip("\r\n") for ln in res.actual_interest_rpt.splitlines() if ln.strip()]
+            if not sample_rpt_added:
+                sample_rpt_added = True
+                excerpt = non_empty[:8] if len(non_empty) <= 10 else (non_empty[:6] + non_empty[-2:])
+                summary_out = "exact INTEREST.RPT lines:\n" + "\n".join(f"    |{ln}|" for ln in excerpt)
+            else:
+                summary_out = " | ".join(non_empty[-2:])
+        else:
+            summary_out = res.actual_stdout.strip()[:160]
+        if res.mismatch_flags:
+            raw_msg = re.sub(r"^\[[^\]]+\]\s*", "", res.mismatch_flags[0].message)
+            flag_note = f" [RULE PREDICTION MISMATCH vs COBOL: {raw_msg}]"
+        else:
+            flag_note = ""
+        lines.append(f"  * {res.case_id} ({res.function_code}): COBOL observed -> {summary_out}{flag_note}")
+    return "\n".join(lines)
+
