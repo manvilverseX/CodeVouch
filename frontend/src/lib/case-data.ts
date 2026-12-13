@@ -1,0 +1,187 @@
+import type {
+  AuditTrailResponse,
+  ChangeUnit,
+  ExtractedRule,
+  FieldDiff,
+  ParityResult,
+  RunResponse,
+} from '@/lib/api-types';
+
+/** The error shape every screen renders, whichever call failed. */
+export interface CaseError {
+  source: 'run' | 'changes' | 'review' | 'audit' | 'probe' | 'runs';
+  status: number;
+  code: string;
+  message: string;
+  retryable: boolean;
+  attempt: number;
+}
+
+/** A place in a bundled COBOL file that a screen asks Trace to show. */
+export interface SourceTarget {
+  file: string;
+  start: number;
+  end: number;
+  label: string;
+  tone: 'info' | 'error';
+}
+
+/** One Stage 2 rule prediction that the COBOL program contradicted. */
+export interface MissedPrediction {
+  caseId: string;
+  field: string;
+  predicted: string;
+  actual: string;
+  file: string | null;
+  line: number | null;
+}
+
+export interface CaseDiff extends FieldDiff {
+  caseId: string;
+  channel: ParityResult['channel'];
+}
+
+export interface CaseFacts {
+  stage2Recorded: boolean;
+  passedPredictions: number;
+  predictionCases: number;
+  missed: MissedPrediction[];
+  statementCoverage: number | null;
+  paragraphCoverage: number | null;
+  /** null when the run predates provenance recording. */
+  generatedInputs: number | null;
+  generatedOrigins: string[];
+  repairCaseIds: string[];
+  heldoutCaseIds: string[];
+  repairStatus: string | null;
+  injectionFlags: number;
+  parity: ParityResult[];
+  diffs: CaseDiff[];
+  sealHash: Record<1 | 2 | 3, string | null>;
+}
+
+const num = (value: unknown): number | null => {
+  const parsed = typeof value === 'string' || typeof value === 'number' ? Number(value) : NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+};
+const strings = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === 'string') : [];
+
+function missedPrediction(raw: unknown): MissedPrediction | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const flag = raw as Record<string, unknown>;
+  if (typeof flag.case_id !== 'string') return null;
+  const source = flag.legacy_source as { file?: unknown; line?: unknown } | null | undefined;
+  return {
+    caseId: flag.case_id,
+    field: String(flag.field ?? ''),
+    predicted: String(flag.predicted ?? ''),
+    actual: String(flag.actual ?? ''),
+    file: typeof source?.file === 'string' ? source.file : null,
+    line: typeof source?.line === 'number' ? source.line : null,
+  };
+}
+
+/** Everything the screens show about a run, read only from what the backend returned. */
+export function readCase(
+  run: RunResponse | null,
+  changes: ChangeUnit[],
+  audit: AuditTrailResponse | null,
+): CaseFacts {
+  const events = audit?.events ?? [];
+  const event = (type: string) => events.find((e) => e.event_type === type);
+  const s2 = event('stage2_completed')?.payload;
+  const s3 = event('stage3_completed')?.payload;
+
+  const fromChanges = changes.flatMap((c) => c.parity_results ?? []);
+  const parity = fromChanges.length > 0 ? fromChanges : run?.parity_results ?? [];
+
+  return {
+    stage2Recorded: Boolean(s2),
+    passedPredictions: num(s2?.passed_cases) ?? 0,
+    predictionCases: num(s2?.fixture_count) ?? 0,
+    missed: (Array.isArray(s2?.mismatch_flags) ? s2.mismatch_flags : [])
+      .map(missedPrediction)
+      .filter((m): m is MissedPrediction => m !== null),
+    statementCoverage: num(s2?.statement_coverage),
+    paragraphCoverage: num(s2?.paragraph_coverage),
+    generatedInputs: num(s2?.generated_fixture_count),
+    generatedOrigins: strings(s2?.generated_origins).map((o) =>
+      o === 'boundary' ? 'PIC boundary' : o === 'gemini' ? 'Gemini' : o,
+    ),
+    repairCaseIds: strings(s3?.repair_case_ids),
+    heldoutCaseIds: strings(s3?.heldout_case_ids),
+    repairStatus: typeof s3?.repair_status === 'string' ? s3.repair_status : null,
+    injectionFlags: events.reduce(
+      (sum, e) =>
+        sum +
+        (Array.isArray(e.payload?.injection_flags) ? e.payload.injection_flags.length : 0) +
+        (e.payload?.prompt_injection_flagged === true ? 1 : 0),
+      0,
+    ),
+    parity,
+    diffs: parity.flatMap((p) =>
+      (p.diffs ?? []).map((d) => ({ ...d, caseId: p.case_id, channel: p.channel })),
+    ),
+    sealHash: {
+      1: event('stage1_completed')?.event_hash ?? null,
+      2: event('stage2_completed')?.event_hash ?? null,
+      3: event('stage3_completed')?.event_hash ?? null,
+    },
+  };
+}
+
+/**
+ * Cases that match out of those compared. A case counts only if every channel matched;
+ * skipped cases are left out, so "not compared" never reads as a match.
+ */
+export function parityScore(parity: ParityResult[], only?: string[]): { ok: number; total: number } {
+  const wanted = only ? new Set(only) : null;
+  const byCase = new Map<string, boolean>();
+  for (const p of parity) {
+    if (p.verdict === 'skipped' || (wanted && !wanted.has(p.case_id))) continue;
+    byCase.set(p.case_id, (byCase.get(p.case_id) ?? true) && p.verdict === 'match');
+  }
+  return { ok: Array.from(byCase.values()).filter(Boolean).length, total: byCase.size };
+}
+
+/** "VALENGN-PIC-0003" -> "PIC-0003" */
+export const shortCase = (caseId: string) => caseId.replace(/^[A-Z]+-/, '');
+
+export interface RiskTag {
+  label: string;
+  cls: string;
+}
+
+/** Short, de-duplicated risk labels in the colours the design gives each kind. */
+export function riskTags(rules: ExtractedRule[]): RiskTag[] {
+  const tags = new Map<string, RiskTag>();
+  const add = (label: string, cls: string) => tags.set(label, { label, cls });
+  for (const rule of rules) {
+    if (rule.category === 'rounding') add('rounding', 'rounding');
+    if (rule.category === 'daycount') add('daycount', 'daycount');
+    for (const raw of rule.risk_flags ?? []) {
+      const flag = raw.toLowerCase();
+      if (flag.includes('comment') || flag.includes('contradict')) add('comment ≠ code', 'comment-contradiction');
+      else if (flag.includes('clock') || flag.includes('current_date')) add('clock', 'clock');
+      else if (flag.includes('comp-3') || flag.includes('comp3')) add('comp-3', 'comp-3');
+      else if (flag.includes('ungrounded')) add('name not in source', '');
+      else if (flag.includes('linkage_mutation')) add('writes linkage', 'io');
+      else if (flag.includes('inject')) add('injection', 'comment-contradiction');
+      else add(raw.split(':')[0].replace(/_/g, ' '), '');
+    }
+  }
+  return Array.from(tags.values());
+}
+
+export function ledgerTotals(run: RunResponse | null): { tokens: number; costUsd: string } {
+  const ledger = run?.token_ledger ?? [];
+  const micros = ledger.reduce((sum, e) => {
+    const cost = Number.parseFloat(e.estimated_cost_usd);
+    return sum + (Number.isFinite(cost) ? Math.round(cost * 1_000_000) : 0);
+  }, 0);
+  return {
+    tokens: ledger.reduce((sum, e) => sum + e.total_tokens, 0),
+    costUsd: (micros / 1_000_000).toFixed(4),
+  };
+}
