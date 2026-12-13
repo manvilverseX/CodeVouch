@@ -14,7 +14,7 @@ import Run from './views/Run';
 import Trace from './views/Trace';
 import { useCase } from '@/hooks/useCase';
 import { getApiBaseUrl } from '@/lib/api-config';
-import type { SourceTarget } from '@/lib/case-data';
+import { modelName, type SourceTarget } from '@/lib/case-data';
 
 export type View = 'intake' | 'run' | 'trace' | 'review' | 'baseline' | 'ledger';
 
@@ -76,7 +76,9 @@ export default function App() {
   );
 
   const reviewed = c.changes.filter((x) => ['accepted', 'rejected'].includes(x.state)).length;
-  const model = c.run?.token_ledger?.[0]?.model;
+  const degraded = c.health?.status === 'degraded';
+  const services = Object.entries(c.health?.services ?? {}).map(([k, v]) => `${k}: ${v}`);
+  const model = modelName(c.run?.token_ledger?.[0]);
 
   const screen = () => {
     switch (view) {
@@ -164,8 +166,12 @@ export default function App() {
             <b>{model ?? '—'}</b>
           </div>
         </div>
-        <span className={`pill-mock ${c.health ? 'pill-live' : ''}`} role="status" title={c.healthChecked ? getApiBaseUrl() : undefined}>
-          {c.health ? 'API live' : c.healthChecked ? 'API offline' : 'Checking API'}
+        <span
+          className={`pill-mock ${c.health && !degraded ? 'pill-live' : ''}`}
+          role="status"
+          title={c.healthChecked ? [getApiBaseUrl(), ...services].join('\n') : undefined}
+        >
+          {degraded ? 'Service down' : c.health ? 'API live' : c.healthChecked ? 'API offline' : 'Checking API'}
         </span>
       </header>
 

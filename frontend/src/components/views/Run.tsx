@@ -6,7 +6,7 @@ import { EmptyCase, StatusFlag, StatusNote } from '../bits';
 import { Count, Scramble } from '../fx';
 import type { CaseController } from '@/hooks/useCase';
 import type { ExtractedRule, FaultMode } from '@/lib/api-types';
-import { ledgerTotals, parityScore, riskTags, shortCase, type SourceTarget } from '@/lib/case-data';
+import { ledgerTotals, modelName, parityScore, riskTags, shortCase, type SourceTarget } from '@/lib/case-data';
 import { formatDuration, plural } from '@/lib/format';
 
 const END = 15500;
@@ -49,7 +49,9 @@ export default function Run({
   const { run, rules, facts, module, executing } = c;
   const id = run?.run_id ?? null;
   // Wait for the ledger: the seals and the Stage 2 column come from it.
-  const ready = Boolean(run) && !executing && run?.status !== 'pending' && c.auditState !== 'loading';
+  const ready = run?.status === 'completed' && !executing && c.auditState !== 'loading';
+  // Nothing to replay: a run that did not finish has no evidence, so no stage may look as if it ran.
+  const unfinished = run && run.status !== 'completed' && !executing ? run.status ?? 'pending' : null;
 
   const [t, setT] = useState(id && played.has(id) ? END : 0);
   const [runKey, setRunKey] = useState(0);
@@ -92,7 +94,7 @@ export default function Run({
     const checked = rules.filter((r) => r.static_verified).length;
     const lines: [number, string][] = [
       [200, `› stage1 read ${module}.cbl and its copybooks`],
-      [1300, `› ${run.token_ledger?.find((e) => e.stage === 'stage1')?.model ?? 'model'} extract rules`],
+      [1300, `› ${modelName(run.token_ledger?.find((e) => e.stage === 'stage1')) ?? 'model'} extract rules`],
       [4200, `✓ ${plural(rules.length, 'rule')} · ${flagged} with risk flags · ${checked} checked against source names`],
     ];
     if (facts.injectionFlags > 0) lines.push([4400, `! prompt injection flagged ${facts.injectionFlags}×`]);
@@ -137,9 +139,13 @@ export default function Run({
               <>
                 No chain <span className="outline">yet</span>
               </>
-            ) : run?.status === 'failed' && !executing ? (
+            ) : unfinished === 'failed' ? (
               <>
                 Chain <span className="c-si">broken</span>
+              </>
+            ) : unfinished === 'pending' ? (
+              <>
+                Chain <span className="outline">not started</span>
               </>
             ) : t < END || executing ? (
               <>
@@ -160,7 +166,7 @@ export default function Run({
           <button className="btn ghost" onClick={() => setStarting(true)} disabled={executing}>
             + New live run
           </button>
-          {run && (
+          {run && !unfinished && (
             <>
               <button
                 className="btn ghost"
@@ -187,6 +193,26 @@ export default function Run({
             : 'Start a live run to build its evidence chain. It calls Gemini and both sandboxes, and takes a minute or more.'}
           {module === 'INTCALC' && <StatusNote feature="intcalcParity" />}
         </EmptyCase>
+      ) : unfinished ? (
+        <EmptyCase
+          title={unfinished === 'failed' ? 'This run failed' : unfinished === 'running' ? 'This run is still executing' : 'This run has not been executed'}
+        >
+          {unfinished === 'running' ? (
+            <p>It was started elsewhere. Refresh the saved runs on the Baseline screen to see when it finishes.</p>
+          ) : (
+            <>
+              {facts.failure && (
+                <p>
+                  <b className="c-si">{facts.failure.code}</b> · {facts.failure.message}
+                </p>
+              )}
+              <p>{unfinished === 'failed' ? 'It stopped before it finished, so there is no evidence to show. ' : ''}Running it calls Gemini.</p>
+              <button className="btn ghost" style={{ marginTop: 18 }} onClick={() => void c.startRun(run!.run_id)}>
+                {unfinished === 'failed' ? 'Run it again' : 'Run it now'}
+              </button>
+            </>
+          )}
+        </EmptyCase>
       ) : (
         <>
           <div className="stage-grid">
@@ -199,7 +225,7 @@ export default function Run({
               {ready && t >= 4200 && rules.length === 0 && <p className="c-ash">This run returned no rules.</p>}
               {t >= 4200 && rules.length > RULE_PREVIEW && (
                 <button className="t-tag" style={{ minHeight: 44 }} onClick={() => setAllRules((a) => !a)}>
-                  {allRules ? '− Show fewer' : `+ ${rules.length - RULE_PREVIEW} more rules`}
+                  {allRules ? '− Show fewer' : `+ ${plural(rules.length - RULE_PREVIEW, 'more rule')}`}
                 </button>
               )}
             </StageCol>
@@ -294,15 +320,18 @@ export default function Run({
                   const shown = t >= 10600 + n * 800;
                   const used = n <= repairs;
                   const last = used && n === repairs;
+                  const kept = facts.repairScores.find((r) => r.attempt === n);
+                  const score = kept ? `${kept.passed}/${kept.total}` : last && repairScore.total > 0 ? `${repairScore.ok}/${repairScore.total}` : null;
+                  const outcome = last && escalated ? 'escalated' : kept?.status === 'reverted_on_regression' ? 'reverted' : score ? 'repair set' : 'score not kept';
                   return (
                     <div key={n} className={shown && used ? (last && !escalated ? 'good' : 'bad') : ''}>
                       <div className="t-tag" style={{ color: 'inherit' }}>
                         Repair {n}
                       </div>
                       <div style={{ fontSize: 20, fontWeight: 600, marginTop: 4 }}>
-                        {!shown ? '···' : last && repairScore.total > 0 ? `${repairScore.ok}/${repairScore.total}` : used ? 'used' : '—'}
+                        {!shown ? '···' : used ? score ?? 'used' : '—'}
                       </div>
-                      <div style={{ opacity: 0.7 }}>{!shown ? '' : last && repairScore.total > 0 ? (escalated ? 'escalated' : 'repair set') : used ? 'score not kept' : 'unused'}</div>
+                      <div style={{ opacity: 0.7 }}>{!shown ? '' : used ? outcome : 'unused'}</div>
                     </div>
                   );
                 })}
@@ -323,7 +352,7 @@ export default function Run({
                     </div>
                     <div className="t-note" style={{ fontSize: 17, marginTop: 6 }}>
                       {facts.diffs.length > 0
-                        ? `${plural(facts.diffs.length, 'difference')} across all inputs. Each goes to the reviewer with its COBOL line.`
+                        ? `${plural(facts.diffs.length, 'difference')} across all inputs, ${facts.diffs.filter((d) => d.legacy_source).length} traced to a COBOL line.`
                         : `No difference on any of the ${parityScore(facts.parity).total} inputs compared. A reviewer still decides.`}
                     </div>
                   </motion.div>
@@ -501,7 +530,7 @@ function RunDetails({ c }: { c: CaseController }) {
             {(run.token_ledger ?? []).map((e, i) => (
               <tr key={i}>
                 <td>{e.stage}</td>
-                <td className="c-ash">{e.model}</td>
+                <td className="c-ash">{modelName(e)}</td>
                 <td>{e.total_tokens.toLocaleString('en-US')}</td>
                 <td>${e.estimated_cost_usd}</td>
                 <td>{formatDuration(e.latency_ms)}</td>
@@ -614,6 +643,11 @@ function StartDialog({ c, onClose }: { c: CaseController; onClose: () => void })
           </div>
         </div>
         <div style={{ padding: '4px 22px 18px', overflowY: 'auto' }}>
+          {c.health?.services?.gemini === 'not_configured' && (
+            <p className="c-so">
+              The backend has no Gemini key, so this run will fail at Stage 1. Set GEMINI_API_KEY in .env and restart it.
+            </p>
+          )}
           <label className="check">
             <input
               type="checkbox"

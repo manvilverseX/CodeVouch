@@ -5,6 +5,8 @@ from __future__ import annotations
 import base64
 import json
 
+import pytest
+
 from backend.core.contracts import (
     CHANGE_ID_REGEX,
     CanonicalFixture,
@@ -258,17 +260,19 @@ def test_stage3_mismatch_and_unreachable_sandbox() -> None:
             outputs={"stdout": base64.b64encode(b"Y").decode("ascii")},
         )
 
-    changes2, _ = translate_and_verify(
-        module="VALENGN",
-        run_id="run-s3-unreach",
-        rules=[],
-        fixtures=fixtures,
-        gemini_client=gemini,
-        sandbox_client=SandboxClient(handler=unreachable_cobol),
-        compare_legacy=True,
-    )
-    assert changes2[0].evidence_valid is False
-    assert changes2[0].parity_results[0].verdict == ParityVerdict.LEGACY_ERROR
+    # An outage is an infrastructure failure, not a verdict on the Java.
+    with pytest.raises(SandboxClientError) as outage:
+        translate_and_verify(
+            module="VALENGN",
+            run_id="run-s3-unreach",
+            rules=[],
+            fixtures=fixtures,
+            gemini_client=gemini,
+            sandbox_client=SandboxClient(handler=unreachable_cobol),
+            compare_legacy=True,
+        )
+    assert outage.value.code == "SANDBOX_UNAVAILABLE"
+    assert outage.value.retryable is True
 
 
 def test_valengn_stage3_prompt_mandates_bigdecimal_and_clock() -> None:

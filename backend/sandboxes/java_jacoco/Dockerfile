@@ -22,9 +22,9 @@ RUN apt-get update \
     && python3 -m venv /opt/venv
 
 RUN pip install --no-cache-dir \
-    "fastapi>=0.110" \
-    "uvicorn[standard]>=0.29" \
-    "pydantic>=2.7"
+    "fastapi==0.165.2" \
+    "uvicorn[standard]==0.56.0" \
+    "pydantic==2.14.4"
 
 # Download JUnit Console, JaCoCo, and PIT CLI jars at build time with SHA-256 verification.
 RUN mkdir -p /opt/sandbox-jars/junit /opt/sandbox-jars/jacoco /opt/sandbox-jars/pit \

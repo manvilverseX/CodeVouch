@@ -5,6 +5,7 @@ import {
   ApiClientError,
   createRun,
   executeRun,
+  getRun,
   getHealth,
   getRunAudit,
   listRunChanges,
@@ -22,7 +23,7 @@ import type {
   RunResponse,
 } from '@/lib/api-types';
 import { readCase, type CaseError } from '@/lib/case-data';
-import type { SampleModuleId } from '@/data/mock-samples';
+import type { SampleModuleId } from '@/data/cobol-samples';
 
 export interface RunOptions {
   baseline: RunResponse['baseline'];
@@ -57,10 +58,13 @@ function toError(source: CaseError['source'], err: unknown): CaseError {
 const toModule = (name: string): SampleModuleId =>
   name.toUpperCase() === 'INTCALC' ? 'INTCALC' : 'VALENGN';
 
-const newestFor = (runs: RunResponse[], moduleId: SampleModuleId) =>
-  runs
+/** The newest finished run, or the newest of any status when none has finished. */
+const newestFor = (runs: RunResponse[], moduleId: SampleModuleId) => {
+  const own = runs
     .filter((r) => toModule(r.module) === moduleId)
-    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null;
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return own.find((r) => r.status === 'completed') ?? own[0] ?? null;
+};
 
 /** All case state and every backend call. The screens only render what this returns. */
 export function useCase() {
@@ -233,7 +237,19 @@ export function useCase() {
         setChanges(done.changes ?? done.run.changes ?? []);
         await loadAudit(done.run.run_id, fault);
       } catch (err) {
-        if (err instanceof ApiClientError && err.code === 'RUN_NOT_FOUND') setRun(null);
+        if (err instanceof ApiClientError) {
+          if (err.code === 'RUN_NOT_FOUND') setRun(null);
+          else if (openId.current) {
+            // The backend saved the failure; show its record of the run, not a guess.
+            const id = openId.current;
+            const saved = await getRun(id).catch(() => null);
+            if (saved && openId.current === id) {
+              setRun(saved);
+              setRuns((prev) => prev.map((r) => (r.run_id === id ? saved : r)));
+              await loadAudit(id);
+            }
+          }
+        }
         setError(toError('run', err));
       } finally {
         inFlight.current = false;
@@ -301,12 +317,12 @@ export function useCase() {
     [run, faultMode, loadAudit],
   );
 
-  /** Repeats whatever failed. A run that was created but not executed is resumed, not recreated. */
+  /** Repeats whatever failed. A run that was created but not executed or that failed is resumed, not recreated. */
   const retry = useCallback(
     (faultOverride?: FaultMode | null) => {
       if (!error) return;
       if (error.source === 'run') {
-        void startRun(run?.status === 'pending' ? run.run_id : undefined, faultOverride);
+        void startRun(run?.status === 'pending' || run?.status === 'failed' ? run.run_id : undefined, faultOverride);
         return;
       }
       setError(null);

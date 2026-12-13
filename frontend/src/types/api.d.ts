@@ -71,7 +71,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get Health */
+        /**
+         * Get Health
+         * @description Always 200 while the API is up; status is "degraded" when a dependency is not usable.
+         */
         get: operations["get_health_api_health_get"];
         put?: never;
         post?: never;
@@ -159,7 +162,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Review Change */
+        /**
+         * Review Change
+         * @description Record one reviewer decision. A later decision may replace an earlier one; the chain keeps both.
+         */
         post: operations["review_change_api_runs__run_id__changes__change_id__review_post"];
         delete?: never;
         options?: never;
@@ -573,6 +579,10 @@ export interface components {
             estimated_cost_usd: string;
             /** Latency Ms */
             latency_ms: number;
+            /** Served Model */
+            served_model?: string | null;
+            /** Attempts */
+            attempts?: number | null;
         };
         /** ValidationError */
         ValidationError: {
@@ -767,7 +777,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -851,7 +861,16 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -945,7 +964,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorEnvelope"];
                 };
             };
-            /** @description Unprocessable Content */
+            /** @description Unprocessable Entity */
             422: {
                 headers: {
                     [name: string]: unknown;

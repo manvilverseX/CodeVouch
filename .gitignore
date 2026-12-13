@@ -39,3 +39,6 @@ pgdata/
 # Live runtime artifacts (keep committed remediation suite)
 reports/artifacts/*
 !reports/artifacts/remediation/
+
+# Copied from node_modules by frontend/scripts/copy-monaco.mjs
+frontend/public/monaco/

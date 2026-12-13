@@ -46,7 +46,7 @@ def test_alembic_single_head_and_upgrade_downgrade(tmp_path: Path, monkeypatch: 
 
     cfg = _alembic_cfg(db_url)
     script = ScriptDirectory.from_config(cfg)
-    assert script.get_heads() == ["0001_audit_events"]
+    assert script.get_heads() == ["0002_run_snapshots"]
 
     command.upgrade(cfg, "head")
     ev = append_event("run-mig-1", "run_created", {"module": "VALENGN"}, db_url=db_url)

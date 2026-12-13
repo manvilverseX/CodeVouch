@@ -34,7 +34,9 @@ from backend.stages.stage3_translate import (
     _compile_and_run_java,
     _strip_code_fences,
     c16_translation_spec,
+    has_repairable_failure,
     java_coords,
+    raise_if_sandbox_unreachable,
 )
 
 MAX_REPAIR_ATTEMPTS = 3
@@ -77,7 +79,7 @@ class RepairOutcome(ContractModel):
     has_valid_executable: bool = True
     attempts: int = Field(..., ge=0)
     rollbacks: int = Field(..., ge=0)
-    status: Literal["already_passing", "repaired", "escalated", "compile_failed", "runtime_failed"]
+    status: Literal["already_passing", "repaired", "escalated", "compile_failed", "runtime_failed", "not_repairable"]
     attempt_logs: list[RepairAttemptLog] = Field(default_factory=list)
     ledger_entries: list[TokenLedgerEntry] = Field(default_factory=list)
     repair_prompts: list[str] = Field(default_factory=list)
@@ -348,6 +350,7 @@ def run_bounded_repair(
             sandbox_client=sandbox_client,
             compare_legacy=compare_legacy,
         )
+        raise_if_sandbox_unreachable(cand_results)
         compile_or_runtime_error = any(r.verdict == ParityVerdict.CANDIDATE_ERROR for r in cand_results)
         cand_passed_ids = _passing_case_ids(cand_results) if not compile_or_runtime_error else set()
         last_results = cand_results
@@ -379,6 +382,31 @@ def run_bounded_repair(
         regressed = (not best_passing_ids.issubset(cand_passed_ids)) or (
             len(cand_passed_ids) < len(best_passing_ids)
         )
+
+        if not regressed and not has_repairable_failure(cand_results):
+            # The rest was skipped or COBOL itself failed, so another model call cannot change it.
+            detail = f"{len(cand_passed_ids)}/{len(fixtures)} matched; the rest could not be compared with COBOL."
+            attempt_logs.append(
+                RepairAttemptLog(
+                    attempt=attempt,
+                    status="mismatch",
+                    passed_count=len(cand_passed_ids),
+                    total_count=len(fixtures),
+                    detail=detail,
+                )
+            )
+            return RepairOutcome(
+                final_java_code=candidate_code,
+                final_parity_results=cand_results,
+                evidence_valid=False,
+                has_valid_executable=True,
+                attempts=attempt,
+                rollbacks=rollbacks,
+                status="not_repairable",
+                attempt_logs=attempt_logs,
+                ledger_entries=ledger_entries,
+                repair_prompts=repair_prompts,
+            )
 
         if compile_or_runtime_error or regressed:
             err_kind, err_diag = (

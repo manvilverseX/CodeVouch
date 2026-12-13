@@ -4,11 +4,18 @@ import dynamic from 'next/dynamic';
 import { useEffect, useRef } from 'react';
 import type { OnMount } from '@monaco-editor/react';
 
-// Monaco stays client-only (ssr: false).
-const Monaco = dynamic(() => import('@monaco-editor/react'), {
-  ssr: false,
-  loading: () => <div className="t-tag" style={{ padding: 20 }}>Loading editor…</div>,
-});
+// Client-only (ssr: false), and loaded from this app (scripts/copy-monaco.mjs), not from a CDN.
+const Monaco = dynamic(
+  () =>
+    import('@monaco-editor/react').then((m) => {
+      m.loader.config({ paths: { vs: '/monaco/vs' } });
+      return m;
+    }),
+  {
+    ssr: false,
+    loading: () => <div className="t-tag" style={{ padding: 20 }}>Loading editor…</div>,
+  },
+);
 
 type MountedEditor = Parameters<OnMount>[0];
 type MountedMonaco = Parameters<OnMount>[1];

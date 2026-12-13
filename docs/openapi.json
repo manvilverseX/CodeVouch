@@ -192,6 +192,7 @@
           "system"
         ],
         "summary": "Get Health",
+        "description": "Always 200 while the API is up; status is \"degraded\" when a dependency is not usable.",
         "operationId": "get_health_api_health_get",
         "responses": {
           "200": {
@@ -269,7 +270,7 @@
             }
           },
           "422": {
-            "description": "Unprocessable Content",
+            "description": "Unprocessable Entity",
             "content": {
               "application/json": {
                 "schema": {
@@ -391,6 +392,16 @@
             },
             "description": "Not Found"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -399,7 +410,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "502": {
             "content": {
@@ -473,6 +484,7 @@
           "changes"
         ],
         "summary": "Review Change",
+        "description": "Record one reviewer decision. A later decision may replace an earlier one; the chain keeps both.",
         "operationId": "review_change_api_runs__run_id__changes__change_id__review_post",
         "parameters": [
           {
@@ -534,7 +546,7 @@
                 }
               }
             },
-            "description": "Unprocessable Content"
+            "description": "Unprocessable Entity"
           },
           "502": {
             "content": {
@@ -1548,6 +1560,29 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Latency Ms"
+          },
+          "served_model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Served Model"
+          },
+          "attempts": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Attempts"
           }
         },
         "additionalProperties": false,
