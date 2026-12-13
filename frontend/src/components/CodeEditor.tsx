@@ -1,157 +1,96 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
 import dynamic from 'next/dynamic';
-import type { OnChange, OnMount } from '@monaco-editor/react';
+import { useEffect, useRef } from 'react';
+import type { OnMount } from '@monaco-editor/react';
 
-const MonacoEditor = dynamic(() => import('@monaco-editor/react'), {
+// Monaco stays client-only (ssr: false).
+const Monaco = dynamic(() => import('@monaco-editor/react'), {
   ssr: false,
-  loading: () => (
-    <div className="flex h-[420px] w-full items-center justify-center rounded-xl border border-bone/20 bg-well text-sm text-sand">
-      Loading code editor...
-    </div>
-  ),
+  loading: () => <div className="t-tag" style={{ padding: 20 }}>Loading editor…</div>,
 });
 
-export interface CodeHighlightRange {
-  startLine: number;
-  endLine?: number;
-}
-
-export type CodeHighlightTone = 'info' | 'risk' | 'error';
+type MountedEditor = Parameters<OnMount>[0];
+type MountedMonaco = Parameters<OnMount>[1];
 
 export interface CodeEditorProps {
   value: string;
   language?: string;
-  height?: string;
   readOnly?: boolean;
-  theme?: 'vs-dark' | 'light';
-  highlightedRange?: CodeHighlightRange | null;
-  highlightTone?: CodeHighlightTone;
-  onChange?: OnChange;
-  onMount?: OnMount;
+  highlight?: { start: number; end: number; tone: 'info' | 'error' } | null;
+  onChange?: (value: string) => void;
 }
 
-type MountedEditor = Parameters<OnMount>[0];
-type MountedMonaco = Parameters<OnMount>[1];
-type EditorDecorationsCollection = ReturnType<MountedEditor['createDecorationsCollection']>;
-
-const HIGHLIGHT_CLASSES: Record<
-  CodeHighlightTone,
-  { lineClass: string; gutterClass: string; overviewColor: string }
-> = {
-  info: {
-    lineClass: 'cv-monaco-line-info',
-    gutterClass: 'cv-monaco-gutter-info',
-    overviewColor: '#38bdf8',
-  },
-  risk: {
-    lineClass: 'cv-monaco-line-risk',
-    gutterClass: 'cv-monaco-gutter-risk',
-    overviewColor: '#fbbf24',
-  },
-  error: {
-    lineClass: 'cv-monaco-line-error',
-    gutterClass: 'cv-monaco-gutter-error',
-    overviewColor: '#fb7185',
-  },
-};
-
-/**
- * SSR-safe wrapper around `@monaco-editor/react` loaded dynamically on the client
- * with an intentional dark contrast editor surface inside the console workspace.
- */
-export function CodeEditor({
-  value,
-  language = 'plaintext',
-  height = '420px',
-  readOnly = false,
-  theme = 'vs-dark',
-  highlightedRange = null,
-  highlightTone = 'info',
-  onChange,
-  onMount,
-}: CodeEditorProps) {
+/** Monaco in the design's colours, filling its parent, with whole-line file:line highlights. */
+export default function CodeEditor({ value, language = 'plaintext', readOnly = false, highlight = null, onChange }: CodeEditorProps) {
   const editorRef = useRef<MountedEditor | null>(null);
   const monacoRef = useRef<MountedMonaco | null>(null);
-  const decorationsRef = useRef<EditorDecorationsCollection | null>(null);
+  const decorations = useRef<ReturnType<MountedEditor['createDecorationsCollection']> | null>(null);
 
-  const applyHighlight = (
-    editor: MountedEditor | null,
-    monaco: MountedMonaco | null,
-    range: CodeHighlightRange | null,
-    tone: CodeHighlightTone,
-  ) => {
-    if (!editor || !monaco) {
+  const apply = () => {
+    const editor = editorRef.current;
+    const monaco = monacoRef.current;
+    if (!editor || !monaco) return;
+    decorations.current ??= editor.createDecorationsCollection();
+    if (!highlight) {
+      decorations.current.clear();
       return;
     }
-
-    if (!decorationsRef.current) {
-      decorationsRef.current = editor.createDecorationsCollection();
-    }
-
-    if (!range) {
-      decorationsRef.current.clear();
-      return;
-    }
-
-    const model = editor.getModel();
-    const maxLines = model ? model.getLineCount() : 1;
-    const startLine = Math.max(1, Math.min(range.startLine, maxLines));
-    const endLine = Math.max(startLine, Math.min(range.endLine ?? startLine, maxLines));
-    const toneStyle = HIGHLIGHT_CLASSES[tone];
-
-    decorationsRef.current.set([
+    const last = editor.getModel()?.getLineCount() ?? 1;
+    const start = Math.max(1, Math.min(highlight.start, last));
+    const end = Math.max(start, Math.min(highlight.end, last));
+    decorations.current.set([
       {
-        range: new monaco.Range(startLine, 1, endLine, 1),
+        range: new monaco.Range(start, 1, end, 1),
         options: {
           isWholeLine: true,
-          className: toneStyle.lineClass,
-          linesDecorationsClassName: toneStyle.gutterClass,
+          className: `mon-line-${highlight.tone}`,
+          linesDecorationsClassName: `mon-gutter-${highlight.tone}`,
           overviewRuler: {
-            color: toneStyle.overviewColor,
+            color: highlight.tone === 'error' ? '#ff8a2a' : '#8cffa8',
             position: monaco.editor.OverviewRulerLane.Full,
           },
         },
       },
     ]);
-
-    editor.revealLineInCenter(startLine);
-    editor.setPosition({ lineNumber: startLine, column: 1 });
+    editor.revealLineInCenter(start);
   };
 
-  useEffect(() => {
-    applyHighlight(editorRef.current, monacoRef.current, highlightedRange, highlightTone);
-  }, [value, highlightedRange, highlightTone]);
-
-  const handleMount: OnMount = (editor, monaco) => {
-    editorRef.current = editor;
-    monacoRef.current = monaco;
-    applyHighlight(editor, monaco, highlightedRange, highlightTone);
-    onMount?.(editor, monaco);
-  };
+  useEffect(apply, [value, highlight]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div className="overflow-hidden rounded-xl border border-bone/20 bg-well shadow-sm">
-      <MonacoEditor
-        height={height}
-        language={language}
-        value={value}
-        theme={theme}
-        onChange={onChange}
-        onMount={handleMount}
-        options={{
-          readOnly,
-          minimap: { enabled: false },
-          fontSize: 13,
-          lineNumbers: 'on',
-          scrollBeyondLastLine: false,
-          automaticLayout: true,
-          tabSize: 2,
-        }}
-      />
-    </div>
+    <Monaco
+      height="100%"
+      language={language}
+      value={value}
+      onChange={(v) => onChange?.(v ?? '')}
+      theme="custody"
+      beforeMount={(m) => {
+        m.editor.defineTheme('custody', {
+          base: 'vs-dark',
+          inherit: true,
+          rules: [
+            { token: 'keyword', foreground: '6f8bff' },
+            { token: 'comment', foreground: '6f7a70', fontStyle: 'italic' },
+            { token: 'number', foreground: '8cffa8' },
+          ],
+          colors: { 'editor.background': '#07080a', 'editorLineNumber.foreground': '#4b5058' },
+        });
+      }}
+      onMount={(editor, monaco) => {
+        editorRef.current = editor;
+        monacoRef.current = monaco;
+        apply();
+      }}
+      options={{
+        readOnly,
+        fontFamily: 'IBM Plex Mono, monospace',
+        fontSize: 13,
+        minimap: { enabled: false },
+        scrollBeyondLastLine: false,
+        automaticLayout: true,
+        padding: { top: 14 },
+      }}
+    />
   );
 }
-
-export default CodeEditor;
