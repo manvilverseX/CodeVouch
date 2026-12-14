@@ -98,8 +98,18 @@ export function readCase(
   const s2 = event('stage2_completed')?.payload;
   const s3 = event('stage3_completed')?.payload;
 
-  const fromChanges = changes.flatMap((c) => c.parity_results ?? []);
-  const parity = fromChanges.length > 0 ? fromChanges : run?.parity_results ?? [];
+  const seen = new Set<string>();
+  const fromChanges: NonNullable<RunResponse['parity_results']> = [];
+  for (const ch of changes) {
+    for (const p of ch.parity_results ?? []) {
+      const k = `${p.case_id}:${p.channel}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        fromChanges.push(p);
+      }
+    }
+  }
+  const parity = (run?.parity_results && run.parity_results.length > 0) ? run.parity_results : fromChanges;
 
   const failed = run?.status === 'failed' ? events.filter((e) => e.event_type === 'run_failed').pop()?.payload : null;
 

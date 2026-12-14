@@ -359,7 +359,20 @@ export function useCase() {
               ? {
                   ...r,
                   changes: swap(r.changes ?? []),
-                  parity_results: swap(r.changes ?? []).flatMap((c) => c.parity_results ?? []),
+                  parity_results: (() => {
+                    const seen = new Set<string>();
+                    const out: NonNullable<typeof r.parity_results> = [];
+                    for (const ch of swap(r.changes ?? [])) {
+                      for (const p of ch.parity_results ?? []) {
+                        const k = `${p.case_id}:${p.channel}`;
+                        if (!seen.has(k)) {
+                          seen.add(k);
+                          out.push(p);
+                        }
+                      }
+                    }
+                    return out;
+                  })(),
                   audit_head_hash: res.audit_head_hash ?? r.audit_head_hash,
                   audit_event_count: res.audit_event_count,
                 }

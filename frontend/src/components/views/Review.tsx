@@ -19,10 +19,12 @@ type Tone = 'ok' | 'warn' | 'bad';
 
 const javaName = (c: ChangeUnit) => `${c.java_class || c.change_id}.java`;
 
-function checkEdit(draft: string, original: string): string | null {
+function checkEdit(draft: string, original: string, requireClass: boolean): string | null {
   if (!draft.trim()) return 'The Java cannot be empty.';
   if (draft === original) return 'Change the Java before re-verifying it.';
-  if (!/\b(class|interface|enum|record)\s+[A-Za-z_][A-Za-z0-9_]*/.test(draft)) return 'The Java must still declare a class.';
+  if (requireClass && !/\b(class|interface|enum|record)\s+[A-Za-z_][A-Za-z0-9_]*/.test(draft)) {
+    return 'The Java must still declare a class.';
+  }
   return null;
 }
 
@@ -159,6 +161,26 @@ export default function Review({
         </div>
       )}
 
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
+          <div className="t-tag">
+            {changes.filter((x) => x.state === 'accepted').length} of {changes.length} changes accepted
+          </div>
+          {changes.length > 1 && (
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              {changes.map((u) => (
+                <button
+                  key={u.change_id}
+                  type="button"
+                  className={`btn ${top?.change_id === u.change_id ? 'solid' : 'ghost'}`}
+                  style={{ padding: '4px 10px', fontSize: 12 }}
+                  onClick={() => setPicked(u.change_id)}
+                >
+                  {u.title || u.change_id} · {u.state}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       <div className="deck-wrap">
         <div className="deck">
           <AnimatePresence>
@@ -522,6 +544,9 @@ function DialogView({
         </div>
         {isEdit ? (
           <>
+            <div style={{ padding: '10px 22px', borderBottom: '1px solid var(--edge)', fontSize: 12 }} className="c-ash">
+              Submitting this edit re-runs the whole program on saved fixtures. Other accepted or checked changes will become <strong>rechecked</strong> and need a fresh decision.
+            </div>
             <div style={{ height: 380 }}>
               <CodeEditor value={code} language="java" onChange={setCode} />
             </div>
@@ -559,7 +584,7 @@ function DialogView({
             <button
               className="btn solid"
               onClick={() => {
-                const found = checkEdit(code, dialog.change.java_code);
+                const found = checkEdit(code, dialog.change.java_code, (dialog.change.sequence ?? 1) === 1);
                 if (found) setProblem(found);
                 else onSave(code);
               }}

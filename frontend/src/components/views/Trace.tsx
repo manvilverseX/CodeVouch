@@ -84,6 +84,7 @@ export default function Trace({
     (firstRule ? { file: firstRule.file, start: firstRule.start, end: firstRule.end, label: rules[0].rule_id, tone: 'info' } : null);
 
   const change = changes.find((x) => x.java_code.trim()) ?? null;
+  const wholeJava = c.run?.java_code || changes.map((x) => x.java_code).join('');
   const javaFile = change ? `${change.java_class || change.change_id}.java` : '';
 
   const cobolFile = focus ? resolveBundledSource(focus.file) : null;
