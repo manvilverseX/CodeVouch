@@ -11,48 +11,53 @@ Only a person can complete the five tasks below. Each task takes a few minutes.
      .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --prepare-packet INTCALC
      ```
   2. Person 1 and Person 2 each fill in their own JSON copy based on `eval/ground_truth/packets/INTCALC_annotator2_packet.md`.
-  3. Reconcile the two human submissions:
+  3. Generate a suggested pairs file (never auto-agreed; overwrites are refused):
      ```powershell
-     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --reconcile --gt1 <person1.json> --gt2 <person2.json> --out eval/ground_truth/intcalc_rules.json
+     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --reconcile --gt1 <person1.json> --gt2 <person2.json> --out eval/ground_truth/intcalc_pairs.json
      ```
-  4. Score precision and recall against an agreed extraction & adjudication file:
+  4. Review `intcalc_pairs.json` together, set `agreed: true` or `false` for every suggested pair and every unmatched rule, then write a new agreed file:
      ```powershell
-     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --gt eval/ground_truth/intcalc_rules.json --extracted <extracted.json> --adjudications <adjudications.json>
+     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --reconcile --gt1 <person1.json> --gt2 <person2.json> --pairs eval/ground_truth/intcalc_pairs.json --out eval/ground_truth/intcalc_rules_agreed.json
      ```
-- **How to tell it is done:** `agreed: true` is saved with two human names, and the scoring command prints precision and recall without error.
+  5. Score precision and recall against an agreed extraction & adjudication file:
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --gt eval/ground_truth/intcalc_rules_agreed.json --extracted <extracted.json> --adjudications <adjudications.json>
+     ```
+- **How to tell it is done:** `agreed: true` is saved with two human names in `intcalc_rules_agreed.json`, and the scoring command prints precision and recall without error.
 
 ## 2. Timed Manual Verification (Gap 2)
-- **Who:** One person familiar with reading basic COBOL arithmetic (`docker compose up -d --wait sandbox-cobol` must be running).
+- **Who:** One person familiar with reading basic COBOL arithmetic (`docker compose up -d --wait` must be running; `sandbox-cobol` runs inside Docker's internal `sandbox-net` and is reached via `backend`).
 - **Time needed:** 10–15 minutes.
 - **How to run:**
   ```powershell
-  .\.venv\Scripts\python.exe -m eval.manual_check --module INTCALC --case INTCALC-0001
+  docker compose run --rm -T -i backend python -m eval.manual_check --module INTCALC --case INTCALC-0001
   ```
+  (Because `./reports/manual_checks` is mounted into `backend` at `/app/reports/manual_checks`, the saved `n=1` file appears on your computer and in the Baseline view.)
 - **How to tell it is done:** A new `n=1` file is written under `reports/manual_checks/` with your name, exact duration, and `matched_expected`.
 
 ## 3. Human-Accepted Benchmark Parity (Gap 3)
 - **Who:** One person reviewing benchmark translations.
-- **Time needed:** 10–20 minutes after a live benchmark run writes its Java artifacts.
+- **Time needed:** 10–20 minutes after a live benchmark run writes its Java artifacts under `<runs-dir>/artifacts/`.
 - **How to run:**
   1. List runs waiting for review:
      ```powershell
-     .\.venv\Scripts\python.exe -m eval.acceptance list --suite-dir reports/artifacts/v2_suite --ledger reports/artifacts/v2_suite/acceptance.jsonl
+     .\.venv\Scripts\python.exe -m eval.acceptance list --runs-dir reports/runs/v2_suite
      ```
-  2. Record a decision per unit (`accepted` or `rejected` with reason):
+  2. Record a decision per unit (`accepted` or `rejected` with a typed reason for rejections or non-full-parity acceptances):
      ```powershell
-     .\.venv\Scripts\python.exe -m eval.acceptance record --suite-dir reports/artifacts/v2_suite --ledger reports/artifacts/v2_suite/acceptance.jsonl --run-id <run_id> --reviewer "<Your Name>" --decisions <decisions.json>
+     .\.venv\Scripts\python.exe -m eval.acceptance record --runs-dir reports/runs/v2_suite --run-id <run_id> --reviewer "<Your Name>" --decisions <decisions.json>
      ```
   3. Verify hashes and render the benchmark report with human-accepted parity:
      ```powershell
-     .\.venv\Scripts\python.exe -m eval.acceptance verify --suite-dir reports/artifacts/v2_suite --ledger reports/artifacts/v2_suite/acceptance.jsonl
+     .\.venv\Scripts\python.exe -m eval.acceptance verify --runs-dir reports/runs/v2_suite
      .\.venv\Scripts\python.exe -m eval.run_benchmark --replay --runs-dir reports/runs/v2_suite --human-acceptance
      ```
-- **How to tell it is done:** Every record verifies cleanly and the benchmark table shows your accepted/rejected counts instead of `Not recorded`.
+- **How to tell it is done:** Every record verifies cleanly and `Human-Accepted Parity` shows held-out parity over accepted runs instead of `Not recorded`.
 
 ## 4. Live Vertex AI Smoke Test (Gap 7)
 - **Who:** Project owner with Google Cloud access.
 - **Time needed:** 5 minutes.
-- **Before running:** Put `VERTEX_PROJECT_ID` and `VERTEX_LOCATION=asia-south1` in `.env`, and sign in with `gcloud auth application-default login` (or run inside the `backend` container with mounted ADC).
+- **Before running:** Put `VERTEX_PROJECT_ID` and `VERTEX_LOCATION=asia-south1` in `.env`, and sign in with `gcloud auth application-default login` (or run inside `backend` with mounted ADC).
 - **How to run:**
   1. Safe check (no API call):
      ```powershell

@@ -258,6 +258,23 @@ def create_app(
     review_lock = threading.Lock()
     executing: set[UUID] = set()
 
+    def _normalize_run(run: RunResponse) -> RunResponse:
+        changes = run.changes or []
+        acc_cnt = sum(1 for ch in changes if ch.state == ChangeReviewState.ACCEPTED)
+        tot_cnt = len(changes)
+        human_acc = bool(changes) and acc_cnt == tot_cnt
+        whole_java = run.java_code or "".join(ch.java_code for ch in changes) or None
+        dedup_parity = run.parity_results if run.parity_results else dedupe_parity_results(changes)
+        return run.model_copy(
+            update={
+                "accepted_change_count": acc_cnt,
+                "total_change_count": tot_cnt,
+                "human_accepted": human_acc,
+                "java_code": whole_java,
+                "parity_results": dedup_parity,
+            }
+        )
+
     def _require_run(run_id: UUID) -> RunResponse:
         run = runs_store.get(run_id)
         if run is None:
@@ -270,7 +287,7 @@ def create_app(
             run = loaded.get(run_id)
         if run is None:
             raise APIError(status_code=404, code="RUN_NOT_FOUND", message=f"Run '{run_id}' not found.")
-        return run
+        return _normalize_run(run)
 
     def _database_unavailable() -> APIError:
         logger.exception("Saved runs could not be read")
@@ -472,7 +489,7 @@ def create_app(
             raise _database_unavailable() from exc
         runs_store.update(persisted)
         run_fixtures_store.update(persisted_fixtures)
-        return list(runs_store.values())
+        return [_normalize_run(r) for r in runs_store.values()]
 
     @application.get(
         "/api/runs/{run_id}",

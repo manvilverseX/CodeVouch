@@ -49,11 +49,28 @@ def list_pending_runs(suite_artifacts_dir: Path, ledger_path: Path) -> list[dict
     return out
 
 
+def _run_has_full_parity(runs_dir: Path | None, run_id: str) -> bool:
+    if runs_dir is None:
+        return True
+    p = runs_dir / f"{run_id}.jsonl"
+    if not p.exists():
+        return True
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if line.strip():
+            rec = json.loads(line)
+            if rec.get("run_id") == run_id:
+                total = rec.get("heldout_total", 0)
+                matched = rec.get("heldout_matched", 0)
+                return bool(total > 0 and matched == total and rec.get("status") == "passed")
+    return True
+
+
 def record_human_acceptance(
     *,
     ledger_path: Path,
     run_id: str,
     suite_artifacts_dir: Path | None = None,
+    runs_dir: Path | None = None,
     java_path: Path | None = None,
     expected_sha256: str | None = None,
     reviewer: str,
@@ -72,6 +89,8 @@ def record_human_acceptance(
     if expected_sha256 is not None and expected_sha256 != actual_sha:
         raise ValueError(f"Java SHA-256 mismatch for '{run_id}': expected {expected_sha256}, got {actual_sha}.")
 
+    full_parity = _run_has_full_parity(runs_dir or ledger_path.parent, run_id)
+
     seen_ids: set[str] = set()
     for u in unit_decisions:
         uid = str(u.get("change_id", "")).strip()
@@ -79,12 +98,21 @@ def record_human_acceptance(
             raise ValueError("Every unit decision requires a non-empty change_id.")
         if uid in seen_ids:
             raise ValueError(f"Duplicate unit decision for '{uid}'.")
-        if u.get("decision") not in {"accepted", "rejected"}:
-            raise ValueError(f"Invalid decision '{u.get('decision')}' for '{uid}'.")
+        decision = u.get("decision")
+        if decision not in {"accepted", "rejected"}:
+            raise ValueError(f"Invalid decision '{decision}' for '{uid}'.")
+        reason = str(u.get("reason") or "").strip()
+        if decision == "rejected" and not reason:
+            raise ValueError(f"A non-empty reason is required when rejecting unit '{uid}'.")
+        if decision == "accepted" and not full_parity and not reason:
+            raise ValueError(f"A non-empty reason is required to accept unit '{uid}' without full held-out parity.")
         seen_ids.add(uid)
 
     if run_dir is not None and (run_dir / "units.json").exists():
         expected_ids = {u["change_id"] for u in json.loads((run_dir / "units.json").read_text(encoding="utf-8"))}
+        unknown = seen_ids - expected_ids
+        if unknown:
+            raise ValueError(f"Unknown unit IDs for '{run_id}': {sorted(unknown)}")
         missing = expected_ids - seen_ids
         if missing:
             raise ValueError(f"Missing decisions for units: {sorted(missing)}")
@@ -125,23 +153,26 @@ def main(argv: list[str] | None = None) -> int:
 
     for name in ("list", "verify"):
         p = sub.add_parser(name)
-        p.add_argument("--suite-dir", type=Path, required=True, help="Artifacts directory for suite")
-        p.add_argument("--ledger", type=Path, required=True, help="Append-only acceptance JSONL file")
+        p.add_argument("--runs-dir", type=Path, required=True, help="Runs directory (stores acceptance.jsonl and artifacts/)")
+        p.add_argument("--suite-dir", type=Path, default=None, help="Optional explicit artifacts dir (default <runs-dir>/artifacts)")
 
     p_rec = sub.add_parser("record")
-    p_rec.add_argument("--suite-dir", type=Path, required=True)
-    p_rec.add_argument("--ledger", type=Path, required=True)
+    p_rec.add_argument("--runs-dir", type=Path, required=True)
+    p_rec.add_argument("--suite-dir", type=Path, default=None)
     p_rec.add_argument("--run-id", required=True)
     p_rec.add_argument("--reviewer", required=True)
     p_rec.add_argument("--decisions", required=True, help="JSON string or path to JSON array of unit decisions")
     p_rec.add_argument("--java-sha256", default=None)
 
     args = parser.parse_args(argv)
+    suite_dir = args.suite_dir or (args.runs_dir / "artifacts")
+    ledger = args.runs_dir / "acceptance.jsonl"
+
     if args.cmd == "list":
-        print(json.dumps(list_pending_runs(args.suite_dir, args.ledger), indent=2))
+        print(json.dumps(list_pending_runs(suite_dir, ledger), indent=2))
         return 0
     if args.cmd == "verify":
-        total, fails = verify_suite_records(args.suite_dir, args.ledger)
+        total, fails = verify_suite_records(suite_dir, ledger)
         print(f"Verified {total} record(s), failures={fails}")
         return 0 if fails == 0 else 1
 
@@ -149,9 +180,10 @@ def main(argv: list[str] | None = None) -> int:
     dec_path = Path(raw)
     unit_decisions = json.loads(dec_path.read_text(encoding="utf-8")) if dec_path.exists() else json.loads(raw)
     rec = record_human_acceptance(
-        ledger_path=args.ledger,
+        ledger_path=ledger,
         run_id=args.run_id,
-        suite_artifacts_dir=args.suite_dir,
+        suite_artifacts_dir=suite_dir,
+        runs_dir=args.runs_dir,
         expected_sha256=args.java_sha256,
         reviewer=args.reviewer,
         unit_decisions=unit_decisions,

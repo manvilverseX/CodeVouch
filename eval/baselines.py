@@ -414,9 +414,9 @@ def run_baseline(
     with out_path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(manifest, sort_keys=True) + "\n")
 
-    # Save whole Java, split units, and held-out evidence for B0, B1, and B2 so runs can be accepted later.
+    # Save whole Java, split units, and held-out evidence alongside runs_dir (never polluting REPO_ROOT).
     if java_source.strip():
-        art_dir = REPO_ROOT / "reports" / "artifacts" / runs_dir.name / run_id
+        art_dir = runs_dir / "artifacts" / run_id
         art_dir.mkdir(parents=True, exist_ok=True)
         (art_dir / "final_translation.java").write_text(java_source, encoding="utf-8")
         from backend.stages.change_units import build_change_units

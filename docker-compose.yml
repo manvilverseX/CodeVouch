@@ -24,7 +24,9 @@ services:
       - "${BIND_ADDRESS:-127.0.0.1}:${BACKEND_PORT:-8000}:8000"
     volumes:
       - ./samples:/app/samples:ro
+      - ./fixtures_v2:/app/fixtures_v2:ro
       - ./reports/artifacts:/app/reports/artifacts
+      - ./reports/manual_checks:/app/reports/manual_checks
     depends_on:
       db:
         condition: service_healthy

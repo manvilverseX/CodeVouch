@@ -78,6 +78,28 @@ export default function Trace({
 
   const [javaFocus, setJavaFocus] = useState<{ start: number; end: number; label: string } | null>(null);
   const diffs = facts.diffs;
+
+  // Keep javaFocus synced whenever target changes from another screen or dropdown, clearing stale ranges.
+  useEffect(() => {
+    if (!target) {
+      setJavaFocus(null);
+      return;
+    }
+    const matchingUnit = changes.find(
+      (u) =>
+        u.mapping_basis === 'translator_named_paragraph' &&
+        (u.legacy_lines ?? []).some((l) => l.file === target.file && l.start <= target.end && target.start <= l.end),
+    );
+    if (matchingUnit?.java_lines) {
+      setJavaFocus({
+        start: matchingUnit.java_lines.start,
+        end: matchingUnit.java_lines.end,
+        label: matchingUnit.title || matchingUnit.change_id,
+      });
+    } else {
+      setJavaFocus(null);
+    }
+  }, [target, changes]);
   const firstRule = rules[0]?.lines[0];
   const focus: SourceTarget | null =
     target ??
@@ -385,6 +407,15 @@ export default function Trace({
                       setSelKey(r.key);
                       const t = d && diffTarget(d);
                       if (t) setTarget(t);
+                      if (d?.candidate_lines) {
+                        setJavaFocus({
+                          start: d.candidate_lines.start,
+                          end: d.candidate_lines.end,
+                          label: d.candidate_change_id ?? d.caseId,
+                        });
+                      } else {
+                        setJavaFocus(null);
+                      }
                     }}
                     onMouseEnter={() => d?.legacy_source && cobol.some((l) => l.n === d.legacy_source!.line) && setHover(d.legacy_source.line)}
                     onMouseLeave={() => setHover(null)}

@@ -28,6 +28,8 @@ def summarize(runs_dir: Path) -> dict[str, Any]:
     baseline_records: list[dict[str, Any]] = []
 
     for jsonl_file in sorted(runs_dir.glob("*.jsonl")):
+        if jsonl_file.name == "acceptance.jsonl":
+            continue
         for line in jsonl_file.read_text(encoding="utf-8").splitlines():
             line = line.strip()
             if not line:
@@ -184,12 +186,12 @@ def render(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def render_human_acceptance(runs_dir: Path, ledger_path: Path | None = None) -> str:
-    """Render automatic parity alongside human-accepted parity in separate columns."""
+def render_human_acceptance(runs_dir: Path, ledger_path: Path | None = None, *, artifacts_dir: Path | None = None) -> str:
+    """Render automatic parity alongside human-accepted parity (matched/total for accepted runs only)."""
     from eval.acceptance import load_acceptance_records, verify_acceptance_record
 
     records = {r["run_id"]: r for r in load_acceptance_records(ledger_path or (runs_dir / "acceptance.jsonl"))}
-    art_root = runs_dir.parent.parent / "artifacts" / runs_dir.name
+    art_root = artifacts_dir or (runs_dir / "artifacts")
 
     raw_recs: list[dict[str, Any]] = []
     for p in sorted(runs_dir.glob("*.jsonl")):
@@ -209,8 +211,10 @@ def render_human_acceptance(runs_dir: Path, ledger_path: Path | None = None) -> 
         by_key.setdefault(f"{r['arm']} {r['module']}", []).append(r)
     for k in sorted(by_key):
         items = by_key[k]
-        auto_ok = sum(1 for r in items if r.get("heldout_total", 0) > 0 and r.get("heldout_matched") == r.get("heldout_total"))
+        auto_matched = sum(int(r.get("heldout_matched", 0)) for r in items)
+        auto_total = sum(int(r.get("heldout_total", 0)) for r in items)
         acc = rej = not_rev = 0
+        acc_matched = acc_total = 0
         for r in items:
             rec = records.get(r["run_id"])
             java_path = art_root / r["run_id"] / "final_translation.java"
@@ -218,11 +222,18 @@ def render_human_acceptance(runs_dir: Path, ledger_path: Path | None = None) -> 
                 not_rev += 1
             elif rec.get("all_accepted"):
                 acc += 1
+                acc_matched += int(r.get("heldout_matched", 0))
+                acc_total += int(r.get("heldout_total", 0))
             else:
                 rej += 1
         reviewed = acc + rej
-        human_col = f"Not recorded (0 of {len(items)} reviewed)" if reviewed == 0 else f"{acc} of {len(items)} accepted"
-        lines.append(f"| {k} | {auto_ok}/{len(items)} | {human_col} | {acc} | {rej} | {not_rev} |")
+        if reviewed == 0:
+            human_col = f"Not recorded (0 of {len(items)} reviewed)"
+        elif acc == 0:
+            human_col = "0/0 (all rejected)"
+        else:
+            human_col = f"{acc_matched}/{acc_total}"
+        lines.append(f"| {k} | {auto_matched}/{auto_total} | {human_col} | {acc} | {rej} | {not_rev} |")
     return "\n".join(lines) + "\n"
 
 

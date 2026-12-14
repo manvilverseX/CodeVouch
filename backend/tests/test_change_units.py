@@ -312,6 +312,28 @@ def test_old_sample_runs_load_review_and_ledger_verifies(tmp_path: Path, monkeyp
     cid = changes[0]["change_id"]
     rev = client.post(f"/api/runs/{rid}/changes/{cid}/review", json={"action": "accept", "reason": "Old run review test"})
     assert rev.status_code == 200
+    reloaded = client.get(f"/api/runs/{rid}").json()
+    assert reloaded["accepted_change_count"] == 1
+    assert reloaded["total_change_count"] == 1
+    assert reloaded["human_accepted"] is True
+    listed = next(r for r in client.get("/api/runs").json() if r["run_id"] == rid)
+    assert listed["accepted_change_count"] == 1
+    assert listed["total_change_count"] == 1
+    assert listed["human_accepted"] is True
+
+    # Simulate pre-change saved DB snapshot lacking stored counts even though unit is accepted
+    from sqlalchemy import update as sql_update
+    from backend.audit.db import RunSnapshotRow
+
+    raw_zeroed = {**reloaded, "accepted_change_count": 0, "total_change_count": 0, "human_accepted": False}
+    with get_engine().begin() as conn:
+        conn.execute(sql_update(RunSnapshotRow).where(RunSnapshotRow.run_id == rid).values(run_json=json.dumps(raw_zeroed)))
+    app2 = create_app()
+    client2 = TestClient(app2)
+    old_get = client2.get(f"/api/runs/{rid}").json()
+    old_list = next(r for r in client2.get("/api/runs").json() if r["run_id"] == rid)
+    assert old_get["accepted_change_count"] == 1 and old_get["total_change_count"] == 1 and old_get["human_accepted"] is True
+    assert old_list["accepted_change_count"] == 1 and old_list["total_change_count"] == 1 and old_list["human_accepted"] is True
 
 
 def test_fixtures_v2_and_c16_edited_pic_sign_rule() -> None:
