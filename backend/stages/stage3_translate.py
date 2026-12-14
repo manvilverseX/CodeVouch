@@ -836,7 +836,7 @@ def translate_and_verify_detailed(
     evidence_valid = bool(fixtures) and repair_ok and heldout_ok
 
     cobol_file = f"{module_upper}.cbl"
-    cobol_source = sources.files.get(cobol_file, "")
+    cobol_source = sources.get(cobol_file, "")
     updated_at = datetime.now(timezone.utc).isoformat()
     changes, unlinked_rule_ids = build_change_units(
         run_id=run_id,
