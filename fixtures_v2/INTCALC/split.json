@@ -1,0 +1,27 @@
+{
+  "module": "INTCALC",
+  "repair": [
+    "INTCALC-V2-0001",
+    "INTCALC-V2-0008",
+    "INTCALC-V2-0009",
+    "INTCALC-V2-0011",
+    "INTCALC-V2-0012",
+    "INTCALC-V2-0014",
+    "INTCALC-V2-0016",
+    "INTCALC-V2-0017",
+    "INTCALC-V2-0018",
+    "INTCALC-V2-0020"
+  ],
+  "heldout": [
+    "INTCALC-V2-0002",
+    "INTCALC-V2-0003",
+    "INTCALC-V2-0004",
+    "INTCALC-V2-0005",
+    "INTCALC-V2-0006",
+    "INTCALC-V2-0007",
+    "INTCALC-V2-0010",
+    "INTCALC-V2-0013",
+    "INTCALC-V2-0015",
+    "INTCALC-V2-0019"
+  ]
+}

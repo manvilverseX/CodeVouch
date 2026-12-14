@@ -1,0 +1,20 @@
+{
+  "case_id": "INTCALC-V2-0016",
+  "module": "INTCALC",
+  "split": "repair",
+  "as_of_date": "20260115",
+  "origin": "boundary",
+  "inputs": {
+    "accounts": [
+      {
+        "ACCT-NUMBER": "0000000017",
+        "ACCT-TYPE": "S",
+        "ACCT-STATUS": "A",
+        "ACCT-CURRENT-BAL": "1000.00",
+        "ACCT-INTEREST-RATE": "0.0500",
+        "ACCT-OPEN-DATE": "20260115",
+        "ACCT-LAST-STMT-DATE": "20260115"
+      }
+    ]
+  }
+}

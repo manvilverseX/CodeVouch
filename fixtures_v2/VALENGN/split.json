@@ -1,0 +1,27 @@
+{
+  "module": "VALENGN",
+  "repair": [
+    "VALENGN-V2-0001",
+    "VALENGN-V2-0006",
+    "VALENGN-V2-0007",
+    "VALENGN-V2-0013",
+    "VALENGN-V2-0014",
+    "VALENGN-V2-0015",
+    "VALENGN-V2-0017",
+    "VALENGN-V2-0018",
+    "VALENGN-V2-0019",
+    "VALENGN-V2-0020"
+  ],
+  "heldout": [
+    "VALENGN-V2-0002",
+    "VALENGN-V2-0003",
+    "VALENGN-V2-0004",
+    "VALENGN-V2-0005",
+    "VALENGN-V2-0008",
+    "VALENGN-V2-0009",
+    "VALENGN-V2-0010",
+    "VALENGN-V2-0011",
+    "VALENGN-V2-0012",
+    "VALENGN-V2-0016"
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "case_id": "INTCALC-V2-0010",
+  "module": "INTCALC",
+  "split": "heldout",
+  "as_of_date": "20260115",
+  "origin": "boundary",
+  "inputs": {
+    "accounts": [
+      {
+        "ACCT-NUMBER": "0000000010",
+        "ACCT-TYPE": "S",
+        "ACCT-STATUS": "A",
+        "ACCT-CURRENT-BAL": "2000.00",
+        "ACCT-INTEREST-RATE": "0.0300",
+        "ACCT-OPEN-DATE": "20250101",
+        "ACCT-LAST-STMT-DATE": "20260101"
+      },
+      {
+        "ACCT-NUMBER": "0000000011",
+        "ACCT-TYPE": "C",
+        "ACCT-STATUS": "A",
+        "ACCT-CURRENT-BAL": "500.00",
+        "ACCT-INTEREST-RATE": "0.0100",
+        "ACCT-OPEN-DATE": "20250101",
+        "ACCT-LAST-STMT-DATE": "20260101"
+      }
+    ]
+  }
+}

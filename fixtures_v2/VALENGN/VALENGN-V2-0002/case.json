@@ -1,0 +1,11 @@
+{
+  "case_id": "VALENGN-V2-0002",
+  "module": "VALENGN",
+  "split": "heldout",
+  "as_of_date": "20240229",
+  "origin": "boundary",
+  "inputs": {
+    "function_code": "DATE",
+    "input_data": "20240229"
+  }
+}

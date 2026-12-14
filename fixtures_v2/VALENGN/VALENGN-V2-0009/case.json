@@ -1,0 +1,11 @@
+{
+  "case_id": "VALENGN-V2-0009",
+  "module": "VALENGN",
+  "split": "heldout",
+  "as_of_date": "20260115",
+  "origin": "boundary",
+  "inputs": {
+    "function_code": "TXN ",
+    "input_data": "BADTYPE 000000050000"
+  }
+}
