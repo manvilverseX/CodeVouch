@@ -38,6 +38,7 @@ from backend.sandboxes.gnucobol.intcalc_driver import build_intcalc_run_request
 from backend.sandboxes.gnucobol.valengn_driver import build_valengn_run_request
 from backend.sandboxes.semantic_diff import compare_interest_rpt
 from backend.sandboxes.trace_mapper import annotate_parity_diffs_with_trace, normalize_trace_to_jsonl
+from backend.stages.change_units import build_change_units, link_diff_to_java_unit
 from backend.stages.stage1_rules import analyze_cobol_static_facts, format_static_pic_summary, load_module_sources
 
 _SAFE_RUN_TOKEN_RE = re.compile(r"[^A-Za-z0-9_-]")
@@ -625,6 +626,7 @@ def c16_translation_spec(module: str) -> str:
         "  * COBOL report & edited-PIC layouts (`01` groups with `FILLER` and edited masks like `$$$,$$$,$$$,$$9.99-`, `$$$,$$$,$$$,$$$,$$9.99-`, `Z9.999999`, `ZZ,ZZ9`, `ALL \"=\"`): count EVERY character of an edited PIC mask literally (`$`, `,`, `9`/`Z`, `.`, trailing `-`)—e.g. `$$$,$$$,$$$,$$9.99-` is 19 characters wide and `$$$,$$$,$$$,$$$,$$9.99-` is 23 characters wide. Right-align floating `$` immediately adjacent to the first digit with trailing space for positive or `-` for negative (NEVER clip leading `$` or integer digits via wrong `substring(len - 16)` width guesses) and preserve every `FILLER` width including column-1 `FILLER PIC X(1) VALUE SPACES` on every header/separator/detail/total line plus all exact `VALUE` header literals verbatim (every title, column header, `ALL \"=\"`, and `ALL \"-\"` record in order).\n"
         "- Mandatory java.time.Clock pinning: import java.time.Clock, java.time.Instant, java.time.LocalDate, java.time.ZoneOffset, java.time.format.DateTimeFormatter and construct a Clock field/variable from case.json as_of_date (YYYYMMDD), e.g., `Clock clock = Clock.fixed(LocalDate.parse(asOfDate, DateTimeFormatter.BASIC_ISO_DATE).atStartOfDay(ZoneOffset.UTC).toInstant(), ZoneOffset.UTC);`, reading current date via `LocalDate.now(clock)` wherever COBOL uses FUNCTION CURRENT-DATE.\n"
         "- Compile with standard JDK 17 javac; no third-party libraries.\n"
+        "- COBOL traceability markers: directly above EVERY Java method that implements COBOL paragraph logic, place one single-line comment: `// @cobol PARAGRAPH-NAME` (or comma-separated `// @cobol PARA-1, PARA-2`). Give paragraph names only, never line numbers.\n"
         "- A shared zero-dependency helper com.codevouch.gen.CaseJson is bundled at compile and run time:\n"
         "  import com.codevouch.gen.CaseJson;\n"
         "  Map<String, Object> root = CaseJson.parseFile(Path.of(args[0])); // wraps IOException in UncheckedIOException; main(String[] args) needs no throws IOException\n"
@@ -668,6 +670,8 @@ class Stage3Outcome:
     stage3_prompt: str = ""
     initial_java_code: str = ""
     repair_prompts: list[str] = field(default_factory=list)
+    java_code: str = ""
+    unlinked_rule_ids: list[str] = field(default_factory=list)
 
 
 def _format_stage3_prompt(
@@ -830,26 +834,31 @@ def translate_and_verify_detailed(
 
     evidence_valid = bool(fixtures) and repair_ok and heldout_ok
 
-    legacy_lines: list[SourceLineRange] = []
-    for r in rules:
-        legacy_lines.extend(r.lines)
-
-    change = ChangeUnit(
-        change_id=_mint_change_id(run_id, seq=1),
+    cobol_file = f"{module_upper}.cbl"
+    cobol_source = sources.files.get(cobol_file, "")
+    updated_at = datetime.now(timezone.utc).isoformat()
+    changes, unlinked_rule_ids = build_change_units(
         run_id=run_id,
         module=module_upper,
-        rule_ids=[r.rule_id for r in rules],
-        legacy_lines=legacy_lines,
         java_package=java_package,
         java_class=java_class,
         java_code=java_code,
-        state=ChangeReviewState.CHECKED if evidence_valid else ChangeReviewState.PROPOSED,
+        cobol_source=cobol_source,
+        cobol_file=cobol_file,
+        rules=rules,
         parity_results=parity_results,
         evidence_valid=evidence_valid,
-        updated_at=datetime.now(timezone.utc).isoformat(),
+        updated_at=updated_at,
     )
+    if changes:
+        linked_parity = [
+            p.model_copy(update={"diffs": [link_diff_to_java_unit(d, changes) for d in p.diffs]})
+            for p in parity_results
+        ]
+        changes = [c.model_copy(update={"parity_results": linked_parity}) for c in changes]
+
     return Stage3Outcome(
-        changes=[change],
+        changes=changes,
         ledger_entry=call_result.ledger_entry,
         repair_attempts=repair_attempts,
         rollbacks=rollbacks,
@@ -859,6 +868,8 @@ def translate_and_verify_detailed(
         stage3_prompt=prompt,
         initial_java_code=initial_java_code,
         repair_prompts=repair_prompts,
+        java_code=java_code,
+        unlinked_rule_ids=unlinked_rule_ids,
     )
 
 

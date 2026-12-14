@@ -925,6 +925,41 @@
             "minimum": 0.0,
             "title": "Audit Event Count",
             "default": 0
+          },
+          "java_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Java Code"
+          },
+          "unlinked_rule_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unlinked Rule Ids"
+          },
+          "human_accepted": {
+            "type": "boolean",
+            "title": "Human Accepted",
+            "default": false
+          },
+          "accepted_change_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Accepted Change Count",
+            "default": 0
+          },
+          "total_change_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Change Count",
+            "default": 0
           }
         },
         "additionalProperties": false,
@@ -961,6 +996,52 @@
           "module": {
             "type": "string",
             "title": "Module"
+          },
+          "title": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "sequence": {
+            "type": "integer",
+            "minimum": 1.0,
+            "title": "Sequence",
+            "default": 1
+          },
+          "java_lines": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceLineRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "mapping_basis": {
+            "type": "string",
+            "title": "Mapping Basis",
+            "default": "unmapped"
+          },
+          "cobol_paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Cobol Paragraphs"
+          },
+          "unresolved_paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unresolved Paragraphs"
           },
           "rule_ids": {
             "items": {
@@ -1241,6 +1322,45 @@
                 "type": "null"
               }
             ]
+          },
+          "candidate_lines": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SourceLineRange"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "candidate_change_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Change Id"
+          },
+          "candidate_change_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Candidate Change Ids"
+          },
+          "candidate_mapping_basis": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Candidate Mapping Basis"
           }
         },
         "additionalProperties": false,
@@ -1544,6 +1664,41 @@
             "type": "integer",
             "minimum": 0.0,
             "title": "Audit Event Count",
+            "default": 0
+          },
+          "java_code": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Java Code"
+          },
+          "unlinked_rule_ids": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Unlinked Rule Ids"
+          },
+          "human_accepted": {
+            "type": "boolean",
+            "title": "Human Accepted",
+            "default": false
+          },
+          "accepted_change_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Accepted Change Count",
+            "default": 0
+          },
+          "total_change_count": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Change Count",
             "default": 0
           }
         },

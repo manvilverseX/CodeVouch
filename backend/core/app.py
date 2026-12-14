@@ -68,6 +68,7 @@ from backend.stages.stage2_tests import (
     load_module_cases,
     validate_rules_against_cobol,
 )
+from backend.stages.change_units import link_diff_to_java_unit, rebuild_java_from_unit_edit
 from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify_detailed
 
 logging.basicConfig(level=logging.INFO)  # includes one line per Gemini request, with model and HTTP status
@@ -687,7 +688,21 @@ def create_app(
                 ],
             },
         )
-        all_parity = [p for ch in changes for p in ch.parity_results]
+        def _dedupe_parity(unit_list: list[ChangeUnit]) -> list[Any]:
+            seen: set[tuple[str, str]] = set()
+            out: list[Any] = []
+            for ch in unit_list:
+                for p in ch.parity_results:
+                    key = (p.case_id, p.channel.value)
+                    if key not in seen:
+                        seen.add(key)
+                        out.append(p)
+            return out
+
+        all_parity = _dedupe_parity(changes)
+        whole_java = stage3_outcome.java_code or "".join(ch.java_code for ch in changes)
+        accepted_cnt = sum(1 for ch in changes if ch.state == ChangeReviewState.ACCEPTED)
+        human_accepted = bool(changes) and accepted_cnt == len(changes)
         ledger_entries = [stage1_ledger]
         if stage2_outcome is not None and stage2_outcome.generation_ledger_entry is not None:
             ledger_entries.append(stage2_outcome.generation_ledger_entry)
@@ -719,6 +734,11 @@ def create_app(
                 "token_ledger": ledger_entries,
                 "audit_head_hash": ev_last.event_hash,
                 "audit_event_count": (ev_last.seq + 1) if ev_last.seq is not None else run.audit_event_count + len(ledger_entries),
+                "java_code": whole_java,
+                "unlinked_rule_ids": stage3_outcome.unlinked_rule_ids,
+                "human_accepted": human_accepted,
+                "accepted_change_count": accepted_cnt,
+                "total_change_count": len(changes),
             }
         )
         _save_run(updated_run, fixtures)
@@ -760,8 +780,12 @@ def create_app(
             )
 
         change = run.changes[idx]
-        previous_java_sha256 = sha256_text(change.java_code)
+        whole_before = run.java_code or "".join(c.java_code for c in run.changes)
+        previous_java_sha256 = sha256_text(whole_before)
         reverify_triggered = False
+        invalidated_change_ids: list[str] = []
+        new_changes = list(run.changes)
+        whole_after = whole_before
 
         if payload.action == ReviewAction.ACCEPT:
             if not change.evidence_valid and not (payload.reason and payload.reason.strip()):
@@ -777,6 +801,7 @@ def create_app(
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             )
+            new_changes[idx] = updated_change
         elif payload.action == ReviewAction.EDIT:
             if not (payload.edited_code and payload.edited_code.strip()):
                 raise APIError(
@@ -786,10 +811,11 @@ def create_app(
                 )
             reverify_triggered = True
             fixtures = _fixtures_for_reverify(run, change)
+            rebuilt_whole = rebuild_java_from_unit_edit(run.changes, change_id, payload.edited_code)
             try:
-                updated_change, _passed = reverify_change(
+                reverified_whole, _passed = reverify_change(
                     change=change,
-                    edited_code=payload.edited_code,
+                    edited_code=rebuilt_whole,
                     fixtures=fixtures,
                     sandbox_client=active_sandbox,
                     compare_legacy=True,
@@ -801,8 +827,53 @@ def create_app(
                     message=exc.message,
                     retryable=exc.retryable,
                 ) from exc
-            if payload.reason and payload.reason.strip():
-                updated_change = updated_change.model_copy(update={"review_reason": payload.reason.strip()})
+
+            whole_after = rebuilt_whole
+            linked_parity = [
+                p.model_copy(update={"diffs": [link_diff_to_java_unit(d, run.changes) for d in p.diffs]})
+                for p in reverified_whole.parity_results
+            ]
+            now_iso = datetime.now(timezone.utc).isoformat()
+            # Keep unit IDs stable: edited unit holds edited_code; other non-rejected units become rechecked.
+            rebuilt_units: list[ChangeUnit] = []
+            offset_line = 1
+            for i_u, u in enumerate(run.changes):
+                slice_code = payload.edited_code if u.change_id == change_id else u.java_code
+                end_line = offset_line + max(0, slice_code.count("\n"))
+                u_lines = SourceLineRange(file=f"{u.java_class or run.module}.java", start=offset_line, end=max(offset_line, end_line))
+                offset_line = end_line + 1
+                if u.change_id == change_id:
+                    rebuilt_units.append(
+                        u.model_copy(
+                            update={
+                                "java_code": slice_code,
+                                "java_lines": u_lines,
+                                "state": ChangeReviewState.RECHECKED,
+                                "parity_results": linked_parity,
+                                "evidence_valid": reverified_whole.evidence_valid,
+                                "review_reason": payload.reason.strip() if payload.reason and payload.reason.strip() else u.review_reason,
+                                "updated_at": now_iso,
+                            }
+                        )
+                    )
+                else:
+                    new_state = u.state
+                    if u.state in (ChangeReviewState.ACCEPTED, ChangeReviewState.CHECKED):
+                        new_state = ChangeReviewState.RECHECKED
+                        invalidated_change_ids.append(u.change_id)
+                    rebuilt_units.append(
+                        u.model_copy(
+                            update={
+                                "java_lines": u_lines,
+                                "state": new_state,
+                                "parity_results": linked_parity,
+                                "evidence_valid": reverified_whole.evidence_valid,
+                                "updated_at": now_iso,
+                            }
+                        )
+                    )
+            new_changes = rebuilt_units
+            updated_change = new_changes[idx]
         else:
             updated_change = change.model_copy(
                 update={
@@ -811,10 +882,19 @@ def create_app(
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             )
+            new_changes[idx] = updated_change
 
-        new_changes = list(run.changes)
-        new_changes[idx] = updated_change
-        all_parity = [p for ch in new_changes for p in ch.parity_results]
+        seen_p: set[tuple[str, str]] = set()
+        all_parity: list[Any] = []
+        for ch in new_changes:
+            for p in ch.parity_results:
+                k = (p.case_id, p.channel.value)
+                if k not in seen_p:
+                    seen_p.add(k)
+                    all_parity.append(p)
+
+        accepted_cnt = sum(1 for ch in new_changes if ch.state == ChangeReviewState.ACCEPTED)
+        human_accepted = bool(new_changes) and accepted_cnt == len(new_changes)
 
         _ensure_sqlite_tables()
         ev = append_event(
@@ -822,12 +902,16 @@ def create_app(
             f"change_{payload.action.value}",
             {
                 "change_id": change_id,
+                "java_lines": updated_change.java_lines.model_dump(mode="json") if updated_change.java_lines else None,
+                "mapping_basis": updated_change.mapping_basis,
                 "state": updated_change.state.value,
                 "evidence_valid": updated_change.evidence_valid,
                 "reverify_triggered": reverify_triggered,
                 "reason": updated_change.review_reason or "",
                 "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
                 "previous_java_sha256": previous_java_sha256,
+                "new_java_sha256": sha256_text(whole_after),
+                "invalidated_change_ids": invalidated_change_ids,
                 **change_evidence(updated_change),
             },
         )
@@ -838,6 +922,10 @@ def create_app(
             update={
                 "changes": new_changes,
                 "parity_results": all_parity,
+                "java_code": whole_after,
+                "human_accepted": human_accepted,
+                "accepted_change_count": accepted_cnt,
+                "total_change_count": len(new_changes),
                 "updated_at": datetime.now(timezone.utc),
                 "audit_head_hash": new_head,
                 "audit_event_count": new_count,

@@ -318,11 +318,17 @@ def persist_run_artifacts(
     if getattr(stage3_outcome, "initial_java_code", ""):
         (run_dir / "initial_translation.java").write_text(stage3_outcome.initial_java_code, encoding="utf-8")
     if getattr(stage3_outcome, "changes", None):
-        (run_dir / "final_translation.java").write_text(stage3_outcome.changes[0].java_code, encoding="utf-8")
-        _dump_json(
-            run_dir / "parity_results.json",
-            [p.model_dump(mode="json") for c in stage3_outcome.changes for p in c.parity_results],
-        )
+        whole_java = getattr(stage3_outcome, "java_code", "") or "".join(c.java_code for c in stage3_outcome.changes)
+        (run_dir / "final_translation.java").write_text(whole_java, encoding="utf-8")
+        seen_p: set[tuple[str, str]] = set()
+        dedup_p = []
+        for c in stage3_outcome.changes:
+            for p in c.parity_results:
+                k = (p.case_id, p.channel.value)
+                if k not in seen_p:
+                    seen_p.add(k)
+                    dedup_p.append(p.model_dump(mode="json"))
+        _dump_json(run_dir / "parity_results.json", dedup_p)
 
     _dump_json(
         run_dir / "repair_history.json",

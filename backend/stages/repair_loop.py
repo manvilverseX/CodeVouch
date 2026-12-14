@@ -205,6 +205,7 @@ def _format_repair_prompt(
         "2) Trace MOVE/COMPUTE assignments to WORKING-STORAGE or LINKAGE fields: `MOVE src TO target` replaces ALL `n` chars of `target` (left-justified, right-padded with spaces for `PIC X(n)` — never keep stale suffix characters from `target`).\n"
         "3) Check PERFORM ... UNTIL loop entry and termination conditions.\n"
         "4) Match exact PIC, sign clause, USAGE, and literal edited-mask widths (count every `$`, `,`, `9`/`Z`, `.`, trailing `-` verbatim so 10-digit+ `$` amounts are never clipped).\n"
+        "5) Keep every `// @cobol PARAGRAPH-NAME` comment directly above its Java method.\n"
         "Return ONLY the complete corrected Java source file.\n\n"
         f"{pic_block}"
         f"{stage2_block}"
