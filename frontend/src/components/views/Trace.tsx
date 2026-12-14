@@ -182,11 +182,11 @@ export default function Trace({
         <br />
         <span className="outline">at line {focus.start}</span>
       </>
-    ) : diffs.length === 0 && score.total > 0 && !target ? (
+    ) : diffs.length === 0 && score.total > 0 && score.ok === score.total && !target ? (
       <>
         {score.ok}/{score.total} <span className="c-ph">match</span>
         <br />
-        <span className="outline">on tested inputs</span>
+        <span className="outline">across compared inputs</span>
       </>
     ) : (
       <>
@@ -332,7 +332,7 @@ export default function Trace({
             <span className="t-tag">
               verdict{' '}
               <b className={score.total > 0 && score.ok === score.total ? 'c-ph' : 'c-so'}>
-                {score.total === 0 ? 'not compared' : score.ok === score.total ? 'match' : 'mismatch'}
+                {score.total === 0 ? 'not compared' : score.ok === score.total ? 'match' : diffs.length ? 'mismatch' : 'check results'}
               </b>
             </span>
           </div>
@@ -453,7 +453,7 @@ export default function Trace({
                     ? `COBOL and Java gave the same ${sel.channel} output for this input. The backend returns values only for fields that differ.`
                     : sel.verdict === 'skipped'
                       ? 'This input was not compared with COBOL.'
-                      : 'One side failed to run, so there is nothing to compare.'}
+                      : 'Check the recorded verdict. No field-level comparison is available for this result.'}
                 </p>
               </>
             ) : (

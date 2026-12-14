@@ -94,12 +94,12 @@ export function readCase(
   audit: AuditTrailResponse | null,
 ): CaseFacts {
   const events = audit?.events ?? [];
-  const event = (type: string) => events.find((e) => e.event_type === type);
+  const event = (type: string) => events.filter((e) => e.event_type === type).pop();
   const s2 = event('stage2_completed')?.payload;
   const s3 = event('stage3_completed')?.payload;
 
   const fromChanges = changes.flatMap((c) => c.parity_results ?? []);
-  const parity = fromChanges.length > 0 ? fromChanges : run?.parity_results ?? [];
+  const parity = changes.length > 0 ? fromChanges : run?.parity_results ?? [];
 
   const failed = run?.status === 'failed' ? events.filter((e) => e.event_type === 'run_failed').pop()?.payload : null;
 
@@ -154,9 +154,18 @@ export function readCase(
 export function parityScore(parity: ParityResult[], only?: string[]): { ok: number; total: number } {
   const wanted = only ? new Set(only) : null;
   const byCase = new Map<string, boolean>();
+  const skipped = new Set<string>();
   for (const p of parity) {
-    if (p.verdict === 'skipped' || (wanted && !wanted.has(p.case_id))) continue;
-    byCase.set(p.case_id, (byCase.get(p.case_id) ?? true) && p.verdict === 'match');
+    if (wanted && !wanted.has(p.case_id)) continue;
+    if (p.verdict === 'skipped') {
+      // A partial channel comparison cannot establish a complete match.
+      skipped.add(p.case_id);
+      continue;
+    }
+    byCase.set(p.case_id, (byCase.get(p.case_id) ?? true) && p.verdict === 'match' && !p.diffs?.length);
+  }
+  for (const id of Array.from(skipped)) {
+    if (byCase.has(id)) byCase.set(id, false);
   }
   return { ok: Array.from(byCase.values()).filter(Boolean).length, total: byCase.size };
 }

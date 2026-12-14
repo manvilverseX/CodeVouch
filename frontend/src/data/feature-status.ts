@@ -77,7 +77,7 @@ export const FEATURE_STATUS = {
   liveBaselineArm: {
     name: 'Arm selection for live runs',
     status: 'experimental',
-    note: 'The choice is stored as a label only: every live run executes the full pipeline. Real B0 and B1 results come from the recorded benchmark.',
+    note: 'Live runs use B2. Older live arm labels did not change execution. B0 and B1 comparisons come from the recorded benchmark.',
   },
   vertexAi: {
     name: 'Live Vertex AI integration',
