@@ -925,6 +925,19 @@ def create_app(
             total_change_count=len(new_changes),
         )
 
+    @application.get("/api/manual-checks", tags=["eval"])
+    async def list_manual_checks() -> list[dict[str, Any]]:
+        manual_dir = REPO_ROOT / "reports" / "manual_checks"
+        if not manual_dir.is_dir():
+            return []
+        records: list[dict[str, Any]] = []
+        for p in sorted(manual_dir.glob("*_n1*.json")):
+            try:
+                records.append(json.loads(p.read_text(encoding="utf-8")))
+            except Exception:
+                continue
+        return records
+
     @application.get("/dev-ui", include_in_schema=False)
     async def get_dev_ui() -> HTMLResponse:
         if os.getenv("APP_ENV", "dev").strip().lower() != "dev":

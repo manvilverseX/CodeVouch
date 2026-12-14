@@ -1,37 +1,75 @@
 # Human Tasks for CodeVouch
 
-Each task below requires a human reviewer or operator.
+Only a person can complete the five tasks below. Each task takes a few minutes.
 
 ## 1. Rule Accuracy Labelling (Gap 1)
-- **Who:** Two named human labellers (INTCALC currently lists `CodeVouch-Audit`, which is not a person; VALENGN has Suhas only).
-- **Time needed:** ~20–30 minutes per module.
-- **Commands:**
-  1. Open the blind packet in `eval/ground_truth/packets/INTCALC_annotator2_packet.md` (do not look at Gemini's rules first).
-  2. Fill in `eval/ground_truth/packets/INTCALC_annotator2_blank.json` (and `VALENGN_annotator2_blank.json` for VALENGN).
-  3. Reconcile and score:
+- **Who:** Two named people working independently. (`VALENGN` has labels from Suhas only; `INTCALC` currently lists `CodeVouch-Audit`, which is not a person, so `INTCALC` needs two named people.)
+- **Time needed:** 25–40 minutes per module.
+- **How to run:**
+  1. Prepare blind packets (labellers must not see Gemini's rules or each other's files first):
      ```powershell
-     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --module INTCALC --reconcile
+     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --prepare-packet INTCALC
      ```
-- **Done when:** `agreed: true` appears with two named human labellers and precision/recall are printed.
+  2. Person 1 and Person 2 each fill in their own JSON copy based on `eval/ground_truth/packets/INTCALC_annotator2_packet.md`.
+  3. Reconcile the two human submissions:
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --reconcile --gt1 <person1.json> --gt2 <person2.json> --out eval/ground_truth/intcalc_rules.json
+     ```
+  4. Score precision and recall against an agreed extraction & adjudication file:
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.adjudicate_stage1 --gt eval/ground_truth/intcalc_rules.json --extracted <extracted.json> --adjudications <adjudications.json>
+     ```
+- **How to tell it is done:** `agreed: true` is saved with two human names, and the scoring command prints precision and recall without error.
 
 ## 2. Timed Manual Verification (Gap 2)
-- **Who:** One human reviewer.
-- **Time needed:** ~5–10 minutes.
-- **Command:**
+- **Who:** One person familiar with reading basic COBOL arithmetic (`docker compose up -d --wait sandbox-cobol` must be running).
+- **Time needed:** 10–15 minutes.
+- **How to run:**
   ```powershell
   .\.venv\Scripts\python.exe -m eval.manual_check --module INTCALC --case INTCALC-0001
   ```
-- **Done when:** `reports/manual_checks/INTCALC_INTCALC-0001_n1.json` is written with your name, duration, and `matched_expected`.
+- **How to tell it is done:** A new `n=1` file is written under `reports/manual_checks/` with your name, exact duration, and `matched_expected`.
 
-## 3. Live Vertex AI Smoke Test (Gap 7)
-- **Who:** Project owner with GCP access.
-- **Time needed:** ~2 minutes.
-- **Commands:**
-  1. Dry-run check: `.\.venv\Scripts\python.exe -m eval.vertex_smoke`
-  2. Live paid call (after setting `VERTEX_PROJECT_ID` in `.env`): `.\.venv\Scripts\python.exe -m eval.vertex_smoke --confirm-paid`
-- **Done when:** Region (`asia-south1`) and served model are printed without errors.
+## 3. Human-Accepted Benchmark Parity (Gap 3)
+- **Who:** One person reviewing benchmark translations.
+- **Time needed:** 10–20 minutes after a live benchmark run writes its Java artifacts.
+- **How to run:**
+  1. List runs waiting for review:
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.acceptance list --suite-dir reports/artifacts/v2_suite --ledger reports/artifacts/v2_suite/acceptance.jsonl
+     ```
+  2. Record a decision per unit (`accepted` or `rejected` with reason):
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.acceptance record --suite-dir reports/artifacts/v2_suite --ledger reports/artifacts/v2_suite/acceptance.jsonl --run-id <run_id> --reviewer "<Your Name>" --decisions <decisions.json>
+     ```
+  3. Verify hashes and render the benchmark report with human-accepted parity:
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.acceptance verify --suite-dir reports/artifacts/v2_suite --ledger reports/artifacts/v2_suite/acceptance.jsonl
+     .\.venv\Scripts\python.exe -m eval.run_benchmark --replay --runs-dir reports/runs/v2_suite --human-acceptance
+     ```
+- **How to tell it is done:** Every record verifies cleanly and the benchmark table shows your accepted/rejected counts instead of `Not recorded`.
 
-## 4. Recorded Backup Video (Gap 4)
+## 4. Live Vertex AI Smoke Test (Gap 7)
+- **Who:** Project owner with Google Cloud access.
+- **Time needed:** 5 minutes.
+- **Before running:** Put `VERTEX_PROJECT_ID` and `VERTEX_LOCATION=asia-south1` in `.env`, and sign in with `gcloud auth application-default login` (or run inside the `backend` container with mounted ADC).
+- **How to run:**
+  1. Safe check (no API call):
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.vertex_smoke
+     ```
+  2. Live paid call (1 small request, under `$0.001`):
+     ```powershell
+     .\.venv\Scripts\python.exe -m eval.vertex_smoke --confirm-paid
+     ```
+     Inside Docker:
+     ```powershell
+     docker compose exec backend python -m eval.vertex_smoke --confirm-paid
+     ```
+- **How to tell it is done:** It prints `region=asia-south1` and the served model without errors.
+
+## 5. Recorded Backup Video (Gap 4)
 - **Who:** Presenter.
-- **Time needed:** ~5 minutes.
-- **Instructions:** Follow `docs/DEMO_RUNBOOK.md` and keep the on-screen label **"Recorded backup"** visible.
+- **Time needed:** 5 minutes to record a 3-minute screen capture.
+- **How to run:** Follow `docs/DEMO_RUNBOOK.md` ("Three-minute backup video") with **"Recorded backup"** visible on screen.
+- **How to tell it is done:** A playable 3-minute video file is saved locally (outside git).

@@ -259,6 +259,19 @@ def reconcile_ground_truth(
             base["labeled_by"] = [a1, a2]
             base["agreed"] = bool(pair.get("agreed", False))
             reconciled_rules.append(base)
+    elif gt1_rules and gt2_rules:
+        used_b: set[int] = set()
+        for r1 in gt1_rules:
+            for j, r2 in enumerate(gt2_rules):
+                if j in used_b:
+                    continue
+                if lines_overlap(r1.get("lines", []), r2.get("lines", [])):
+                    used_b.add(j)
+                    base = dict(r1)
+                    base["labeled_by"] = [a1, a2]
+                    base["agreed"] = True
+                    reconciled_rules.append(base)
+                    break
 
     return {
         "pre_reconciliation_agreement": pre_agreement["agreement"],

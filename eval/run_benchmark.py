@@ -184,13 +184,57 @@ def render(summary: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-def _replay_mode(runs_dir: Path, out_path: Path | None = None) -> int:
+def render_human_acceptance(runs_dir: Path, ledger_path: Path | None = None) -> str:
+    """Render automatic parity alongside human-accepted parity in separate columns."""
+    from eval.acceptance import load_acceptance_records, verify_acceptance_record
+
+    records = {r["run_id"]: r for r in load_acceptance_records(ledger_path or (runs_dir / "acceptance.jsonl"))}
+    art_root = runs_dir.parent.parent / "artifacts" / runs_dir.name
+
+    raw_recs: list[dict[str, Any]] = []
+    for p in sorted(runs_dir.glob("*.jsonl")):
+        if p.name == "acceptance.jsonl":
+            continue
+        for line in p.read_text(encoding="utf-8").splitlines():
+            if line.strip():
+                r = json.loads(line)
+                if "arm" in r:
+                    raw_recs.append(r)
+
+    lines = ["## Human-Accepted Parity\n"]
+    lines.append("| Arm Module | Automatic Parity | Human-Accepted Parity | Accepted | Rejected | Not Reviewed |")
+    lines.append("|---|---:|---|---:|---:|---:|")
+    by_key: dict[str, list[dict[str, Any]]] = {}
+    for r in raw_recs:
+        by_key.setdefault(f"{r['arm']} {r['module']}", []).append(r)
+    for k in sorted(by_key):
+        items = by_key[k]
+        auto_ok = sum(1 for r in items if r.get("heldout_total", 0) > 0 and r.get("heldout_matched") == r.get("heldout_total"))
+        acc = rej = not_rev = 0
+        for r in items:
+            rec = records.get(r["run_id"])
+            java_path = art_root / r["run_id"] / "final_translation.java"
+            if rec is None or not verify_acceptance_record(rec, java_path):
+                not_rev += 1
+            elif rec.get("all_accepted"):
+                acc += 1
+            else:
+                rej += 1
+        reviewed = acc + rej
+        human_col = f"Not recorded (0 of {len(items)} reviewed)" if reviewed == 0 else f"{acc} of {len(items)} accepted"
+        lines.append(f"| {k} | {auto_ok}/{len(items)} | {human_col} | {acc} | {rej} | {not_rev} |")
+    return "\n".join(lines) + "\n"
+
+
+def _replay_mode(runs_dir: Path, out_path: Path | None = None, *, human_acceptance: bool = False) -> int:
     summary = summarize(runs_dir)
     total_records = len(summary["mutation"]) + sum(r["runs"] for r in summary["runs"].values())
     if total_records == 0:
         print("No records found in runs directory", file=sys.stderr)
         return 1
     output = render(summary)
+    if human_acceptance:
+        output = output + "\n\n" + render_human_acceptance(runs_dir).rstrip()
     print(output)
     if out_path:
         scored = summary.get("scored_runs", 0)
@@ -250,6 +294,7 @@ def main(argv: list[str] | None = None) -> int:
     from eval.baselines import REPO_ROOT, RUNS_DIR as DEFAULT_RUNS_DIR
     parser.add_argument("--runs-dir", type=Path, default=DEFAULT_RUNS_DIR, help="Directory containing *.jsonl run files")
     parser.add_argument("--out", type=Path, help="Write markdown results to this path (replay mode)")
+    parser.add_argument("--human-acceptance", action="store_true", help="Include human-accepted parity table")
 
     # Live-only args
     parser.add_argument("--module", default="INTCALC", help="COBOL module name (live mode)")
@@ -265,7 +310,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.replay:
-        return _replay_mode(args.runs_dir, args.out)
+        return _replay_mode(args.runs_dir, args.out, human_acceptance=args.human_acceptance)
 
     # Live mode validation
     if not args.run_id:

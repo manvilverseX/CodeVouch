@@ -333,3 +333,20 @@ export function probeFaultRecovery(
     faultMode: options?.faultMode,
   });
 }
+
+export interface ManualCheckRecord {
+  n: number;
+  module: string;
+  case_id: string;
+  reviewer: string;
+  duration_s: number;
+  matched_expected: boolean;
+}
+
+export async function listManualChecks(): Promise<ManualCheckRecord[]> {
+  try {
+    return await requestJson<ManualCheckRecord[]>('/api/manual-checks', { method: 'GET' });
+  } catch {
+    return [];
+  }
+}
