@@ -6,9 +6,9 @@
   "note": "Rates match backend/core/gemini_client.py and were cross-checked on 2026-12-08 against third-party pricing summaries (official page not read directly). Re-verify at ai.google.dev before Phase 4 scored runs.",
   "source": "https://ai.google.dev/gemini-api/docs/pricing",
   "feature_defaults": {
-    "GEMINI_MODEL_STAGE1": "gemini-2.5-flash",
-    "GEMINI_MODEL_STAGE3": "gemini-2.5-flash",
-    "GEMINI_MODEL_REPAIR": "gemini-2.5-flash"
+    "GEMINI_MODEL_STAGE1": "gemini-3.5-flash-lite",
+    "GEMINI_MODEL_STAGE3": "gemini-3.5-flash-lite",
+    "GEMINI_MODEL_REPAIR": "gemini-3.5-flash-lite"
   },
   "models": {
     "gemini-2.5-flash": {
