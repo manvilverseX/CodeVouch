@@ -1,5 +1,10 @@
 # CodeVouch
 
+**Live site:** https://codevouch.vercel.app
+
+Saved runs open without a key. A new live run needs your own Gemini API key.
+The first load can take about 10 seconds while the server wakes up.
+
 CodeVouch helps an engineer decide whether an AI translation of a COBOL program can be trusted. It runs
 the original COBOL and the generated Java on the same inputs, shows every difference with its COBOL line,
 and records each human decision in a tamper-evident log.
@@ -161,7 +166,7 @@ their own. It is sent with a live run, and is never saved or logged.
 - **There is no login.** Do not expose the local setup. The public image needs no login to be safe for your key,
   but every visitor can see and review every run on that site.
 - **Next.js 14 has open security advisories** that are fixed only in a later major version. The affected image
-  endpoint is turned off and the port is local, but upgrade before any deployment.
+  endpoint is turned off. The local setup binds to localhost by default. A Next.js upgrade is planned.
 
 [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) compares the code with every requirement in the plan.
 
