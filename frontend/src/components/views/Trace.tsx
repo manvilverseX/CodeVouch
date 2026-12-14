@@ -76,6 +76,7 @@ export default function Trace({
   const [selKey, setSelKey] = useState<string | null>(null);
   const [allCases, setAllCases] = useState(false);
 
+  const [javaFocus, setJavaFocus] = useState<{ start: number; end: number; label: string } | null>(null);
   const diffs = facts.diffs;
   const firstRule = rules[0]?.lines[0];
   const focus: SourceTarget | null =
@@ -95,10 +96,13 @@ export default function Trace({
     const lead = Math.max(2, Math.floor((COBOL_WINDOW - Math.min(span, COBOL_WINDOW)) / 2));
     const from = Math.max(0, Math.min(focus.start - 1 - lead, all.length - COBOL_WINDOW));
     const cobolLines = all.slice(from, Math.max(from + COBOL_WINDOW, Math.min(focus.end + 2, from + 40)));
-    const javaLines = change ? toLines(change.java_code, 'java') : [];
-    const { javaStart, links: found } = linkLines(cobolLines, javaLines, JAVA_WINDOW);
+    const javaLines = wholeJava ? toLines(wholeJava, 'java') : [];
+    const { javaStart: heuristicStart, links: found } = linkLines(cobolLines, javaLines, JAVA_WINDOW);
+    const javaStart = javaFocus
+      ? Math.max(0, Math.min(javaFocus.start - 3, Math.max(0, javaLines.length - JAVA_WINDOW)))
+      : heuristicStart;
     return { cobol: cobolLines, java: javaLines.slice(javaStart, javaStart + JAVA_WINDOW), links: found };
-  }, [cobolFile?.source, focus?.start, focus?.end, change]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [cobolFile?.source, focus?.start, focus?.end, wholeJava, javaFocus]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const inFocus = useCallback((n: number) => Boolean(focus && n >= focus.start && n <= focus.end), [focus]);
 
@@ -207,19 +211,37 @@ export default function Trace({
           onChange={(e) => {
             const [kind, i] = e.target.value.split(':');
             if (kind === 'd') {
-              const t = diffTarget(diffs[Number(i)]);
+              const d = diffs[Number(i)];
+              const t = diffTarget(d);
               if (t) setTarget(t);
+              if (d?.candidate_lines) {
+                setJavaFocus({ start: d.candidate_lines.start, end: d.candidate_lines.end, label: d.candidate_change_id ?? d.caseId });
+              } else {
+                setJavaFocus(null);
+              }
+            } else if (kind === 'u') {
+              const u = changes[Number(i)];
+              const l = u?.legacy_lines?.[0];
+              if (l) setTarget({ file: l.file, start: l.start, end: l.end, label: u.title || u.change_id, tone: 'info' });
+              if (u?.java_lines) setJavaFocus({ start: u.java_lines.start, end: u.java_lines.end, label: u.title || u.change_id });
+              else setJavaFocus(null);
             } else {
               const r = rules[Number(i)];
               const l = r?.lines[0];
               if (l) setTarget({ file: l.file, start: l.start, end: l.end, label: r.rule_id, tone: 'info' });
+              setJavaFocus(null);
             }
           }}
           style={{ maxWidth: 300 }}
         >
           <option value="" disabled>
-            Jump to a difference or rule
+            Jump to a difference, unit, or rule
           </option>
+          {changes.map((u, i) => (
+            <option key={u.change_id} value={`u:${i}`}>
+              Unit: {u.title || u.change_id} ({u.mapping_basis === 'translator_named_paragraph' ? 'checked link' : 'unmapped'})
+            </option>
+          ))}
           {diffs.map((d, i) =>
             d.legacy_source ? (
               <option key={`d${i}`} value={`d:${i}`}>
@@ -306,6 +328,7 @@ export default function Trace({
                 kwCls="kj"
                 hotLine={hover == null ? null : links.find((l) => l.cobol === hover)?.java ?? null}
                 mark={(n) => {
+                  if (javaFocus && n >= javaFocus.start && n <= javaFocus.end) return focus?.tone === 'error' ? 'mis' : 'foc';
                   const l = links.find((x) => x.java === n);
                   return l && inFocus(l.cobol) ? (focus?.tone === 'error' ? 'mis' : 'foc') : '';
                 }}
@@ -318,9 +341,11 @@ export default function Trace({
             )}
           </div>
           <p className="c-ash" style={{ fontSize: 13, margin: '0 0 28px' }}>
-            {links.length > 0
-              ? 'Threads join lines that use the same names or the same text. They are found by this page to help you read, and are not a source map from the translator.'
-              : 'No thread is drawn: these COBOL lines share no names or text with the Java.'}
+            {javaFocus
+              ? `Checked unit link (${javaFocus.label}, Java lines ${javaFocus.start}–${javaFocus.end}): translator-named paragraph checked against COBOL source.`
+              : links.length > 0
+                ? 'Name-matching reading aid: threads join lines that use similar names or text (not a checked translator link).'
+                : 'No thread is drawn: these COBOL lines share no names or text with the Java.'}
           </p>
         </>
       )}
@@ -520,8 +545,13 @@ function Header({
 /** Whole files in Monaco: the program, its copybooks, and the generated Java. */
 function SourceExplorer({ c, target }: { c: CaseController; target: SourceTarget | null }) {
   const sample = BUNDLED_COBOL_SAMPLES[c.module];
-  const javaFiles = c.changes.filter((x) => x.java_code.trim()).map((x) => ({ name: `${x.java_class || x.change_id}.java`, code: x.java_code }));
-  const targetFile = target ? resolveBundledSource(target.file)?.filename : undefined;
+  const firstChange = c.changes.find((x) => x.java_code.trim()) ?? null;
+  const wholeJava = c.run?.java_code || c.changes.map((x) => x.java_code).join('');
+  const javaFiles =
+    wholeJava.trim() && firstChange
+      ? [{ name: `${firstChange.java_class || firstChange.change_id}.java`, code: wholeJava }]
+      : [];
+  const targetFile = target ? (javaFiles.find((j) => j.name === target.file)?.name ?? resolveBundledSource(target.file)?.filename) : undefined;
   const [file, setFile] = useState(targetFile ?? sample.filename);
   useEffect(() => setFile(targetFile ?? sample.filename), [targetFile, sample.filename, target]);
 

@@ -24,7 +24,7 @@ import type {
   RunResponse,
 } from '@/lib/api-types';
 import { readApiKey, storeApiKey } from '@/lib/api-key';
-import { readCase, type CaseError } from '@/lib/case-data';
+import { dedupeParity, readCase, type CaseError } from '@/lib/case-data';
 import type { SampleModuleId } from '@/data/cobol-samples';
 
 export interface RunOptions {
@@ -351,34 +351,33 @@ export function useCase() {
       try {
         const res = await reviewChange(runId, changeId, payload, { faultMode });
         if (openId.current === runId) {
-          const swap = (list: ChangeUnit[]) =>
-            list.map((c) => (c.change_id === changeId ? res.change : c));
-          setChanges(swap);
-          const patch = (r: RunResponse): RunResponse =>
-            r.run_id === runId
-              ? {
-                  ...r,
-                  changes: swap(r.changes ?? []),
-                  parity_results: (() => {
-                    const seen = new Set<string>();
-                    const out: NonNullable<typeof r.parity_results> = [];
-                    for (const ch of swap(r.changes ?? [])) {
-                      for (const p of ch.parity_results ?? []) {
-                        const k = `${p.case_id}:${p.channel}`;
-                        if (!seen.has(k)) {
-                          seen.add(k);
-                          out.push(p);
-                        }
-                      }
-                    }
-                    return out;
-                  })(),
-                  audit_head_hash: res.audit_head_hash ?? r.audit_head_hash,
-                  audit_event_count: res.audit_event_count,
-                }
-              : r;
+          const hasServerChanges = Array.isArray(res.changes) && res.changes.length > 0;
+          const mergeChanges = (list: ChangeUnit[]) =>
+            hasServerChanges
+              ? res.changes!
+              : list.map((c) => (c.change_id === changeId ? res.change : c));
+          setChanges((prev) => mergeChanges(prev));
+          const patch = (r: RunResponse): RunResponse => {
+            if (r.run_id !== runId) return r;
+            const nextChanges = mergeChanges(r.changes ?? []);
+            const nextAccepted = nextChanges.filter((c) => c.state === 'accepted').length;
+            return {
+              ...r,
+              changes: nextChanges,
+              java_code: res.java_code ?? r.java_code,
+              parity_results: dedupeParity(nextChanges),
+              human_accepted: res.human_accepted ?? (nextChanges.length > 0 && nextAccepted === nextChanges.length),
+              accepted_change_count: res.accepted_change_count ?? nextAccepted,
+              total_change_count: res.total_change_count ?? nextChanges.length,
+              audit_head_hash: res.audit_head_hash ?? r.audit_head_hash,
+              audit_event_count: res.audit_event_count,
+            };
+          };
           setRun((prev) => (prev ? patch(prev) : prev));
           setRuns((prev) => prev.map(patch));
+          if (!hasServerChanges && res.reverify_triggered) {
+            void loadChanges(runId);
+          }
           void loadAudit(runId);
         }
         return { change: res.change };

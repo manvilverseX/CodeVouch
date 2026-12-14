@@ -5,7 +5,7 @@
   "as_of_date": "20260115",
   "origin": "boundary",
   "inputs": {
-    "function_code": "TXN ",
-    "input_data": "WITHDRAW000000010000"
+    "function_code": "FULL",
+    "input_data": "SAVL000276543210    20260230                                                    "
   }
 }

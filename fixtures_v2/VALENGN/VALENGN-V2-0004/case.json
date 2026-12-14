@@ -2,10 +2,10 @@
   "case_id": "VALENGN-V2-0004",
   "module": "VALENGN",
   "split": "heldout",
-  "as_of_date": "20260131",
+  "as_of_date": "20260115",
   "origin": "boundary",
   "inputs": {
-    "function_code": "DATE",
-    "input_data": "20260431"
+    "function_code": "VACT",
+    "input_data": "BNKC000100000000                                                                "
   }
 }

@@ -7,11 +7,11 @@
   "inputs": {
     "accounts": [
       {
-        "ACCT-NUMBER": "0000000019",
-        "ACCT-TYPE": "S",
+        "ACCT-NUMBER": "BNKA000100000019",
+        "ACCT-TYPE": "SV",
         "ACCT-STATUS": "A",
         "ACCT-CURRENT-BAL": "333.33",
-        "ACCT-INTEREST-RATE": "0.0333",
+        "ACCT-INTEREST-RATE": "0.033300",
         "ACCT-OPEN-DATE": "20250101",
         "ACCT-LAST-STMT-DATE": "20260101"
       }

@@ -926,6 +926,13 @@
             "title": "Audit Event Count",
             "default": 0
           },
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeUnit"
+            },
+            "type": "array",
+            "title": "Changes"
+          },
           "java_code": {
             "anyOf": [
               {

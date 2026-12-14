@@ -137,15 +137,10 @@ def run_b2(
         enable_repair=True,
         stage2_context=stage2_context,
     )
+    from backend.core.evidence import dedupe_parity_results
+
     java_source = stage3.java_code or "".join(c.java_code for c in stage3.changes)
-    seen_p: set[tuple[str, str]] = set()
-    parity = []
-    for c in stage3.changes:
-        for p in c.parity_results:
-            k = (p.case_id, p.channel.value)
-            if k not in seen_p:
-                seen_p.add(k)
-                parity.append(p)
+    parity = dedupe_parity_results(stage3.changes)
     outcome: dict[str, Any] = {
         "retry_count": stage3.repair_attempts,
         "rollback_count": stage3.rollbacks,

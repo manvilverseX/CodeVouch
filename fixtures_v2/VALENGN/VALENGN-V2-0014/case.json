@@ -2,10 +2,10 @@
   "case_id": "VALENGN-V2-0014",
   "module": "VALENGN",
   "split": "repair",
-  "as_of_date": "20200229",
+  "as_of_date": "20260115",
   "origin": "boundary",
   "inputs": {
-    "function_code": "DATE",
-    "input_data": "20000229"
+    "function_code": "LUHN",
+    "input_data": "4539148803436467                                                                "
   }
 }

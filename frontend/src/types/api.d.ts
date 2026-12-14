@@ -306,6 +306,8 @@ export interface components {
              * @default 0
              */
             audit_event_count: number;
+            /** Changes */
+            changes?: components["schemas"]["ChangeUnit"][];
             /** Java Code */
             java_code?: string | null;
             /** Unlinked Rule Ids */

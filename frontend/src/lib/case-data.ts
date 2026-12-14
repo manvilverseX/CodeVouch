@@ -88,6 +88,22 @@ function missedPrediction(raw: unknown): MissedPrediction | null {
 }
 
 /** Everything the screens show about a run, read only from what the backend returned. */
+export function dedupeParity(changes: ChangeUnit[], fallback?: RunResponse['parity_results']): ParityResult[] {
+  if (fallback && fallback.length > 0) return fallback;
+  const seen = new Set<string>();
+  const out: ParityResult[] = [];
+  for (const ch of changes) {
+    for (const p of ch.parity_results ?? []) {
+      const k = `${p.case_id}:${p.channel}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
 export function readCase(
   run: RunResponse | null,
   changes: ChangeUnit[],
@@ -98,18 +114,7 @@ export function readCase(
   const s2 = event('stage2_completed')?.payload;
   const s3 = event('stage3_completed')?.payload;
 
-  const seen = new Set<string>();
-  const fromChanges: NonNullable<RunResponse['parity_results']> = [];
-  for (const ch of changes) {
-    for (const p of ch.parity_results ?? []) {
-      const k = `${p.case_id}:${p.channel}`;
-      if (!seen.has(k)) {
-        seen.add(k);
-        fromChanges.push(p);
-      }
-    }
-  }
-  const parity = (run?.parity_results && run.parity_results.length > 0) ? run.parity_results : fromChanges;
+  const parity = dedupeParity(changes, run?.parity_results);
 
   const failed = run?.status === 'failed' ? events.filter((e) => e.event_type === 'run_failed').pop()?.payload : null;
 

@@ -2,10 +2,10 @@
   "case_id": "VALENGN-V2-0006",
   "module": "VALENGN",
   "split": "repair",
-  "as_of_date": "20260115",
+  "as_of_date": "20230228",
   "origin": "boundary",
   "inputs": {
-    "function_code": "AMT ",
-    "input_data": "999999999999"
+    "function_code": "VDAT",
+    "input_data": "20230229                                                                        "
   }
 }

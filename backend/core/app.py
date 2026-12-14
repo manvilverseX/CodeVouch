@@ -49,6 +49,7 @@ from backend.core.contracts import (
 from backend.core.evidence import (
     EVIDENCE_HASH_ALGORITHM,
     change_evidence,
+    dedupe_parity_results,
     fixture_evidence,
     module_source_digest,
     persist_run_artifacts,
@@ -69,7 +70,7 @@ from backend.stages.stage2_tests import (
     load_module_cases,
     validate_rules_against_cobol,
 )
-from backend.stages.change_units import link_diff_to_java_unit, rebuild_java_from_unit_edit
+from backend.stages.change_units import link_diff_to_java_unit, recompute_units_after_edit
 from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify_detailed
 
 logging.basicConfig(level=logging.INFO)  # includes one line per Gemini request, with model and HTTP status
@@ -667,6 +668,7 @@ def create_app(
                     ),
                 },
             )
+        whole_java = stage3_outcome.java_code or "".join(ch.java_code for ch in changes)
         ev_last = append_event(
             run_id_str,
             "stage3_completed",
@@ -678,6 +680,7 @@ def create_app(
                 "rollbacks": stage3_outcome.rollbacks,
                 "repair_status": stage3_outcome.repair_status,
                 "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
+                "whole_java_sha256": sha256_text(whole_java),
                 "rules_sha256": rules_digest(rules),
                 **fixture_evidence(fixtures, module=run.module, fixtures_dir=FIXTURES_DIR),
                 "changes": [change_evidence(c) for c in changes],
@@ -689,19 +692,7 @@ def create_app(
                 ],
             },
         )
-        def _dedupe_parity(unit_list: list[ChangeUnit]) -> list[Any]:
-            seen: set[tuple[str, str]] = set()
-            out: list[Any] = []
-            for ch in unit_list:
-                for p in ch.parity_results:
-                    key = (p.case_id, p.channel.value)
-                    if key not in seen:
-                        seen.add(key)
-                        out.append(p)
-            return out
-
-        all_parity = _dedupe_parity(changes)
-        whole_java = stage3_outcome.java_code or "".join(ch.java_code for ch in changes)
+        all_parity = dedupe_parity_results(changes)
         accepted_cnt = sum(1 for ch in changes if ch.state == ChangeReviewState.ACCEPTED)
         human_accepted = bool(changes) and accepted_cnt == len(changes)
         ledger_entries = [stage1_ledger]
@@ -812,7 +803,10 @@ def create_app(
                 )
             reverify_triggered = True
             fixtures = _fixtures_for_reverify(run, change)
-            rebuilt_whole = rebuild_java_from_unit_edit(run.changes, change_id, payload.edited_code)
+            java_file = f"{change.java_class or run.module}.java"
+            rebuilt_whole, positioned_units = recompute_units_after_edit(
+                run.changes, change_id, payload.edited_code, java_file
+            )
             try:
                 reverified_whole, _passed = reverify_change(
                     change=change,
@@ -831,24 +825,17 @@ def create_app(
 
             whole_after = rebuilt_whole
             linked_parity = [
-                p.model_copy(update={"diffs": [link_diff_to_java_unit(d, run.changes) for d in p.diffs]})
+                p.model_copy(update={"diffs": [link_diff_to_java_unit(d, positioned_units) for d in p.diffs]})
                 for p in reverified_whole.parity_results
             ]
             now_iso = datetime.now(timezone.utc).isoformat()
             # Keep unit IDs stable: edited unit holds edited_code; other non-rejected units become rechecked.
             rebuilt_units: list[ChangeUnit] = []
-            offset_line = 1
-            for i_u, u in enumerate(run.changes):
-                slice_code = payload.edited_code if u.change_id == change_id else u.java_code
-                end_line = offset_line + max(0, slice_code.count("\n"))
-                u_lines = SourceLineRange(file=f"{u.java_class or run.module}.java", start=offset_line, end=max(offset_line, end_line))
-                offset_line = end_line + 1
+            for u in positioned_units:
                 if u.change_id == change_id:
                     rebuilt_units.append(
                         u.model_copy(
                             update={
-                                "java_code": slice_code,
-                                "java_lines": u_lines,
                                 "state": ChangeReviewState.RECHECKED,
                                 "parity_results": linked_parity,
                                 "evidence_valid": reverified_whole.evidence_valid,
@@ -865,7 +852,6 @@ def create_app(
                     rebuilt_units.append(
                         u.model_copy(
                             update={
-                                "java_lines": u_lines,
                                 "state": new_state,
                                 "parity_results": linked_parity,
                                 "evidence_valid": reverified_whole.evidence_valid,
@@ -885,14 +871,7 @@ def create_app(
             )
             new_changes[idx] = updated_change
 
-        seen_p: set[tuple[str, str]] = set()
-        all_parity: list[Any] = []
-        for ch in new_changes:
-            for p in ch.parity_results:
-                k = (p.case_id, p.channel.value)
-                if k not in seen_p:
-                    seen_p.add(k)
-                    all_parity.append(p)
+        all_parity = dedupe_parity_results(new_changes)
 
         accepted_cnt = sum(1 for ch in new_changes if ch.state == ChangeReviewState.ACCEPTED)
         human_accepted = bool(new_changes) and accepted_cnt == len(new_changes)
@@ -938,6 +917,12 @@ def create_app(
             reverify_triggered=reverify_triggered,
             audit_head_hash=new_head,
             audit_event_count=new_count,
+            changes=new_changes,
+            java_code=whole_after,
+            unlinked_rule_ids=run.unlinked_rule_ids,
+            human_accepted=human_accepted,
+            accepted_change_count=accepted_cnt,
+            total_change_count=len(new_changes),
         )
 
     @application.get("/dev-ui", include_in_schema=False)

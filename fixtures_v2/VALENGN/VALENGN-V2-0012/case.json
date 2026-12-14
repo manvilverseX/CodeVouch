@@ -5,7 +5,7 @@
   "as_of_date": "20260115",
   "origin": "boundary",
   "inputs": {
-    "function_code": "ACCT",
-    "input_data": "0001000112345670"
+    "function_code": "VAMT",
+    "input_data": "999999999999999                                                                 "
   }
 }

@@ -5,7 +5,7 @@
   "as_of_date": "20260115",
   "origin": "boundary",
   "inputs": {
-    "function_code": "AMT ",
-    "input_data": "000000000001"
+    "function_code": "FULL",
+    "input_data": "CRDU000112345670    20260115                                                    "
   }
 }

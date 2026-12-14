@@ -1,19 +1,19 @@
 {
   "case_id": "INTCALC-V2-0009",
   "module": "INTCALC",
-  "split": "repair",
+  "split": "heldout",
   "as_of_date": "20260115",
   "origin": "boundary",
   "inputs": {
     "accounts": [
       {
-        "ACCT-NUMBER": "0000000009",
-        "ACCT-TYPE": "S",
+        "ACCT-NUMBER": "BNKA000100000009",
+        "ACCT-TYPE": "SV",
         "ACCT-STATUS": "A",
-        "ACCT-CURRENT-BAL": "999999999.99",
-        "ACCT-INTEREST-RATE": "0.0500",
+        "ACCT-CURRENT-BAL": "100.00",
+        "ACCT-INTEREST-RATE": "0.018250",
         "ACCT-OPEN-DATE": "20250101",
-        "ACCT-LAST-STMT-DATE": "20260101"
+        "ACCT-LAST-STMT-DATE": "20260114"
       }
     ]
   }

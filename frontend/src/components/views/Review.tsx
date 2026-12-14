@@ -161,23 +161,40 @@ export default function Review({
         </div>
       )}
 
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, alignItems: 'center', flexWrap: 'wrap' }}>
-          <div className="t-tag">
-            {changes.filter((x) => x.state === 'accepted').length} of {changes.length} changes accepted
+        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 14, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span className="t-tag">
+              {run?.accepted_change_count ?? changes.filter((x) => x.state === 'accepted').length} of {run?.total_change_count || changes.length} changes accepted
+            </span>
+            <span className={`flag ${(run?.human_accepted ?? (changes.length > 0 && changes.every((x) => x.state === 'accepted'))) ? 'low' : 'mid'}`}>
+              {(run?.human_accepted ?? (changes.length > 0 && changes.every((x) => x.state === 'accepted')))
+                ? 'Program human-accepted'
+                : 'Program not yet human-accepted'}
+            </span>
+            {(run?.unlinked_rule_ids?.length ?? 0) > 0 && (
+              <span className="flag mid">
+                Unlinked rules ({run!.unlinked_rule_ids!.length}): {run!.unlinked_rule_ids!.join(', ')}
+              </span>
+            )}
           </div>
           {changes.length > 1 && (
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-              {changes.map((u) => (
-                <button
-                  key={u.change_id}
-                  type="button"
-                  className={`btn ${top?.change_id === u.change_id ? 'solid' : 'ghost'}`}
-                  style={{ padding: '4px 10px', fontSize: 12 }}
-                  onClick={() => setPicked(u.change_id)}
-                >
-                  {u.title || u.change_id} · {u.state}
-                </button>
-              ))}
+              {changes.map((u) => {
+                const linesLabel = u.legacy_lines?.[0]
+                  ? `${u.legacy_lines[0].file}:${Math.min(...u.legacy_lines.map((l) => l.start))}–${Math.max(...u.legacy_lines.map((l) => l.end))}`
+                  : 'Unmapped';
+                return (
+                  <button
+                    key={u.change_id}
+                    type="button"
+                    className={`btn ${top?.change_id === u.change_id ? 'solid' : 'ghost'}`}
+                    style={{ padding: '4px 10px', fontSize: 12 }}
+                    onClick={() => setPicked(u.change_id)}
+                  >
+                    {u.title || u.change_id} · {u.state} · {linesLabel} · {plural(u.rule_ids?.length ?? 0, 'rule')}
+                  </button>
+                );
+              })}
             </div>
           )}
         </div>
@@ -259,8 +276,19 @@ export default function Review({
                       )}
                       <span className="c-ash">⟶</span>
                       <span className="evidence-tag c-co">
-                        {javaName(x)} · {x.java_code.split('\n').length} ln
+                        {javaName(x)}
+                        {x.java_lines ? `:${x.java_lines.start}–${x.java_lines.end}` : ` · ${x.java_code.split('\n').length} ln`}
                       </span>
+                      <span className={`flag ${x.mapping_basis === 'translator_named_paragraph' ? 'low' : 'mid'}`}>
+                        {x.mapping_basis === 'translator_named_paragraph'
+                          ? 'Named by the translator. We checked that this paragraph exists.'
+                          : 'Unmapped'}
+                      </span>
+                      {(x.unresolved_paragraphs?.length ?? 0) > 0 && (
+                        <span className="flag high">
+                          Unknown COBOL names: {x.unresolved_paragraphs!.join(', ')}
+                        </span>
+                      )}
                     </div>
 
                     <div className="ev-grid" style={{ opacity: isRe ? 0.5 : 1 }}>

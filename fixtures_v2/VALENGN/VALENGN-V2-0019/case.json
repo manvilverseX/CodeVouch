@@ -1,11 +1,11 @@
 {
   "case_id": "VALENGN-V2-0019",
   "module": "VALENGN",
-  "split": "repair",
+  "split": "heldout",
   "as_of_date": "20260115",
   "origin": "boundary",
   "inputs": {
-    "function_code": "FULL",
-    "input_data": "000100011234567420260230000000010000"
+    "function_code": "UNKN",
+    "input_data": "BNKA000100000001                                                                "
   }
 }

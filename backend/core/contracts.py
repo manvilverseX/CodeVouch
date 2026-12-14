@@ -384,6 +384,7 @@ class ChangeReviewResponse(ContractModel):
     reverify_triggered: bool
     audit_head_hash: str | None = None
     audit_event_count: int = Field(default=0, ge=0)
+    changes: list[ChangeUnit] = Field(default_factory=list)
     java_code: str | None = None
     unlinked_rule_ids: list[str] = Field(default_factory=list)
     human_accepted: bool = False
