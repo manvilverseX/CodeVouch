@@ -44,6 +44,7 @@ from backend.core.contracts import (
     RunExecuteResponse,
     RunResponse,
     RunStatus,
+    SourceLineRange,
 )
 from backend.core.evidence import (
     EVIDENCE_HASH_ALGORITHM,

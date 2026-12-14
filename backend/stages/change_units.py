@@ -54,9 +54,9 @@ class JavaMethodSlice:
     cobol_markers: list[str] = field(default_factory=list)
 
 
-def parse_cobol_paragraphs(cobol_source: str, cobol_file: str) -> dict[str, CobolParagraph]:
+def parse_cobol_paragraphs(cobol_source: str | list[str], cobol_file: str) -> dict[str, CobolParagraph]:
     """Parse 1-based physical paragraph ranges from PROCEDURE DIVISION onward."""
-    lines = cobol_source.splitlines()
+    lines = cobol_source if isinstance(cobol_source, list) else cobol_source.splitlines()
     in_procedure = False
     headers: list[tuple[str, int]] = []
 

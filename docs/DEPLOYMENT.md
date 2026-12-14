@@ -50,3 +50,7 @@ image uses these limits instead:
 - The sandboxes start with an empty environment.
 - The Java runs under [`deploy/java.policy`](../deploy/java.policy): its own folder only, no network and no other
   programs. Compiling is stopped after 60 seconds and a run after 15. Jobs run one at a time.
+
+## Redeploying the Public API
+
+The public API is redeployed by hand. Redeploying it clears runs made on the public site.
