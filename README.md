@@ -142,20 +142,25 @@ their own. It is sent with a live run, and is never saved or logged.
   the Java prints a minus sign that COBOL drops. Gemini predicted 5 of 13 COBOL outputs correctly. This run also
   used generated inputs, so do not compare it directly with the benchmark.
 - **A busy Gemini service can stop a run.** In that run, 3 of 7 calls succeeded only on the last allowed try.
-- **Google now answers with a different model.** Since 2026-12-01, requests for `gemini-2.5-flash` are
-  [answered by `gemini-3.5-flash-lite`](https://ai.google.dev/gemini-api/docs/deprecations). New runs record
-  the model that answered. The recorded benchmark kept only the requested name. It was committed on 12 and 13
-  December, so it was probably answered by the newer model too. Both have the same list price.
+- **Default model updated to `gemini-3.5-flash-lite`.** Since 2026-12-01, requests for `gemini-2.5-flash` are
+  [answered by `gemini-3.5-flash-lite`](https://ai.google.dev/gemini-api/docs/deprecations), so `gemini-3.5-flash-lite`
+  is now the default for Stage 1, Stage 3 and repair. New runs record both the requested and served model.
+  The recorded `final_remediation` benchmark (`eval/RESULTS_FINAL_REMEDIATION.md`, `$1.265524`) was recorded earlier
+  and stays unchanged.
+- **Updated prompts have not been measured live.** Adding `// @cobol PARAGRAPH-NAME` method markers and the general
+  edited-PIC sign suppression rule has not yet been measured in a live benchmark run (`fixtures_v2/` also awaits a live run).
 - **The report comparison ignores one character.** COBOL leaves out the `%` after the interest rate. A `%` in the
   Java report is not counted as a difference.
-- **Rule accuracy is not measured.** It needs two people to label the rules independently. One set of labels
-  exists for VALENGN and none by a named person for INTCALC, so no precision or recall is reported.
-- **Vertex AI has not been tested live.** The setting and its checks exist. No run has used a real Google
-  Cloud project.
-- **No manual verification time has been recorded.** The plan asks for one timed session as a reference.
-- **One change per program.** The reviewer decides on the whole generated class, not on parts of it.
-- **The links between COBOL and Java lines are a reading aid.** They join lines that share names or text.
-  The translator does not produce a line map.
+- **Rule accuracy is pending human labels.** It needs two named people to label the rules independently. One set of labels
+  exists for VALENGN and none by a named person for INTCALC, so no precision or recall is reported (`docs/HUMAN_TASKS.md`).
+- **Vertex AI has not been tested live.** `eval/vertex_smoke.py` checks settings dry-run and supports `--confirm-paid`,
+  but no live Google Cloud run has been executed yet.
+- **No manual verification time has been recorded.** `eval/manual_check.py` records timed `n=1` human verification; a
+  human run is still pending.
+- **Per-unit review with checked paragraph links.** Stage 3 splits Java methods marked with `// @cobol PARAGRAPH-NAME`
+  into separate `ChangeUnit` items linked to verified 1-based COBOL paragraph ranges (`Shared helper code` groups adjacent
+  unmarked helpers). Editing one unit re-runs the whole program and marks accepted neighbours `rechecked`.
+- **Two trace modes stay distinct.** Checked translator paragraph links are shown separately from the page's name-matching reading aid.
 - **The B0/B1/B2 choice on a live run is only a label.** Every live run uses the full pipeline.
 - **Java mutation scores are low** (43% and 59%), so the inputs would miss some bugs in the Java.
 - **There is no login.** Do not expose the local setup. The public image needs no login to be safe for your key,
@@ -197,7 +202,7 @@ samples/            Unmodified COBOL programs (read-only, checked by SHA-256)
 | Variable | Default | Purpose |
 | :--- | :--- | :--- |
 | `GEMINI_API_KEY` | empty | Needed for live runs |
-| `GEMINI_MODEL_STAGE1`, `_STAGE3`, `_REPAIR` | `gemini-2.5-flash` | Model for each stage |
+| `GEMINI_MODEL_STAGE1`, `_STAGE3`, `_REPAIR` | `gemini-3.5-flash-lite` | Model for each stage |
 | `GEMINI_TIMEOUT_S` | `180` | Limit for one model call |
 | `APP_ENV` | `dev` | `demo` turns off the developer page `/dev-ui` |
 | `BIND_ADDRESS` | `127.0.0.1` | `0.0.0.0` exposes the app to your network |

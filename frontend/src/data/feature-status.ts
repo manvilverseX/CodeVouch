@@ -42,7 +42,7 @@ export const FEATURE_STATUS = {
   humanReview: {
     name: 'Accept, edit, or reject each change',
     status: 'implemented',
-    note: 'Accepting a change without valid evidence requires a typed reason.',
+    note: 'Splits Java by @cobol paragraph markers into separate units with checked COBOL links; editing one unit re-runs the whole program and marks accepted neighbours rechecked. Accepting unverified output requires a typed reason.',
   },
   auditChain: {
     name: 'SHA-256 audit chain',
@@ -57,7 +57,7 @@ export const FEATURE_STATUS = {
   recordedBenchmark: {
     name: 'Recorded B0/B1/B2 benchmark',
     status: 'implemented',
-    note: '30 scored runs with time, tokens, and list-price-equivalent cost. Failures are included.',
+    note: '30 scored runs with time, tokens, and list-price-equivalent cost. Failures are included. Newer prompt updates and fixtures_v2 await a live suite.',
   },
   intcalcParity: {
     name: 'INTCALC translation and parity',

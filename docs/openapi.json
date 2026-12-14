@@ -636,6 +636,32 @@
           }
         }
       }
+    },
+    "/api/manual-checks": {
+      "get": {
+        "tags": [
+          "eval"
+        ],
+        "summary": "List Manual Checks",
+        "operationId": "list_manual_checks_api_manual_checks_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "additionalProperties": true,
+                    "type": "object"
+                  },
+                  "type": "array",
+                  "title": "Response List Manual Checks Api Manual Checks Get"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
