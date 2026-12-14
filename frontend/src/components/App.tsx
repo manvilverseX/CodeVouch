@@ -106,6 +106,9 @@ export default function App() {
     }
   };
 
+  // The server can be up while the visitor has no Gemini key, so the badge says which one is missing.
+  const needsKey = c.keyRequired && !c.apiKey;
+
   return (
     <>
       <Background formation={VIEWS[idx].formation} accent={view === 'trace' ? 1 : 0} />
@@ -139,7 +142,7 @@ export default function App() {
         <div className="wordmark">
           Code<i>Vouch</i>
         </div>
-        <span className="t-tag" style={{ color: 'var(--dim)' }}>
+        <span className="t-tag hide-narrow" style={{ color: 'var(--dim)' }}>
           / {VIEWS[idx].label}
         </span>
         <div className="meta-strip">
@@ -167,11 +170,21 @@ export default function App() {
           </div>
         </div>
         <span
-          className={`pill-mock ${c.health && !degraded ? 'pill-live' : ''}`}
+          className={`pill-mock ${c.health && !degraded && !needsKey ? 'pill-live' : ''}`}
           role="status"
           title={c.healthChecked ? [getApiBaseUrl(), ...services].join('\n') : undefined}
         >
-          {degraded ? 'Service down' : c.health ? 'API live' : c.healthChecked ? 'API offline' : 'Checking API'}
+          {degraded
+            ? 'Service down'
+            : !c.health
+              ? c.healthChecked
+                ? 'Server offline'
+                : 'Checking server'
+              : needsKey
+                ? 'Saved runs · no key'
+                : c.keyRequired
+                  ? 'Your key is ready'
+                  : 'Server online'}
         </span>
       </header>
 
