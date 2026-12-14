@@ -339,6 +339,12 @@ a:focus-visible {
     display: none;
   }
 }
+/* The rail already marks the open screen; the status label needs the room. */
+@media (max-width: 1400px) {
+  .topbar .hide-narrow {
+    display: none;
+  }
+}
 
 /* Rail — the custody chain */
 .rail {

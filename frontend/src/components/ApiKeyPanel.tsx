@@ -29,9 +29,13 @@ export default function ApiKeyPanel({ c, bare = false }: { c: CaseController; ba
           Your Gemini API key
         </h2>
         <p className="c-ash" style={{ margin: '8px 0 0', fontSize: 14, maxWidth: 520 }}>
-          {c.keyRequired
-            ? 'Live runs on this site use your key and are billed to your Google account. Saved runs, edits and the ledger work without one.'
-            : 'Optional. This server has its own key. Add yours to use it instead.'}
+          {!c.health
+            ? c.healthChecked
+              ? 'The server is not answering, so a live run cannot start now.'
+              : 'Checking the server. It can take up to a minute to wake up.'
+            : c.keyRequired
+              ? 'You can look around without a key: you are seeing saved results from real runs. Only a new live run needs your key, and Google bills it to your account.'
+              : 'Optional. This server has its own key. Add yours to use it instead.'}
         </p>
       </div>
 

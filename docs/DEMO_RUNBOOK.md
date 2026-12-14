@@ -38,7 +38,7 @@ docker compose exec backend python -m eval.run_benchmark --replay --runs-dir /tm
 
 | You see | Cause | Do |
 | :--- | :--- | :--- |
-| `API offline` | Backend is not up | `docker compose ps`, then `docker compose logs backend --tail 50` |
+| `Server offline` | Backend is not up | `docker compose ps`, then `docker compose logs backend --tail 50` |
 | `Service down` | The database or a sandbox is not reachable. Hover over the label for which one | `docker compose up -d --wait` |
 | `GEMINI_API_KEY_MISSING` | No key in `.env` | Set it, then `docker compose up -d backend` |
 | `GEMINI_HTTP_429` | Rate limit, after 3 retries | Wait a minute, then **Run it again** |
