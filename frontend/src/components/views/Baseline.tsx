@@ -1,7 +1,8 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { listManualChecks, type ManualCheckRecord } from '@/lib/api-client';
 import { StatusNote } from '../bits';
 import { Count } from '../fx';
 import { EVAL_SNAPSHOT, type MedMinMaxStat } from '@/data/eval-snapshot';
@@ -30,6 +31,10 @@ export default function Baseline({
   onOpenRun: (r: RunResponse) => void;
 }) {
   const [module, setModule] = useState<SampleModuleId>('INTCALC');
+  const [manualChecks, setManualChecks] = useState<ManualCheckRecord[]>([]);
+  useEffect(() => {
+    void listManualChecks().then((rows) => setManualChecks(rows.filter((r) => r.module === module)));
+  }, [module]);
   const arms = EVAL_SNAPSHOT.baselineRuns
     .filter((a) => a.module === module)
     .map((a) => ({ ...a, ...ARM_COPY[a.arm], parity: Number(a.heldoutMatched.median) / a.heldoutTotal }));
@@ -284,6 +289,12 @@ export default function Baseline({
           </table>
         )}
         <StatusNote feature="liveBaselineArm" />
+        <p className="c-ash" style={{ fontSize: 13, margin: '8px 0 14px' }}>
+          Timed manual verification (n=1):{' '}
+          {manualChecks.length === 0
+            ? 'Not recorded'
+            : manualChecks.map((m) => `${m.case_id} by ${m.reviewer} in ${m.duration_s}s (${m.matched_expected ? 'matched' : 'mismatch'})`).join(' · ')}
+        </p>
       </div>
       <button className="btn" onClick={onNext}>
         Open the ledger →

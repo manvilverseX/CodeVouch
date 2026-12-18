@@ -1,0 +1,32 @@
+{
+  "module": "VALENGN",
+  "seed": "codevouch-phase3-v1",
+  "algorithm": "sha256-hash-partition-v1",
+  "heldout_ratio": "0.50",
+  "total_cases": 20,
+  "repair_case_ids": [
+    "VALENGN-V2-0002",
+    "VALENGN-V2-0005",
+    "VALENGN-V2-0006",
+    "VALENGN-V2-0008",
+    "VALENGN-V2-0009",
+    "VALENGN-V2-0010",
+    "VALENGN-V2-0011",
+    "VALENGN-V2-0014",
+    "VALENGN-V2-0017",
+    "VALENGN-V2-0020"
+  ],
+  "heldout_case_ids": [
+    "VALENGN-V2-0001",
+    "VALENGN-V2-0003",
+    "VALENGN-V2-0004",
+    "VALENGN-V2-0007",
+    "VALENGN-V2-0012",
+    "VALENGN-V2-0013",
+    "VALENGN-V2-0015",
+    "VALENGN-V2-0016",
+    "VALENGN-V2-0018",
+    "VALENGN-V2-0019"
+  ],
+  "integrity_sha256": "476780d7f8674ba46b781246ceb44c5738efbc8d020a3bd90e8f41475de33729"
+}

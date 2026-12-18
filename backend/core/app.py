@@ -44,10 +44,12 @@ from backend.core.contracts import (
     RunExecuteResponse,
     RunResponse,
     RunStatus,
+    SourceLineRange,
 )
 from backend.core.evidence import (
     EVIDENCE_HASH_ALGORITHM,
     change_evidence,
+    dedupe_parity_results,
     fixture_evidence,
     module_source_digest,
     persist_run_artifacts,
@@ -68,6 +70,7 @@ from backend.stages.stage2_tests import (
     load_module_cases,
     validate_rules_against_cobol,
 )
+from backend.stages.change_units import link_diff_to_java_unit, recompute_units_after_edit
 from backend.stages.stage3_translate import Stage3Error, reverify_change, translate_and_verify_detailed
 
 logging.basicConfig(level=logging.INFO)  # includes one line per Gemini request, with model and HTTP status
@@ -255,6 +258,23 @@ def create_app(
     review_lock = threading.Lock()
     executing: set[UUID] = set()
 
+    def _normalize_run(run: RunResponse) -> RunResponse:
+        changes = run.changes or []
+        acc_cnt = sum(1 for ch in changes if ch.state == ChangeReviewState.ACCEPTED)
+        tot_cnt = len(changes)
+        human_acc = bool(changes) and acc_cnt == tot_cnt
+        whole_java = run.java_code or "".join(ch.java_code for ch in changes) or None
+        dedup_parity = run.parity_results if run.parity_results else dedupe_parity_results(changes)
+        return run.model_copy(
+            update={
+                "accepted_change_count": acc_cnt,
+                "total_change_count": tot_cnt,
+                "human_accepted": human_acc,
+                "java_code": whole_java,
+                "parity_results": dedup_parity,
+            }
+        )
+
     def _require_run(run_id: UUID) -> RunResponse:
         run = runs_store.get(run_id)
         if run is None:
@@ -267,7 +287,7 @@ def create_app(
             run = loaded.get(run_id)
         if run is None:
             raise APIError(status_code=404, code="RUN_NOT_FOUND", message=f"Run '{run_id}' not found.")
-        return run
+        return _normalize_run(run)
 
     def _database_unavailable() -> APIError:
         logger.exception("Saved runs could not be read")
@@ -469,7 +489,7 @@ def create_app(
             raise _database_unavailable() from exc
         runs_store.update(persisted)
         run_fixtures_store.update(persisted_fixtures)
-        return list(runs_store.values())
+        return [_normalize_run(r) for r in runs_store.values()]
 
     @application.get(
         "/api/runs/{run_id}",
@@ -665,6 +685,7 @@ def create_app(
                     ),
                 },
             )
+        whole_java = stage3_outcome.java_code or "".join(ch.java_code for ch in changes)
         ev_last = append_event(
             run_id_str,
             "stage3_completed",
@@ -676,6 +697,7 @@ def create_app(
                 "rollbacks": stage3_outcome.rollbacks,
                 "repair_status": stage3_outcome.repair_status,
                 "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
+                "whole_java_sha256": sha256_text(whole_java),
                 "rules_sha256": rules_digest(rules),
                 **fixture_evidence(fixtures, module=run.module, fixtures_dir=FIXTURES_DIR),
                 "changes": [change_evidence(c) for c in changes],
@@ -687,7 +709,9 @@ def create_app(
                 ],
             },
         )
-        all_parity = [p for ch in changes for p in ch.parity_results]
+        all_parity = dedupe_parity_results(changes)
+        accepted_cnt = sum(1 for ch in changes if ch.state == ChangeReviewState.ACCEPTED)
+        human_accepted = bool(changes) and accepted_cnt == len(changes)
         ledger_entries = [stage1_ledger]
         if stage2_outcome is not None and stage2_outcome.generation_ledger_entry is not None:
             ledger_entries.append(stage2_outcome.generation_ledger_entry)
@@ -719,6 +743,11 @@ def create_app(
                 "token_ledger": ledger_entries,
                 "audit_head_hash": ev_last.event_hash,
                 "audit_event_count": (ev_last.seq + 1) if ev_last.seq is not None else run.audit_event_count + len(ledger_entries),
+                "java_code": whole_java,
+                "unlinked_rule_ids": stage3_outcome.unlinked_rule_ids,
+                "human_accepted": human_accepted,
+                "accepted_change_count": accepted_cnt,
+                "total_change_count": len(changes),
             }
         )
         _save_run(updated_run, fixtures)
@@ -760,8 +789,12 @@ def create_app(
             )
 
         change = run.changes[idx]
-        previous_java_sha256 = sha256_text(change.java_code)
+        whole_before = run.java_code or "".join(c.java_code for c in run.changes)
+        previous_java_sha256 = sha256_text(whole_before)
         reverify_triggered = False
+        invalidated_change_ids: list[str] = []
+        new_changes = list(run.changes)
+        whole_after = whole_before
 
         if payload.action == ReviewAction.ACCEPT:
             if not change.evidence_valid and not (payload.reason and payload.reason.strip()):
@@ -777,6 +810,7 @@ def create_app(
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             )
+            new_changes[idx] = updated_change
         elif payload.action == ReviewAction.EDIT:
             if not (payload.edited_code and payload.edited_code.strip()):
                 raise APIError(
@@ -786,10 +820,14 @@ def create_app(
                 )
             reverify_triggered = True
             fixtures = _fixtures_for_reverify(run, change)
+            java_file = f"{change.java_class or run.module}.java"
+            rebuilt_whole, positioned_units = recompute_units_after_edit(
+                run.changes, change_id, payload.edited_code, java_file
+            )
             try:
-                updated_change, _passed = reverify_change(
+                reverified_whole, _passed = reverify_change(
                     change=change,
-                    edited_code=payload.edited_code,
+                    edited_code=rebuilt_whole,
                     fixtures=fixtures,
                     sandbox_client=active_sandbox,
                     compare_legacy=True,
@@ -801,8 +839,45 @@ def create_app(
                     message=exc.message,
                     retryable=exc.retryable,
                 ) from exc
-            if payload.reason and payload.reason.strip():
-                updated_change = updated_change.model_copy(update={"review_reason": payload.reason.strip()})
+
+            whole_after = rebuilt_whole
+            linked_parity = [
+                p.model_copy(update={"diffs": [link_diff_to_java_unit(d, positioned_units) for d in p.diffs]})
+                for p in reverified_whole.parity_results
+            ]
+            now_iso = datetime.now(timezone.utc).isoformat()
+            # Keep unit IDs stable: edited unit holds edited_code; other non-rejected units become rechecked.
+            rebuilt_units: list[ChangeUnit] = []
+            for u in positioned_units:
+                if u.change_id == change_id:
+                    rebuilt_units.append(
+                        u.model_copy(
+                            update={
+                                "state": ChangeReviewState.RECHECKED,
+                                "parity_results": linked_parity,
+                                "evidence_valid": reverified_whole.evidence_valid,
+                                "review_reason": payload.reason.strip() if payload.reason and payload.reason.strip() else u.review_reason,
+                                "updated_at": now_iso,
+                            }
+                        )
+                    )
+                else:
+                    new_state = u.state
+                    if u.state in (ChangeReviewState.ACCEPTED, ChangeReviewState.CHECKED):
+                        new_state = ChangeReviewState.RECHECKED
+                        invalidated_change_ids.append(u.change_id)
+                    rebuilt_units.append(
+                        u.model_copy(
+                            update={
+                                "state": new_state,
+                                "parity_results": linked_parity,
+                                "evidence_valid": reverified_whole.evidence_valid,
+                                "updated_at": now_iso,
+                            }
+                        )
+                    )
+            new_changes = rebuilt_units
+            updated_change = new_changes[idx]
         else:
             updated_change = change.model_copy(
                 update={
@@ -811,10 +886,12 @@ def create_app(
                     "updated_at": datetime.now(timezone.utc).isoformat(),
                 }
             )
+            new_changes[idx] = updated_change
 
-        new_changes = list(run.changes)
-        new_changes[idx] = updated_change
-        all_parity = [p for ch in new_changes for p in ch.parity_results]
+        all_parity = dedupe_parity_results(new_changes)
+
+        accepted_cnt = sum(1 for ch in new_changes if ch.state == ChangeReviewState.ACCEPTED)
+        human_accepted = bool(new_changes) and accepted_cnt == len(new_changes)
 
         _ensure_sqlite_tables()
         ev = append_event(
@@ -822,12 +899,16 @@ def create_app(
             f"change_{payload.action.value}",
             {
                 "change_id": change_id,
+                "java_lines": updated_change.java_lines.model_dump(mode="json") if updated_change.java_lines else None,
+                "mapping_basis": updated_change.mapping_basis,
                 "state": updated_change.state.value,
                 "evidence_valid": updated_change.evidence_valid,
                 "reverify_triggered": reverify_triggered,
                 "reason": updated_change.review_reason or "",
                 "evidence_hash_algorithm": EVIDENCE_HASH_ALGORITHM,
                 "previous_java_sha256": previous_java_sha256,
+                "new_java_sha256": sha256_text(whole_after),
+                "invalidated_change_ids": invalidated_change_ids,
                 **change_evidence(updated_change),
             },
         )
@@ -838,6 +919,10 @@ def create_app(
             update={
                 "changes": new_changes,
                 "parity_results": all_parity,
+                "java_code": whole_after,
+                "human_accepted": human_accepted,
+                "accepted_change_count": accepted_cnt,
+                "total_change_count": len(new_changes),
                 "updated_at": datetime.now(timezone.utc),
                 "audit_head_hash": new_head,
                 "audit_event_count": new_count,
@@ -849,7 +934,26 @@ def create_app(
             reverify_triggered=reverify_triggered,
             audit_head_hash=new_head,
             audit_event_count=new_count,
+            changes=new_changes,
+            java_code=whole_after,
+            unlinked_rule_ids=run.unlinked_rule_ids,
+            human_accepted=human_accepted,
+            accepted_change_count=accepted_cnt,
+            total_change_count=len(new_changes),
         )
+
+    @application.get("/api/manual-checks", tags=["eval"])
+    async def list_manual_checks() -> list[dict[str, Any]]:
+        manual_dir = REPO_ROOT / "reports" / "manual_checks"
+        if not manual_dir.is_dir():
+            return []
+        records: list[dict[str, Any]] = []
+        for p in sorted(manual_dir.glob("*_n1*.json")):
+            try:
+                records.append(json.loads(p.read_text(encoding="utf-8")))
+            except Exception:
+                continue
+        return records
 
     @application.get("/dev-ui", include_in_schema=False)
     async def get_dev_ui() -> HTMLResponse:

@@ -1,0 +1,20 @@
+{
+  "case_id": "INTCALC-V2-0014",
+  "module": "INTCALC",
+  "split": "heldout",
+  "as_of_date": "20260115",
+  "origin": "boundary",
+  "inputs": {
+    "accounts": [
+      {
+        "ACCT-NUMBER": "BNKA000100000015",
+        "ACCT-TYPE": "SV",
+        "ACCT-STATUS": "A",
+        "ACCT-CURRENT-BAL": "0.01",
+        "ACCT-INTEREST-RATE": "0.050000",
+        "ACCT-OPEN-DATE": "20250101",
+        "ACCT-LAST-STMT-DATE": "20260101"
+      }
+    ]
+  }
+}

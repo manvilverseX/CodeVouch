@@ -226,6 +226,63 @@ def build_blind_annotator_packet(
     return "\n".join(md_lines) + "\n", blank_template
 
 
+def suggest_reconciliation_pairs(
+    gt1_rules: list[dict[str, Any]],
+    gt2_rules: list[dict[str, Any]],
+    *,
+    annotator1: str,
+    annotator2: str,
+) -> dict[str, Any]:
+    """Suggest overlapping rule pairs and list unmatched solo rules for human review (never marks agreed)."""
+    a1 = annotator1.strip()
+    a2 = annotator2.strip()
+    if not _is_valid_human_annotator(a1) or not _is_valid_human_annotator(a2):
+        raise ValueError("C6 requires two genuine human annotator names (synthetic/AI names rejected).")
+    if a1.lower() == a2.lower():
+        raise ValueError("C6 requires two distinct independent human annotators.")
+
+    suggested_pairs: list[dict[str, Any]] = []
+    used_gt1: set[str] = set()
+    used_gt2: set[str] = set()
+    for r1 in gt1_rules:
+        for r2 in gt2_rules:
+            if r2["rule_id"] in used_gt2:
+                continue
+            if lines_overlap(r1.get("lines", []), r2.get("lines", [])):
+                used_gt1.add(r1["rule_id"])
+                used_gt2.add(r2["rule_id"])
+                suggested_pairs.append(
+                    {
+                        "gt1_rule_id": r1["rule_id"],
+                        "gt2_rule_id": r2["rule_id"],
+                        "gt1_statement": r1.get("statement", ""),
+                        "gt2_statement": r2.get("statement", ""),
+                        "lines": r1.get("lines", []),
+                        "agreed": None,
+                        "reconciled_statement": None,
+                    }
+                )
+                break
+
+    unmatched_gt1 = [
+        {"rule_id": r["rule_id"], "statement": r.get("statement", ""), "category": r.get("category", ""), "lines": r.get("lines", [])}
+        for r in gt1_rules
+        if r["rule_id"] not in used_gt1
+    ]
+    unmatched_gt2 = [
+        {"rule_id": r["rule_id"], "statement": r.get("statement", ""), "category": r.get("category", ""), "lines": r.get("lines", [])}
+        for r in gt2_rules
+        if r["rule_id"] not in used_gt2
+    ]
+    return {
+        "annotators": [a1, a2],
+        "suggested_pairs": suggested_pairs,
+        "unmatched_gt1": unmatched_gt1,
+        "unmatched_gt2": unmatched_gt2,
+        "instructions": "Humans must inspect each suggested pair and every unmatched rule, set agreed to true/false, then re-run with --pairs.",
+    }
+
+
 def reconcile_ground_truth(
     gt1_rules: list[dict[str, Any]],
     gt2_rules: list[dict[str, Any]],
@@ -234,7 +291,7 @@ def reconcile_ground_truth(
     annotator2: str,
     agreed_pairs: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
-    """Compute pre-reconciliation agreement and build a C6-compliant dual-human GT dataset."""
+    """Build a C6-compliant dual-human GT dataset strictly from human --pairs decisions."""
     a1 = annotator1.strip()
     a2 = annotator2.strip()
     if not _is_valid_human_annotator(a1) or not _is_valid_human_annotator(a2):
@@ -246,25 +303,52 @@ def reconcile_ground_truth(
     gt1_by_id = {r["rule_id"]: r for r in gt1_rules}
     gt2_by_id = {r["rule_id"]: r for r in gt2_rules}
 
+    if agreed_pairs is None:
+        raise ValueError("Human reconciliation requires explicit --pairs decisions; automatic agreement is forbidden.")
+
     reconciled_rules: list[dict[str, Any]] = []
-    if agreed_pairs:
-        for pair in agreed_pairs:
-            r1_id = pair["gt1_rule_id"]
-            r2_id = pair["gt2_rule_id"]
-            if r1_id not in gt1_by_id or r2_id not in gt2_by_id:
-                raise ValueError(f"Unknown rule ID in reconciliation pair: {pair}")
-            base = dict(gt1_by_id[r1_id])
-            base["statement"] = pair.get("reconciled_statement") or base["statement"]
-            base["lines"] = pair.get("reconciled_lines") or base["lines"]
-            base["labeled_by"] = [a1, a2]
-            base["agreed"] = bool(pair.get("agreed", False))
-            reconciled_rules.append(base)
+    covered_gt1: set[str] = set()
+    covered_gt2: set[str] = set()
+    solo_rules: list[dict[str, Any]] = []
+
+    for pair in agreed_pairs:
+        if not isinstance(pair.get("agreed"), bool):
+            raise ValueError(f"Unfinished reconciliation decision (agreed must be boolean true/false): {pair}")
+        r1_id = pair.get("gt1_rule_id")
+        r2_id = pair.get("gt2_rule_id")
+        if r1_id is None and r2_id is None:
+            raise ValueError(f"Reconciliation entry must name at least one rule: {pair}")
+        if r1_id is not None and r1_id not in gt1_by_id:
+            raise ValueError(f"Unknown gt1_rule_id in reconciliation pair: {pair}")
+        if r2_id is not None and r2_id not in gt2_by_id:
+            raise ValueError(f"Unknown gt2_rule_id in reconciliation pair: {pair}")
+        if r1_id is not None:
+            covered_gt1.add(r1_id)
+        if r2_id is not None:
+            covered_gt2.add(r2_id)
+
+        base = dict(gt1_by_id[r1_id] if r1_id is not None else gt2_by_id[r2_id])
+        base["statement"] = pair.get("reconciled_statement") or base["statement"]
+        base["lines"] = pair.get("reconciled_lines") or base["lines"]
+        base["labeled_by"] = [a1, a2]
+        base["agreed"] = bool(pair["agreed"])
+        if r1_id is None or r2_id is None:
+            solo_rules.append({"rule_id": base["rule_id"], "source": "gt1" if r1_id is not None else "gt2", "agreed": base["agreed"]})
+        reconciled_rules.append(base)
+
+    missing_gt1 = sorted(set(gt1_by_id) - covered_gt1)
+    missing_gt2 = sorted(set(gt2_by_id) - covered_gt2)
+    if missing_gt1 or missing_gt2:
+        raise ValueError(
+            f"Incomplete reconciliation: uncovered gt1={missing_gt1}, uncovered gt2={missing_gt2}. Every rule needs a human decision."
+        )
 
     return {
         "pre_reconciliation_agreement": pre_agreement["agreement"],
         "agreement_details": pre_agreement,
         "annotators": [a1, a2],
         "agreed_rule_count": sum(1 for r in reconciled_rules if r.get("agreed")),
+        "solo_rules": solo_rules,
         "rules": reconciled_rules,
     }
 
@@ -322,8 +406,27 @@ def main(argv: list[str] | None = None) -> int:
         r2 = d2["rules"] if isinstance(d2, dict) else list(d2)
         a1 = str((r1[0].get("labeled_by") or [""])[0]) if r1 else ""
         a2 = str(d2.get("annotator") or ((r2[0].get("labeled_by") or [""])[0] if r2 else ""))
-        pairs = json.loads(Path(args.pairs).read_text(encoding="utf-8")) if args.pairs else None
-        result = reconcile_ground_truth(r1, r2, annotator1=a1, annotator2=a2, agreed_pairs=pairs)
+
+        if not args.pairs:
+            if args.out and Path(args.out).exists():
+                print(json.dumps({"error": "FILE_EXISTS", "message": f"Refusing to overwrite existing pairs file: {args.out}"}))
+                return 2
+            suggestion = suggest_reconciliation_pairs(r1, r2, annotator1=a1, annotator2=a2)
+            rendered = json.dumps(suggestion, indent=2)
+            if args.out:
+                Path(args.out).write_text(rendered + "\n", encoding="utf-8")
+                print(f"Wrote suggested pairs to {args.out}. Humans must set agreed: true/false on each pair and unmatched rule, then re-run with --pairs {args.out}.")
+            else:
+                print(rendered)
+            return 0
+
+        pairs_raw = json.loads(Path(args.pairs).read_text(encoding="utf-8"))
+        pairs = pairs_raw["suggested_pairs"] if isinstance(pairs_raw, dict) else list(pairs_raw)
+        try:
+            result = reconcile_ground_truth(r1, r2, annotator1=a1, annotator2=a2, agreed_pairs=pairs)
+        except ValueError as exc:
+            print(json.dumps({"error": "INCOMPLETE_RECONCILIATION", "message": str(exc)}))
+            return 2
         rendered = json.dumps(result, indent=2)
         if args.out:
             Path(args.out).write_text(rendered + "\n", encoding="utf-8")

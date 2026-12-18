@@ -414,6 +414,38 @@ def run_baseline(
     with out_path.open("a", encoding="utf-8") as fh:
         fh.write(json.dumps(manifest, sort_keys=True) + "\n")
 
+    # Save whole Java, split units, and held-out evidence alongside runs_dir (never polluting REPO_ROOT).
+    if java_source.strip():
+        art_dir = runs_dir / "artifacts" / run_id
+        art_dir.mkdir(parents=True, exist_ok=True)
+        (art_dir / "final_translation.java").write_text(java_source, encoding="utf-8")
+        from backend.stages.change_units import build_change_units
+        from backend.stages.stage1_rules import load_module_sources
+
+        cobol_file = f"{module.upper()}.cbl"
+        cobol_src = load_module_sources(module.upper()).get(cobol_file, "")
+        units, _ = build_change_units(
+            run_id=run_id,
+            module=module.upper(),
+            java_package=f"com.codevouch.gen.{module.lower()}",
+            java_class=f"{module.capitalize()}Translation",
+            java_code=java_source,
+            cobol_source=cobol_src,
+            cobol_file=cobol_file,
+            rules=[],
+            parity_results=[],
+            evidence_valid=status == "passed",
+            updated_at="",
+        )
+        (art_dir / "units.json").write_text(
+            json.dumps([u.model_dump(mode="json") for u in units], indent=2),
+            encoding="utf-8",
+        )
+        (art_dir / "parity_results.json").write_text(
+            json.dumps(heldout_results, indent=2),
+            encoding="utf-8",
+        )
+
     return manifest
 
 

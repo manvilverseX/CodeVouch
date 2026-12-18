@@ -16,7 +16,7 @@ import httpx
 
 from backend.core.contracts import FaultMode, TokenLedgerEntry
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 DEFAULT_TIMEOUT_S = 180.0
 logger = logging.getLogger(__name__)
 # A real rate limit needs seconds to clear; simulated C12 faults keep the short test backoff.

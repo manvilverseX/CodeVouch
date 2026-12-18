@@ -183,6 +183,10 @@ class FieldDiff(ContractModel):
     kind: DiffKind
     legacy_source: SourceLocation | None = None
     candidate_source: SourceLocation | None = None
+    candidate_lines: SourceLineRange | None = None
+    candidate_change_id: str | None = None
+    candidate_change_ids: list[str] = Field(default_factory=list)
+    candidate_mapping_basis: str | None = None
 
 
 class ParityResult(ContractModel):
@@ -343,6 +347,12 @@ class ChangeUnit(ContractModel):
     change_id: str = Field(..., pattern=CHANGE_ID_REGEX)
     run_id: str
     module: str
+    title: str | None = None
+    sequence: int = Field(default=1, ge=1)
+    java_lines: SourceLineRange | None = None
+    mapping_basis: str = "unmapped"
+    cobol_paragraphs: list[str] = Field(default_factory=list)
+    unresolved_paragraphs: list[str] = Field(default_factory=list)
     rule_ids: list[str] = Field(default_factory=list)
     legacy_lines: list[SourceLineRange] = Field(default_factory=list)
     java_package: str = ""
@@ -374,6 +384,12 @@ class ChangeReviewResponse(ContractModel):
     reverify_triggered: bool
     audit_head_hash: str | None = None
     audit_event_count: int = Field(default=0, ge=0)
+    changes: list[ChangeUnit] = Field(default_factory=list)
+    java_code: str | None = None
+    unlinked_rule_ids: list[str] = Field(default_factory=list)
+    human_accepted: bool = False
+    accepted_change_count: int = Field(default=0, ge=0)
+    total_change_count: int = Field(default=0, ge=0)
 
 
 class TokenLedgerEntry(ContractModel):
@@ -411,6 +427,11 @@ class RunResponse(ContractModel):
     repair_attempts: int = Field(default=0, ge=0)
     audit_head_hash: str | None = None
     audit_event_count: int = Field(default=0, ge=0)
+    java_code: str | None = None
+    unlinked_rule_ids: list[str] = Field(default_factory=list)
+    human_accepted: bool = False
+    accepted_change_count: int = Field(default=0, ge=0)
+    total_change_count: int = Field(default=0, ge=0)
 
 
 class RunExecuteRequest(ContractModel):

@@ -193,6 +193,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/manual-checks": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Manual Checks */
+        get: operations["list_manual_checks_api_manual_checks_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -306,6 +323,27 @@ export interface components {
              * @default 0
              */
             audit_event_count: number;
+            /** Changes */
+            changes?: components["schemas"]["ChangeUnit"][];
+            /** Java Code */
+            java_code?: string | null;
+            /** Unlinked Rule Ids */
+            unlinked_rule_ids?: string[];
+            /**
+             * Human Accepted
+             * @default false
+             */
+            human_accepted: boolean;
+            /**
+             * Accepted Change Count
+             * @default 0
+             */
+            accepted_change_count: number;
+            /**
+             * Total Change Count
+             * @default 0
+             */
+            total_change_count: number;
         };
         /**
          * ChangeReviewState
@@ -320,6 +358,23 @@ export interface components {
             run_id: string;
             /** Module */
             module: string;
+            /** Title */
+            title?: string | null;
+            /**
+             * Sequence
+             * @default 1
+             */
+            sequence: number;
+            java_lines?: components["schemas"]["SourceLineRange"] | null;
+            /**
+             * Mapping Basis
+             * @default unmapped
+             */
+            mapping_basis: string;
+            /** Cobol Paragraphs */
+            cobol_paragraphs?: string[];
+            /** Unresolved Paragraphs */
+            unresolved_paragraphs?: string[];
             /** Rule Ids */
             rule_ids?: string[];
             /** Legacy Lines */
@@ -431,6 +486,13 @@ export interface components {
             kind: components["schemas"]["DiffKind"];
             legacy_source?: components["schemas"]["SourceLocation"] | null;
             candidate_source?: components["schemas"]["SourceLocation"] | null;
+            candidate_lines?: components["schemas"]["SourceLineRange"] | null;
+            /** Candidate Change Id */
+            candidate_change_id?: string | null;
+            /** Candidate Change Ids */
+            candidate_change_ids?: string[];
+            /** Candidate Mapping Basis */
+            candidate_mapping_basis?: string | null;
         };
         /**
          * FixtureOrigin
@@ -564,6 +626,25 @@ export interface components {
              * @default 0
              */
             audit_event_count: number;
+            /** Java Code */
+            java_code?: string | null;
+            /** Unlinked Rule Ids */
+            unlinked_rule_ids?: string[];
+            /**
+             * Human Accepted
+             * @default false
+             */
+            human_accepted: boolean;
+            /**
+             * Accepted Change Count
+             * @default 0
+             */
+            accepted_change_count: number;
+            /**
+             * Total Change Count
+             * @default 0
+             */
+            total_change_count: number;
         };
         /**
          * RunStatus
@@ -1047,6 +1128,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ErrorEnvelope"];
+                };
+            };
+        };
+    };
+    list_manual_checks_api_manual_checks_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: unknown;
+                    }[];
                 };
             };
         };

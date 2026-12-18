@@ -87,6 +87,23 @@ function missedPrediction(raw: unknown): MissedPrediction | null {
   };
 }
 
+/** De-duplicate run parity records across change units. A run-level snapshot takes precedence. */
+export function dedupeParity(changes: ChangeUnit[], fallback?: RunResponse['parity_results']): ParityResult[] {
+  if (fallback && fallback.length > 0) return fallback;
+  const seen = new Set<string>();
+  const out: ParityResult[] = [];
+  for (const ch of changes) {
+    for (const p of ch.parity_results ?? []) {
+      const k = `${p.case_id}:${p.channel}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        out.push(p);
+      }
+    }
+  }
+  return out;
+}
+
 /** Everything the screens show about a run, read only from what the backend returned. */
 export function readCase(
   run: RunResponse | null,
@@ -98,8 +115,7 @@ export function readCase(
   const s2 = event('stage2_completed')?.payload;
   const s3 = event('stage3_completed')?.payload;
 
-  const fromChanges = changes.flatMap((c) => c.parity_results ?? []);
-  const parity = changes.length > 0 ? fromChanges : run?.parity_results ?? [];
+  const parity = dedupeParity(changes, run?.parity_results);
 
   const failed = run?.status === 'failed' ? events.filter((e) => e.event_type === 'run_failed').pop()?.payload : null;
 

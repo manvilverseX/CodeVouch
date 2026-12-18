@@ -125,6 +125,19 @@ def resolve_artifacts_dir(repo_root: Path | None = None) -> Path:
     return base / "reports" / "artifacts"
 
 
+def dedupe_parity_results(changes: Sequence[ChangeUnit]) -> list[Any]:
+    """Return each (case_id, channel) ParityResult once across multi-unit ChangeUnits."""
+    seen: set[tuple[str, str]] = set()
+    out: list[Any] = []
+    for ch in changes:
+        for p in (ch.parity_results or []):
+            key = (p.case_id, p.channel.value)
+            if key not in seen:
+                seen.add(key)
+                out.append(p)
+    return out
+
+
 def compute_traceability_coverage(
     *,
     module: str,
@@ -318,10 +331,11 @@ def persist_run_artifacts(
     if getattr(stage3_outcome, "initial_java_code", ""):
         (run_dir / "initial_translation.java").write_text(stage3_outcome.initial_java_code, encoding="utf-8")
     if getattr(stage3_outcome, "changes", None):
-        (run_dir / "final_translation.java").write_text(stage3_outcome.changes[0].java_code, encoding="utf-8")
+        whole_java = getattr(stage3_outcome, "java_code", "") or "".join(c.java_code for c in stage3_outcome.changes)
+        (run_dir / "final_translation.java").write_text(whole_java, encoding="utf-8")
         _dump_json(
             run_dir / "parity_results.json",
-            [p.model_dump(mode="json") for c in stage3_outcome.changes for p in c.parity_results],
+            [p.model_dump(mode="json") for p in dedupe_parity_results(stage3_outcome.changes)],
         )
 
     _dump_json(

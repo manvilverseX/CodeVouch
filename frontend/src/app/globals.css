@@ -1354,6 +1354,15 @@ a:focus-visible {
   transform: rotate(-10deg) scale(1.18);
 }
 @media (max-width: 640px) {
+  .towers {
+    grid-template-columns: 1fr;
+    height: auto;
+    gap: 28px;
+  }
+  .tower {
+    min-height: 290px;
+    padding-top: 120px;
+  }
   .gh-link {
     max-width: 100%;
     padding-right: 14px;

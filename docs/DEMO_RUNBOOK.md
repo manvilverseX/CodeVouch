@@ -53,3 +53,16 @@ docker compose exec backend python -m eval.run_benchmark --replay --runs-dir /tm
 ```bash
 docker compose exec -T db pg_dump -U codevouch codevouch_app > codevouch-backup.sql
 ```
+
+## Three-minute backup video ("Recorded backup")
+
+Keep the on-screen label **Recorded backup** visible throughout the recording.
+
+| Time | Screen | Action | What to say |
+| :--- | :--- | :--- | :--- |
+| 0:00–0:35 | Intake | Show VALENGN and INTCALC cards, then click a saved run | CodeVouch checks AI-generated Java against unmodified COBOL in isolated Docker sandboxes. |
+| 0:35–1:15 | Run | Inspect Stage 1 rules, Stage 2 oracle, and Stage 3 translation | The real COBOL overrules predicted behaviour before Java is accepted. |
+| 1:15–2:00 | Trace | Click a rule or difference, highlight the linked Java unit, and toggle Full source | Every difference links back to exact 1-based COBOL lines. |
+| 2:00–2:35 | Review | Check unit link basis, accept/edit one unit, and verify neighbour invalidation | Editing one change re-runs the whole program and marks other accepted changes `rechecked`. |
+| 2:35–3:00 | Baseline & Ledger | Show B0/B1/B2 30-run comparison and click Verify chain | All 30 runs (`$1.265524`) and SHA-256 event hashes stay auditable offline. |
+
