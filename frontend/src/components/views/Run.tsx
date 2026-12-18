@@ -695,9 +695,13 @@ function StartDialog({ c, onClose }: { c: CaseController; onClose: () => void })
               value={options.baseline}
               onChange={(e) => setOptions({ ...options, baseline: e.target.value as typeof options.baseline })}
             >
-              <option value="B2">B2 · CodeVouch</option>
-              <option value="B1">B1 · Compiler feedback</option>
-              <option value="B0">B0 · One-shot prompt</option>
+              <option value="B2">B2 · CodeVouch (live pipeline)</option>
+              <option value="B1" disabled>
+                B1 · Compiler feedback (benchmark CLI only)
+              </option>
+              <option value="B0" disabled>
+                B0 · One-shot prompt (benchmark CLI only)
+              </option>
             </select>
             <StatusNote feature="liveBaselineArm" />
             <StatusNote feature="vertexAi" />
