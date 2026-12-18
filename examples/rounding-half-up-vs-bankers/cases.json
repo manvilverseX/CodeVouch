@@ -1,0 +1,5 @@
+[
+  {"case_id": "ROUND-001", "stdin": "100.00 0.018000 1\n", "note": "exact = 0.005 (even hundredths=0)"},
+  {"case_id": "ROUND-002", "stdin": "300.00 0.018000 1\n", "note": "exact = 0.015 (odd hundredths=1)"},
+  {"case_id": "ROUND-003", "stdin": "500.00 0.018000 1\n", "note": "exact = 0.025 (even hundredths=2)"}
+]

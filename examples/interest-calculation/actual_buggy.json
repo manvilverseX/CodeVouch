@@ -1,0 +1,5 @@
+{
+  "INT-001": {"days": "00029", "interest": "15.89", "new_bal": "10015.89"},
+  "INT-002": {"days": "00000", "interest": "0.00", "new_bal": "5000.00"},
+  "INT-003-FUTURE-STMT": {"days": "-00005", "interest": "-5.00", "new_bal": "9995.00"}
+}

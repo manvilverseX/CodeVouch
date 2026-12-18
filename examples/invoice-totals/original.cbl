@@ -1,0 +1,14 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. INVOICE-EX.
+      * Original educational example (MIT License - CodeVouch).
+       DATA DIVISION.
+       WORKING-STORAGE SECTION.
+       01 WS-SUBTOTAL    PIC 9(9)V99 VALUE 100.00.
+       01 WS-TAX-RATE    PIC 9(2)V99 VALUE 8.25.
+       01 WS-TAX         PIC 9(9)V99 VALUE 0.
+       01 WS-TOTAL       PIC 9(9)V99 VALUE 0.
+       PROCEDURE DIVISION.
+           COMPUTE WS-TAX ROUNDED = WS-SUBTOTAL * (WS-TAX-RATE / 100)
+           COMPUTE WS-TOTAL = WS-SUBTOTAL + WS-TAX
+           DISPLAY WS-SUBTOTAL " " WS-TAX-RATE " " WS-TAX " " WS-TOTAL
+           STOP RUN.

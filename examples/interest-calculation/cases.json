@@ -1,0 +1,5 @@
+[
+  {"case_id": "INT-001", "stdin": "10000.00 0.020000 29\n", "as_of_date": "20260330", "last_stmt_date": "20260301"},
+  {"case_id": "INT-002", "stdin": "5000.00 0.045000 0\n", "as_of_date": "20260330", "last_stmt_date": "20260330"},
+  {"case_id": "INT-003-FUTURE-STMT", "stdin": "10000.00 0.036500 -5\n", "as_of_date": "20260301", "last_stmt_date": "20260306", "note": "Regression fixture: statement date after as_of_date"}
+]

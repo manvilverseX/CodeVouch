@@ -1,0 +1,16 @@
+version: 1
+name: fixed-width-correct
+mode: offline
+original:
+  language: cobol
+  source: ./original.cbl
+  recorded_output: ./expected.json
+translated:
+  language: java
+  source: ./Correct.java
+  recorded_output: ./actual_correct.json
+fixtures: ./cases.json
+comparison:
+  name: strict-v2
+  whitespace: preserve
+  record_width: 20

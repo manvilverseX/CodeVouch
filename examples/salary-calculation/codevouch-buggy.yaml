@@ -1,0 +1,13 @@
+version: 1
+name: salary-calc-truncation-bug
+mode: offline
+original:
+  language: cobol
+  source: ./original.cbl
+  recorded_output: ./expected.json
+translated:
+  language: java
+  source: ./Buggy.java
+  recorded_output: ./actual_buggy.json
+fixtures: ./cases.json
+comparison: strict-v2

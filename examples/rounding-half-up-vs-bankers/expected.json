@@ -1,0 +1,5 @@
+{
+  "ROUND-001": {"exact": "0.005", "rounded_interest": "0.01"},
+  "ROUND-002": {"exact": "0.015", "rounded_interest": "0.02"},
+  "ROUND-003": {"exact": "0.025", "rounded_interest": "0.03"}
+}

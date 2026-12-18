@@ -1,0 +1,129 @@
+"""Tests for declarative config safety, float rejection, and XSS-safe report generation."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from codevouch import (
+    CaseResult,
+    ComparisonStatus,
+    ConfigurationError,
+    ExitCode,
+    FieldDifference,
+    VerificationResult,
+    compare_outputs,
+    load_config,
+    render_report,
+)
+from codevouch.verification.engine import build_summary
+
+pytestmark = pytest.mark.offline
+
+
+def test_config_rejects_shell_command_keys(tmp_path: Path) -> None:
+    cfg_file = tmp_path / "codevouch.yaml"
+    cfg_file.write_text(
+        "version: 1\n"
+        "original:\n  language: cobol\n  source: a.cbl\n"
+        "translated:\n  language: java\n  source: B.java\n  command: rm -rf /\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigurationError) as exc:
+        load_config(cfg_file)
+    assert exc.value.code == "FORBIDDEN_CONFIG_KEY"
+
+
+def test_config_rejects_path_traversal(tmp_path: Path) -> None:
+    from codevouch.config import resolve_declared_path
+
+    sub = tmp_path / "proj"
+    sub.mkdir()
+    with pytest.raises(ConfigurationError) as exc:
+        resolve_declared_path(sub, "../secret.txt")
+    assert exc.value.code == "PATH_TRAVERSAL_REJECTED"
+
+
+def test_config_rejects_missing_and_malformed_files(tmp_path: Path) -> None:
+    with pytest.raises(ConfigurationError):
+        load_config(tmp_path / "missing.yaml")
+
+    bad = tmp_path / "bad.yaml"
+    bad.write_text(":::not-yaml:::\n  [", encoding="utf-8")
+    with pytest.raises(ConfigurationError):
+        load_config(bad)
+
+
+def test_compare_outputs_empty_suite_rejected(tmp_path: Path) -> None:
+    exp = tmp_path / "exp.json"
+    act = tmp_path / "act.json"
+    exp.write_text("{}", encoding="utf-8")
+    act.write_text("{}", encoding="utf-8")
+    with pytest.raises(ConfigurationError) as exc:
+        compare_outputs(exp, act)
+    assert exc.value.code == "EMPTY_TEST_SUITE"
+
+
+def test_compare_outputs_handles_paths_with_spaces(tmp_path: Path) -> None:
+    spaced = tmp_path / "dir with spaces"
+    spaced.mkdir()
+    exp = spaced / "expected out.json"
+    act = spaced / "actual out.json"
+    exp.write_text(json.dumps({"C1": {"amt": "10.00"}}), encoding="utf-8")
+    act.write_text(json.dumps({"C1": {"amt": "10.00"}}), encoding="utf-8")
+    res = compare_outputs(exp, act)
+    assert res.passed is True
+    assert res.exit_code == ExitCode.SUCCESS
+
+
+def test_summary_never_passes_on_empty_error_or_inconclusive() -> None:
+    assert build_summary([]).verdict == "INCONCLUSIVE"
+    assert build_summary([]).exit_code == int(ExitCode.INVALID_CONFIG)
+
+    err = build_summary([CaseResult(case_id="E1", status=ComparisonStatus.COMPILATION_ERROR, error_message="bad")])
+    assert err.verdict == "ERROR"
+    assert err.exit_code == int(ExitCode.EXECUTION_ERROR)
+
+    to = build_summary([CaseResult(case_id="T1", status=ComparisonStatus.TIMEOUT, error_message="timeout")])
+    assert to.verdict == "ERROR"
+    assert to.exit_code == int(ExitCode.EXECUTION_ERROR)
+
+    inc = build_summary([CaseResult(case_id="I1", status=ComparisonStatus.INCONCLUSIVE)])
+    assert inc.verdict == "INCONCLUSIVE"
+    assert inc.exit_code == int(ExitCode.MISMATCH)
+
+
+def test_html_report_escapes_untrusted_content() -> None:
+    xss = "<script>alert('xss')</script>"
+    diff = FieldDifference(
+        record=1,
+        field=xss,
+        status=ComparisonStatus.VALUE_MISMATCH,
+        expected="1.00",
+        actual=xss,
+        note=xss,
+    )
+    case = CaseResult(case_id=xss, status=ComparisonStatus.VALUE_MISMATCH, differences=[diff])
+    result = VerificationResult(name=xss, cases=[case], summary=build_summary([case]))
+
+    html_out = render_report(result, "html")
+    assert "<script>" not in html_out
+    assert "&lt;script&gt;alert(&#x27;xss&#x27;)&lt;/script&gt;" in html_out
+
+    md_out = render_report(result, "markdown")
+    assert "FAIL" in md_out
+
+    json_out = render_report(result, "json")
+    parsed = json.loads(json_out)
+    assert parsed["summary"]["verdict"] == "FAIL"
+
+    text_out = render_report(result, "text")
+    assert "Verdict: FAIL" in text_out
+
+
+def test_render_report_rejects_unknown_format() -> None:
+    res = VerificationResult()
+    with pytest.raises(ConfigurationError):
+        render_report(res, "pdf")

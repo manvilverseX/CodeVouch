@@ -1,0 +1,13 @@
+version: 1
+name: invoice-percent-policy-check
+mode: offline
+original:
+  language: cobol
+  source: ./original.cbl
+  recorded_output: ./expected.json
+translated:
+  language: java
+  source: ./PercentDiff.java
+  recorded_output: ./actual_percent.json
+fixtures: ./cases.json
+comparison: strict-v2

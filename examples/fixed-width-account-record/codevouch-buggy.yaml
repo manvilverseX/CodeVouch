@@ -1,0 +1,16 @@
+version: 1
+name: fixed-width-padding-bug
+mode: offline
+original:
+  language: cobol
+  source: ./original.cbl
+  recorded_output: ./expected.json
+translated:
+  language: java
+  source: ./Buggy.java
+  recorded_output: ./actual_buggy.json
+fixtures: ./cases.json
+comparison:
+  name: strict-v2
+  whitespace: preserve
+  record_width: 20
