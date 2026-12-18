@@ -7,7 +7,7 @@ Developers can verify custom batch COBOL/Java pairs declaratively via `codevouch
 ```yaml
 version: 1
 name: my-batch-program
-mode: offline          # or "local" (requires cobc + javac/java)
+mode: offline          # or "sandbox" ("local" aliases "sandbox"; requires Docker sandbox images)
 original:
   language: cobol
   source: ./original.cbl

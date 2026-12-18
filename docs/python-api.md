@@ -30,12 +30,12 @@ res = verify(
     actual_outputs="examples/rounding-half-up-vs-bankers/actual_correct.json",
 )
 
-# Mode B: local isolated compilation & execution (requires cobc + javac/java)
+# Mode B: isolated Docker sandbox compilation & execution (requires Docker sandbox images; never runs on host)
 # res = verify(
 #     original="examples/rounding-half-up-vs-bankers/original.cbl",
 #     translated="examples/rounding-half-up-vs-bankers/Correct.java",
 #     test_cases="examples/rounding-half-up-vs-bankers/cases.json",
-#     mode="local",
+#     mode="sandbox",
 # )
 ```
 

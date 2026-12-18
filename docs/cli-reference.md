@@ -21,7 +21,7 @@ A behavioural mismatch (`1`) is intentionally distinct from compilation/infrastr
 Prints package version (e.g., `codevouch 0.2.0`).
 
 ### `codevouch doctor [--format text|json]`
-Inspects Python version, Mode A dependencies, local `cobc`/`javac`/`java`, Docker availability, and optional AI SDKs.
+Inspects Python version, Mode A dependencies, Docker daemon & sandbox image readiness (`codevouch-sandbox-cobol`, `codevouch-sandbox-java`), and optional AI SDKs.
 
 ### `codevouch capabilities [--format text|json]`
 Displays the explicit supported/unsupported COBOL, Java, policy, and provider matrix.

@@ -114,6 +114,52 @@ def test_docker_sandbox_fails_safely_when_unavailable(tmp_path: Path, monkeypatc
     assert exc.value.code == "DOCKER_UNAVAILABLE"
 
 
+def test_oversized_execution_output_never_produces_pass() -> None:
+    from codevouch.verification.engine import _paired_items_to_case_results
+
+    executed = [
+        {
+            "case_id": "BIG-1",
+            "expected": "0.01\n",
+            "actual": "",
+            "orig_ok": True,
+            "trans_ok": False,
+            "trans_phase": "output_too_large",
+            "trans_error": "stdout exceeded 1000000 bytes limit; refusing to truncate and risk a false PASS.",
+            "duration_ms": 12,
+        }
+    ]
+    cases = _paired_items_to_case_results(executed, resolve_policy_strict())
+    assert len(cases) == 1
+    assert cases[0].status == ComparisonStatus.EXECUTION_ERROR
+    summary = build_summary(cases)
+    assert summary.verdict == "ERROR"
+    assert summary.exit_code == int(ExitCode.EXECUTION_ERROR)
+
+
+def resolve_policy_strict():
+    from codevouch import resolve_policy
+
+    return resolve_policy("strict-v2")
+
+
+def test_container_driver_rejects_oversized_stdout_without_truncating() -> None:
+    from codevouch.execution.docker_runner import _CONTAINER_DRIVER
+
+    assert "output_too_large" in _CONTAINER_DRIVER
+    assert "check_output_size" in _CONTAINER_DRIVER
+    assert "stdout\": clip(" not in _CONTAINER_DRIVER
+
+
+def test_docker_runner_sets_linux_nonroot_staging_dir_mode() -> None:
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[1] / "codevouch" / "execution" / "docker_runner.py"
+    text = src.read_text(encoding="utf-8")
+    assert "os.chmod(stage_dir, 0o755)" in text
+    assert "os.chmod(item, 0o444)" in text
+
+
 def test_config_rejects_missing_and_malformed_files(tmp_path: Path) -> None:
     with pytest.raises(ConfigurationError):
         load_config(tmp_path / "missing.yaml")

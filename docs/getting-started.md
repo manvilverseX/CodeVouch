@@ -7,7 +7,7 @@ This guide covers all three operating modes of CodeVouch on Windows PowerShell (
 | Mode | Required Tools | Cost |
 | :--- | :--- | :--- |
 | **Mode A (Offline)** | Python 3.11+ | Free |
-| **Mode B (Local / Docker)** | GnuCOBOL (`cobc`) + OpenJDK 17+ (`javac`/`java`), or Docker Desktop | Free |
+| **Mode B (Docker Sandbox)** | Docker Desktop + prebuilt `sandbox-cobol` & `sandbox-java` images (no host compilers needed) | Free |
 | **Mode C (AI-Assisted)** | Optional Gemini, OpenAI, or Anthropic API key | Billed by provider |
 
 ## Install From Local Source (Mode A)

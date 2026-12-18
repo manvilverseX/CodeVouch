@@ -97,6 +97,38 @@ jobs:
           /tmp/cv_clean/bin/codevouch doctor --format json
           /tmp/cv_clean/bin/codevouch verify --config "${GITHUB_WORKSPACE}/examples/rounding-half-up-vs-bankers/codevouch.yaml"
 
+  sandbox-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build isolated sandbox images
+        run: docker compose build sandbox-cobol sandbox-java
+
+      - name: Install codevouch package
+        run: pip install .
+
+      - name: Verify non-root Linux Docker sandbox execution (COBOL and Java)
+        run: |
+          codevouch doctor --format json
+          codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch.yaml --mode sandbox
+          set +e
+          codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch-buggy.yaml --mode sandbox
+          RC_R=$?
+          set -e
+          test "$RC_R" = "1"
+          codevouch verify --config examples/interest-calculation/codevouch.yaml --mode sandbox
+          set +e
+          codevouch verify --config examples/interest-calculation/codevouch-buggy.yaml --mode sandbox
+          RC_I=$?
+          set -e
+          test "$RC_I" = "1"
+
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 15

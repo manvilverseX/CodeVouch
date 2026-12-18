@@ -27,9 +27,9 @@ codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch-buggy.y
 - `ROUND-003` (`exact = 0.025`): expected `0.03`, buggy actual `0.02` (`VALUE_MISMATCH`, off-by-`0.01` note)
 - `ROUND-002` (`exact = 0.015`): both give `0.02` — showing why insufficient test cases miss rounding bugs.
 
-## Run With Local Compilers (Mode B, Optional)
+## Run Inside Isolated Docker Sandboxes (Mode B, Optional)
 
-If `cobc`, `javac`, and `java` are installed locally:
+If Docker and the sandbox images are available (`docker compose build sandbox-cobol sandbox-java`):
 ```powershell
-codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch-buggy.yaml --mode local
+codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch-buggy.yaml --mode sandbox
 ```

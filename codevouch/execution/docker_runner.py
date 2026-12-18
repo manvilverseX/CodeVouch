@@ -52,10 +52,13 @@ def emit(payload):
     sys.stdout.write(json.dumps(payload, ensure_ascii=False))
     sys.stdout.flush()
 
-def clip(s):
+def clip_diag(s):
     if len(s) > max_out:
-        return s[:max_out]
+        return s[:max_out] + "\n...[diagnostic truncated]"
     return s
+
+def check_output_size(s, limit):
+    return len(s.encode("utf-8")) <= limit
 
 shutil.copy2(in_dir / src_name, work / src_name)
 for cb in cfg.get("copybooks", []):
@@ -74,7 +77,7 @@ if lang == "cobol":
             cwd=work, capture_output=True, text=True, timeout=compile_timeout, check=False,
         )
     if proc.returncode != 0:
-        emit({"ok": False, "phase": "compile", "error": clip((proc.stderr or proc.stdout).strip())})
+        emit({"ok": False, "phase": "compile", "error": clip_diag((proc.stderr or proc.stdout).strip())})
         sys.exit(0)
     cmd_base = [str(exe)]
 elif lang == "java":
@@ -84,7 +87,7 @@ elif lang == "java":
         cwd=work, capture_output=True, text=True, timeout=compile_timeout, check=False,
     )
     if proc.returncode != 0:
-        emit({"ok": False, "phase": "compile", "error": clip((proc.stderr or proc.stdout).strip())})
+        emit({"ok": False, "phase": "compile", "error": clip_diag((proc.stderr or proc.stdout).strip())})
         sys.exit(0)
     cmd_base = ["java", "-Xmx256m", "-cp", str(work), class_name]
 else:
@@ -105,12 +108,18 @@ for case in cfg["cases"]:
         if r.returncode != 0:
             results.append({
                 "case_id": cid, "ok": False, "phase": "runtime",
-                "error": clip((r.stderr or r.stdout or f"exit {r.returncode}").strip()),
-                "stdout": clip(r.stdout), "duration_ms": ms,
+                "error": clip_diag((r.stderr or r.stdout or f"exit {r.returncode}").strip()),
+                "stdout": "", "duration_ms": ms,
+            })
+        elif not check_output_size(r.stdout, max_out):
+            results.append({
+                "case_id": cid, "ok": False, "phase": "output_too_large",
+                "error": f"stdout exceeded {max_out} bytes limit; refusing to truncate and risk a false PASS.",
+                "stdout": "", "duration_ms": ms,
             })
         else:
             results.append({
-                "case_id": cid, "ok": True, "stdout": clip(r.stdout), "duration_ms": ms,
+                "case_id": cid, "ok": True, "stdout": r.stdout, "duration_ms": ms,
             })
     except subprocess.TimeoutExpired:
         ms = int((time.perf_counter() - t0) * 1000)
@@ -233,7 +242,12 @@ def _run_language_in_container(
         }
         (stage_dir / "job.json").write_text(json.dumps(job_payload), encoding="utf-8")
         (stage_dir / "driver.py").write_text(_CONTAINER_DRIVER, encoding="utf-8")
-        # Ensure non-root UID 999 inside container can read mounted files on POSIX hosts.
+        # Ensure non-root UID 999 inside the container can traverse /in and read mounted files on Linux.
+        # Keep owner write bit (0o755) on stage_dir so TemporaryDirectory cleanup can unlink entries cleanly.
+        try:
+            os.chmod(stage_dir, 0o755)
+        except OSError:
+            pass
         for item in stage_dir.iterdir():
             try:
                 os.chmod(item, 0o444)

@@ -7,7 +7,7 @@ flowchart LR
   subgraph Core["codevouch/ (Standalone Python Package)"]
     CFG["config.py (declarative YAML/JSON)"]
     EX_A["execution/offline.py (Mode A)"]
-    EX_B["execution/local_runner.py (Mode B)"]
+    EX_B["execution/docker_runner.py (Mode B sandbox)"]
     CMP["comparison/engine.py (strict-v2 / legacy-v1)"]
     REP["reporting/renderers.py (JSON / MD / HTML)"]
     PRV["providers/ (Mock / Gemini / OpenAI / Anthropic)"]

@@ -7,7 +7,7 @@ CodeVouch is a behavioural verification framework for AI-generated legacy softwa
 - `codevouch/` — Reusable standalone Python package (`pydantic` + `pyyaml` only):
   - `comparison/` — Deterministic LLM-free comparison engine & versioned policies (`strict-v2` default, `decimal-normalized`, `legacy-v1`)
   - `verification/` — Public `verify()`, `verify_from_config()`, `compare_outputs()` API
-  - `execution/` — Mode A (offline recorded outputs) & Mode B (isolated local batch runners)
+  - `execution/` — Mode A (offline recorded outputs) & Mode B (hardened Docker sandbox runner; never executes user code on the host)
   - `reporting/` — JSON, text, Markdown, and XSS-escaped standalone HTML renderers
   - `providers/` — Optional AI adapters (`mock`, `gemini`, `openai`, `anthropic`) requiring explicit `allow_data_sharing=True`
   - `evaluation/` — Capability matrix and offline benchmark replay

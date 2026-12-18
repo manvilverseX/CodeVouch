@@ -45,7 +45,7 @@ codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch-buggy.y
 | Mode | What It Does | Requires | API Cost |
 | :--- | :--- | :--- | :--- |
 | **Mode A — Offline** | Deterministic output comparison (`strict-v2`, `decimal-normalized`, `legacy-v1`), 5 runnable examples, report generation, historical benchmark replay | Python 3.11+ (`pydantic`, `pyyaml`) | **$0** |
-| **Mode B — Execution** | Compiles and executes COBOL/Java pairs locally (`--mode local`) or via hardened Docker sandboxes (`VALENGN`, `INTCALC`) | Local `cobc` + `javac`/`java`, or Docker Compose | **$0** |
+| **Mode B — Execution** | Compiles and executes COBOL/Java pairs inside ephemeral hardened Docker sandboxes (`--mode sandbox`; `--mode local` aliases `sandbox`) — never on the host | Docker + sandbox images (`docker compose build sandbox-cobol sandbox-java`) | **$0** |
 | **Mode C — AI-Assisted** | Optional Stage 1 rule extraction, Stage 3 translation, and bounded 3-attempt repair (`gemini` default; optional `openai`/`anthropic` adapters) | Explicit API key + `allow_data_sharing=True` | Paid by user |
 
 ---
