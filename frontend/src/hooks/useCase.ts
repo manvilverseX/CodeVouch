@@ -123,19 +123,26 @@ export function useCase() {
   // Answers for a run that is no longer open are dropped.
   const openId = useRef<string | null>(null);
 
+  const selectedModule = useRef<SampleModuleId | null>(null);
+  const auditRequest = useRef(0);
+  const changeRequest = useRef(0);
+  const listRequest = useRef(0);
+
   const executing = executingSince !== null;
 
   const loadAudit = useCallback(
     async (runId: string, fault: FaultMode | null = null): Promise<AuditTrailResponse | null> => {
+      const request = ++auditRequest.current;
       setAuditState('loading');
       try {
         const trail = await getRunAudit(runId, undefined, { faultMode: fault });
-        if (openId.current !== runId) return null;
+        if (openId.current !== runId || request !== auditRequest.current) return null;
         setAudit(trail);
         setAuditState('ready');
         return trail;
       } catch (err) {
-        if (openId.current !== runId) return null;
+        if (openId.current !== runId || request !== auditRequest.current) return null;
+        setAudit(null);
         setAuditState('none');
         if (!(err instanceof ApiClientError && err.status === 404)) setError(toError('audit', err));
         return null;
@@ -145,14 +152,15 @@ export function useCase() {
   );
 
   const loadChanges = useCallback(async (runId: string, fault: FaultMode | null = null) => {
+    const request = ++changeRequest.current;
     setRefreshing(true);
     try {
       const next = (await listRunChanges(runId, { faultMode: fault })).changes ?? [];
-      if (openId.current === runId) setChanges(next);
+      if (openId.current === runId && request === changeRequest.current) setChanges(next);
     } catch (err) {
-      if (openId.current === runId) setError(toError('changes', err));
+      if (openId.current === runId && request === changeRequest.current) setError(toError('changes', err));
     } finally {
-      setRefreshing(false);
+      if (request === changeRequest.current) setRefreshing(false);
     }
   }, []);
 
@@ -184,39 +192,49 @@ export function useCase() {
   }, []);
 
   const refreshRuns = useCallback(async (): Promise<RunResponse[]> => {
+    const request = ++listRequest.current;
     setRunsState('loading');
     try {
       const fetched = await listRuns();
-      setRuns(fetched);
+      if (request !== listRequest.current) return [];
+      if (!inFlight.current && reviewing.current.size === 0) setRuns(fetched);
       setRunsState('ready');
       return fetched;
     } catch (err) {
+      if (request !== listRequest.current) return [];
       setRunsState('error');
       setError(toError('runs', err));
       return [];
     }
   }, []);
 
-  // Open the newest saved run, so every screen starts on real evidence.
+  // Restore saved evidence independently of the health check. Respect clicks during cold starts.
+  const restore = useCallback(() => {
+    setHealthChecked(false);
+    void getHealth().catch(() => null).then((result) => {
+      setHealth(result);
+      setHealthChecked(true);
+    });
+    void refreshRuns().then((saved) => {
+      if (openId.current !== null || inFlight.current) return;
+      const newest = selectedModule.current
+        ? newestFor(saved, selectedModule.current)
+        : newestFor(saved, 'VALENGN') ?? newestFor(saved, 'INTCALC');
+      if (newest) openRun(newest);
+    });
+  }, [refreshRuns, openRun]);
+
   const started = useRef(false);
   useEffect(() => {
     if (started.current) return;
     started.current = true;
-    void (async () => {
-      const [healthResult, saved] = await Promise.all([
-        getHealth().catch(() => null),
-        refreshRuns(),
-      ]);
-      setHealth(healthResult);
-      setHealthChecked(true);
-      const newest = newestFor(saved, 'VALENGN') ?? newestFor(saved, 'INTCALC');
-      if (newest && openId.current === null) openRun(newest);
-    })();
-  }, [refreshRuns, openRun]);
+    restore();
+  }, [restore]);
 
   const selectModule = useCallback(
     (next: SampleModuleId) => {
       if (inFlight.current || next === module) return;
+      selectedModule.current = next;
       setModule(next);
       const saved = newestFor(runs, next);
       if (saved) openRun(saved);
@@ -281,13 +299,22 @@ export function useCase() {
         await loadAudit(done.run.run_id, fault);
       } catch (err) {
         if (err instanceof ApiClientError) {
-          if (err.code === 'RUN_NOT_FOUND') setRun(null);
+          if (err.code === 'RUN_NOT_FOUND') {
+            openId.current = null;
+            setRun(null);
+            setChanges([]);
+            setRules([]);
+            setAudit(null);
+            setAuditState('idle');
+          }
           else if (openId.current) {
             // The backend saved the failure; show its record of the run, not a guess.
             const id = openId.current;
             const saved = await getRun(id).catch(() => null);
             if (saved && openId.current === id) {
               setRun(saved);
+              setRules(saved.rules ?? []);
+              setChanges(saved.changes ?? []);
               setRuns((prev) => prev.map((r) => (r.run_id === id ? saved : r)));
               await loadAudit(id);
             }
@@ -324,6 +351,7 @@ export function useCase() {
     async (faultOverride?: FaultMode | null) => {
       if (probing || inFlight.current) return;
       const fault = faultOverride === undefined ? faultMode : faultOverride;
+      setProbeResult(null);
       setProbing(true);
       setError(null);
       try {
@@ -356,6 +384,8 @@ export function useCase() {
             hasServerChanges
               ? res.changes!
               : list.map((c) => (c.change_id === changeId ? res.change : c));
+          ++changeRequest.current;
+          setRefreshing(false);
           setChanges((prev) => mergeChanges(prev));
           const patch = (r: RunResponse): RunResponse => {
             if (r.run_id !== runId) return r;
@@ -400,11 +430,11 @@ export function useCase() {
       }
       setError(null);
       if (error.source === 'probe') void probe(faultOverride);
-      else if (error.source === 'runs') void refreshRuns();
+      else if (error.source === 'runs') restore();
       else if (error.source === 'changes' && run) void loadChanges(run.run_id);
       else if (error.source === 'audit' && run) void loadAudit(run.run_id);
     },
-    [error, run, startRun, probe, refreshRuns, loadChanges, loadAudit],
+    [error, run, startRun, probe, restore, loadChanges, loadAudit],
   );
 
   const ownAudit = audit && run && audit.run_id === run.run_id ? audit : null;
