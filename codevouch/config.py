@@ -14,7 +14,20 @@ from codevouch.exceptions import ConfigurationError
 from codevouch.models import CodeVouchConfig, ComparisonPolicy
 
 MAX_CONFIG_BYTES = 1_000_000
+MAX_SOURCE_BYTES = 2_000_000
 _FORBIDDEN_KEYS = frozenset({"command", "cmd", "shell", "exec", "script", "run"})
+
+
+def check_file_size(path: Path, *, max_bytes: int = MAX_SOURCE_BYTES, label: str = "File") -> None:
+    """Reject non-regular files and files exceeding declared size limits."""
+    if not path.is_file():
+        raise ConfigurationError(f"{label} not found or not a regular file: {path}", code="FILE_NOT_FOUND")
+    size = path.stat().st_size
+    if size > max_bytes:
+        raise ConfigurationError(
+            f"{label} exceeds {max_bytes} bytes limit ({size} bytes): {path}",
+            code="FILE_TOO_LARGE",
+        )
 
 
 def _reject_forbidden_keys(data: Any, path: str = "config") -> None:
@@ -40,16 +53,26 @@ def resolve_declared_path(
     *,
     allow_outside_base: bool = False,
 ) -> Path:
-    """Resolve a path from config safely, rejecting path traversal by default."""
+    """Resolve a path from config safely, enforcing base-directory containment for ALL paths.
+
+    Both relative traversals (`../`) and absolute paths outside `base_dir` (as well as
+    symlinks resolving outside `base_dir` and null bytes) are rejected unless
+    `allow_outside_base=True` is explicitly passed by trusted code.
+    """
+    if "\x00" in raw_path or not raw_path.strip():
+        raise ConfigurationError(
+            f"Invalid configured path: {raw_path!r}.",
+            code="INVALID_CONFIG_PATH",
+        )
     candidate = Path(raw_path)
     resolved_base = base_dir.resolve()
     resolved = candidate.resolve() if candidate.is_absolute() else (resolved_base / candidate).resolve()
-    if not allow_outside_base and not candidate.is_absolute():
+    if not allow_outside_base:
         try:
             resolved.relative_to(resolved_base)
         except ValueError as exc:
             raise ConfigurationError(
-                f"Configured path {raw_path!r} escapes config directory {resolved_base}.",
+                f"Configured path {raw_path!r} resolves outside config directory {resolved_base}.",
                 code="PATH_TRAVERSAL_REJECTED",
             ) from exc
     return resolved

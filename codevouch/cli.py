@@ -14,6 +14,7 @@ from codevouch.config import load_config
 from codevouch.evaluation.capabilities import CAPABILITY_MATRIX, format_capabilities_text
 from codevouch.evaluation.replay import replay_benchmark
 from codevouch.exceptions import CodeVouchError, ConfigurationError, ExitCode
+from codevouch.execution.docker_runner import check_docker_sandbox_status
 from codevouch.execution.local_runner import detect_local_runners
 from codevouch.models import VerificationResult
 from codevouch.reporting.renderers import render_report
@@ -53,14 +54,15 @@ def _module_installed(mod_name: str) -> bool:
 
 def _cmd_doctor(args: argparse.Namespace) -> int:
     runners = detect_local_runners()
+    sb_status = check_docker_sandbox_status()
     info: dict[str, Any] = {
         "ok": True,
         "engine_version": ENGINE_VERSION,
         "python": platform.python_version(),
         "os": platform.platform(),
         "mode_a_offline_ready": _module_installed("pydantic") and _module_installed("yaml"),
-        "mode_b_local_cobol_ready": bool(runners["cobc"]),
-        "mode_b_local_java_ready": bool(runners["javac"] and runners["java"]),
+        "mode_b_sandbox_ready": bool(sb_status["docker_available"] and sb_status["cobol_image"] and sb_status["java_image"]),
+        "sandbox_status": sb_status,
         "docker_available": bool(runners["docker"]),
         "runners": runners,
         "optional_providers": {
@@ -70,7 +72,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         },
         "notes": [
             "Mode A (offline output comparison) requires no compilers, Docker, or AI API keys.",
-            "Mode B (local execution) requires cobc and javac/java on PATH or the repository Docker sandboxes.",
+            "Mode B (isolated execution) runs custom COBOL/Java strictly inside hardened Docker containers (never on the host).",
             "Mode C (AI generation) is optional and never invoked automatically.",
         ],
     }
@@ -80,9 +82,11 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         print(f"CodeVouch Doctor (v{ENGINE_VERSION})")
         print(f"  Python:            {info['python']} ({info['os']})")
         print(f"  Mode A (offline):  {'READY' if info['mode_a_offline_ready'] else 'MISSING DEPS'}")
-        print(f"  Mode B (COBOL):    {'READY (' + str(runners['cobc']) + ')' if runners['cobc'] else 'not found on PATH'}")
-        print(f"  Mode B (Java):     {'READY (' + str(runners['javac']) + ')' if info['mode_b_local_java_ready'] else 'not found on PATH'}")
-        print(f"  Docker:            {'available' if runners['docker'] else 'not found on PATH'}")
+        print(
+            "  Mode B (sandbox):  "
+            f"{'READY' if info['mode_b_sandbox_ready'] else 'UNAVAILABLE'} "
+            f"(docker={sb_status['docker_available']}, cobol_img={sb_status['cobol_image']}, java_img={sb_status['java_image']})"
+        )
         print(
             "  Optional AI SDKs:  "
             f"gemini={info['optional_providers']['gemini_sdk']} "
@@ -197,7 +201,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_ver = sub.add_parser("verify", help="Verify a program pair declared in codevouch.yaml.")
     p_ver.add_argument("--config", required=True, type=Path)
-    p_ver.add_argument("--mode", choices=["offline", "local"], default=None)
+    p_ver.add_argument("--mode", choices=["offline", "sandbox", "local"], default=None)
     p_ver.add_argument("--policy", default=None)
     p_ver.add_argument("--format", choices=["text", "json", "markdown", "html"], default="text")
     p_ver.add_argument("--output", type=Path, default=None)

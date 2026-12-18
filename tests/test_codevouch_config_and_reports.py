@@ -41,9 +41,77 @@ def test_config_rejects_path_traversal(tmp_path: Path) -> None:
 
     sub = tmp_path / "proj"
     sub.mkdir()
-    with pytest.raises(ConfigurationError) as exc:
-        resolve_declared_path(sub, "../secret.txt")
-    assert exc.value.code == "PATH_TRAVERSAL_REJECTED"
+    outside = tmp_path / "outside.txt"
+    outside.write_text("secret", encoding="utf-8")
+
+    # Relative traversal rejected.
+    with pytest.raises(ConfigurationError) as exc_rel:
+        resolve_declared_path(sub, "../outside.txt")
+    assert exc_rel.value.code == "PATH_TRAVERSAL_REJECTED"
+
+    # Absolute path outside base_dir MUST also be rejected.
+    with pytest.raises(ConfigurationError) as exc_abs:
+        resolve_declared_path(sub, str(outside.resolve()))
+    assert exc_abs.value.code == "PATH_TRAVERSAL_REJECTED"
+
+    # Absolute path INSIDE base_dir is allowed.
+    inside = sub / "ok.cbl"
+    inside.write_text("DISPLAY 1", encoding="utf-8")
+    assert resolve_declared_path(sub, str(inside.resolve())) == inside.resolve()
+
+    # Null byte and blank paths rejected.
+    with pytest.raises(ConfigurationError) as exc_nul:
+        resolve_declared_path(sub, "ok.cbl\x00.txt")
+    assert exc_nul.value.code == "INVALID_CONFIG_PATH"
+
+    # Symlink escape rejected (when OS permits creating symlinks without elevation).
+    link = sub / "link.txt"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pass
+    else:
+        with pytest.raises(ConfigurationError) as exc_sym:
+            resolve_declared_path(sub, "link.txt")
+        assert exc_sym.value.code == "PATH_TRAVERSAL_REJECTED"
+
+
+def test_file_size_limits_enforced(tmp_path: Path) -> None:
+    from codevouch.config import MAX_CONFIG_BYTES, MAX_SOURCE_BYTES, check_file_size
+
+    big_src = tmp_path / "big.cbl"
+    big_src.write_bytes(b"A" * (MAX_SOURCE_BYTES + 1))
+    with pytest.raises(ConfigurationError) as exc_src:
+        check_file_size(big_src, max_bytes=MAX_SOURCE_BYTES, label="Original source")
+    assert exc_src.value.code == "FILE_TOO_LARGE"
+
+    big_cfg = tmp_path / "codevouch.yaml"
+    big_cfg.write_bytes(b"a: 1\n" * ((MAX_CONFIG_BYTES // 5) + 5))
+    with pytest.raises(ConfigurationError) as exc_cfg:
+        load_config(big_cfg)
+    assert exc_cfg.value.code == "CONFIG_TOO_LARGE"
+
+
+def test_docker_sandbox_fails_safely_when_unavailable(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from codevouch.exceptions import UnsupportedProgramError
+    from codevouch.execution import docker_runner
+
+    src = tmp_path / "a.cbl"
+    src.write_text("STOP RUN.", encoding="utf-8")
+    java = tmp_path / "A.java"
+    java.write_text("public class A { public static void main(String[] a) {} }", encoding="utf-8")
+
+    # Simulate Docker missing from PATH -> must fail safely, NEVER execute on host.
+    monkeypatch.setattr(docker_runner.shutil, "which", lambda _name: None)
+    with pytest.raises(UnsupportedProgramError) as exc:
+        docker_runner.execute_pair_in_sandbox(
+            original_language="cobol",
+            original_source=src,
+            translated_language="java",
+            translated_source=java,
+            cases=[{"case_id": "C1", "stdin": ""}],
+        )
+    assert exc.value.code == "DOCKER_UNAVAILABLE"
 
 
 def test_config_rejects_missing_and_malformed_files(tmp_path: Path) -> None:

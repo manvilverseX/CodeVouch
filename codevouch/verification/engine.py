@@ -9,15 +9,15 @@ from typing import Any
 
 from codevouch.comparison.engine import compare_case
 from codevouch.comparison.policies import resolve_policy
-from codevouch.config import load_config, resolve_declared_path
+from codevouch.config import MAX_SOURCE_BYTES, check_file_size, load_config, resolve_declared_path
 from codevouch.exceptions import (
     ConfigurationError,
     ExecutionError,
     TimeoutExecutionError,
     UnsupportedProgramError,
 )
-from codevouch.execution.local_runner import SUPPORTED_LANGUAGES, execute_pair_locally
-from codevouch.execution.offline import load_json_or_text, normalize_case_outputs
+from codevouch.execution.docker_runner import SUPPORTED_LANGUAGES, execute_pair_in_sandbox
+from codevouch.execution.offline import MAX_DATA_BYTES, load_json_or_text, normalize_case_outputs
 from codevouch.models import (
     CaseResult,
     ComparisonPolicy,
@@ -179,6 +179,32 @@ def compare_outputs(
     )
 
 
+def _paired_items_to_case_results(
+    executed: list[dict[str, Any]],
+    policy: ComparisonPolicy,
+) -> list[CaseResult]:
+    cases: list[CaseResult] = []
+    for item in executed:
+        cid = item["case_id"]
+        dur = int(item.get("duration_ms", 0))
+        if not item.get("orig_ok", True):
+            status = ComparisonStatus.TIMEOUT if item.get("orig_phase") == "timeout" else ComparisonStatus.EXECUTION_ERROR
+            cases.append(CaseResult(case_id=cid, status=status, error_message=f"original: {item.get('orig_error')}", duration_ms=dur))
+            continue
+        if not item.get("trans_ok", True):
+            status = ComparisonStatus.TIMEOUT if item.get("trans_phase") == "timeout" else ComparisonStatus.EXECUTION_ERROR
+            cases.append(CaseResult(case_id=cid, status=status, error_message=f"translated: {item.get('trans_error')}", duration_ms=dur))
+            continue
+        cases.append(compare_case(cid, item["expected"], item["actual"], policy=policy, duration_ms=dur))
+    return cases
+
+
+_SANDBOX_LIMITATIONS = [
+    "Behavioural agreement applies only to the evaluated test cases and does not establish mathematical equivalence across all inputs.",
+    "Mode B compiled and executed both programs inside ephemeral isolated Docker containers (--network none, --read-only, --cap-drop ALL, --memory 512m, --pids-limit 128, non-root).",
+]
+
+
 def verify_from_config(
     config_path: str | Path,
     *,
@@ -188,9 +214,9 @@ def verify_from_config(
     """Verify a COBOL/Java pair declaratively from `codevouch.yaml`."""
     cfg, base_dir = load_config(config_path)
     mode = (mode_override or cfg.mode).strip().lower()
-    if mode not in ("offline", "local"):
+    if mode not in ("offline", "sandbox", "local"):
         raise UnsupportedProgramError(
-            f"Unsupported verification mode {mode!r}. Supported: offline, local.",
+            f"Unsupported verification mode {mode!r}. Supported: offline, sandbox (local aliases sandbox).",
             code="UNSUPPORTED_MODE",
         )
 
@@ -199,14 +225,10 @@ def verify_from_config(
     trans_path = resolve_declared_path(base_dir, cfg.translated.source)
 
     source_hashes: dict[str, str] = {}
-    if orig_path.is_file():
-        source_hashes[f"original:{orig_path.name}"] = sha256_file(orig_path)
-    else:
-        raise ConfigurationError(f"Original source file not found: {orig_path}", code="SOURCE_NOT_FOUND")
-    if trans_path.is_file():
-        source_hashes[f"translated:{trans_path.name}"] = sha256_file(trans_path)
-    else:
-        raise ConfigurationError(f"Translated source file not found: {trans_path}", code="SOURCE_NOT_FOUND")
+    check_file_size(orig_path, max_bytes=MAX_SOURCE_BYTES, label="Original source")
+    source_hashes[f"original:{orig_path.name}"] = sha256_file(orig_path)
+    check_file_size(trans_path, max_bytes=MAX_SOURCE_BYTES, label="Translated source")
+    source_hashes[f"translated:{trans_path.name}"] = sha256_file(trans_path)
 
     orig_lang = cfg.original.language.strip().lower()
     trans_lang = cfg.translated.language.strip().lower()
@@ -219,8 +241,7 @@ def verify_from_config(
     copybook_paths: list[Path] = []
     for cb in cfg.original.copybooks:
         cb_p = resolve_declared_path(base_dir, cb)
-        if not cb_p.is_file():
-            raise ConfigurationError(f"Copybook file not found: {cb_p}", code="COPYBOOK_NOT_FOUND")
+        check_file_size(cb_p, max_bytes=MAX_SOURCE_BYTES, label="Copybook")
         copybook_paths.append(cb_p)
         source_hashes[f"copybook:{cb_p.name}"] = sha256_file(cb_p)
 
@@ -237,6 +258,8 @@ def verify_from_config(
             )
         exp_path = resolve_declared_path(base_dir, exp_raw)
         act_path = resolve_declared_path(base_dir, act_raw)
+        check_file_size(exp_path, max_bytes=MAX_DATA_BYTES, label="Expected outputs")
+        check_file_size(act_path, max_bytes=MAX_DATA_BYTES, label="Actual outputs")
         res = compare_outputs(
             exp_path,
             act_path,
@@ -249,13 +272,15 @@ def verify_from_config(
         if cfg.fixtures:
             fx_path = resolve_declared_path(base_dir, cfg.fixtures)
             if fx_path.is_file():
+                check_file_size(fx_path, max_bytes=MAX_DATA_BYTES, label="Fixtures")
                 hashes[f"fixtures:{fx_path.name}"] = sha256_file(fx_path)
         return res.model_copy(update={"source_hashes": source_hashes, "input_hashes": hashes})
 
-    # MODE B: Local isolated execution.
+    # MODE B: Hardened Docker sandbox execution (never runs source code on the host).
     if not cfg.fixtures:
-        raise ConfigurationError("Local mode requires 'fixtures' path in codevouch.yaml.", code="FIXTURES_REQUIRED")
+        raise ConfigurationError("Sandbox mode requires 'fixtures' path in codevouch.yaml.", code="FIXTURES_REQUIRED")
     fx_path = resolve_declared_path(base_dir, cfg.fixtures)
+    check_file_size(fx_path, max_bytes=MAX_DATA_BYTES, label="Fixtures")
     fx_data = load_json_or_text(fx_path, reject_floats=True)
     if isinstance(fx_data, dict) and isinstance(fx_data.get("cases"), list):
         raw_cases = fx_data["cases"]
@@ -268,7 +293,7 @@ def verify_from_config(
 
     input_hashes = {f"fixtures:{fx_path.name}": sha256_file(fx_path)}
     try:
-        executed = execute_pair_locally(
+        executed = execute_pair_in_sandbox(
             original_language=orig_lang,
             original_source=orig_path,
             translated_language=trans_lang,
@@ -287,7 +312,7 @@ def verify_from_config(
         return VerificationResult(
             name=name,
             engine_version=ENGINE_VERSION,
-            mode="local",
+            mode="sandbox",
             original_language=orig_lang,
             translated_language=trans_lang,
             policy=pol,
@@ -295,6 +320,7 @@ def verify_from_config(
             input_hashes=input_hashes,
             cases=[err_case],
             summary=build_summary([err_case]),
+            limitations=list(_SANDBOX_LIMITATIONS),
             environment={"python": platform.python_version(), "os": platform.system()},
         )
     except ExecutionError as exc:
@@ -307,7 +333,7 @@ def verify_from_config(
         return VerificationResult(
             name=name,
             engine_version=ENGINE_VERSION,
-            mode="local",
+            mode="sandbox",
             original_language=orig_lang,
             translated_language=trans_lang,
             policy=pol,
@@ -315,17 +341,15 @@ def verify_from_config(
             input_hashes=input_hashes,
             cases=[err_case],
             summary=build_summary([err_case]),
+            limitations=list(_SANDBOX_LIMITATIONS),
             environment={"python": platform.python_version(), "os": platform.system()},
         )
 
-    cases = [
-        compare_case(item["case_id"], item["expected"], item["actual"], policy=pol, duration_ms=item["duration_ms"])
-        for item in executed
-    ]
+    cases = _paired_items_to_case_results(executed, pol)
     return VerificationResult(
         name=name,
         engine_version=ENGINE_VERSION,
-        mode="local",
+        mode="sandbox",
         original_language=orig_lang,
         translated_language=trans_lang,
         policy=pol,
@@ -333,6 +357,7 @@ def verify_from_config(
         input_hashes=input_hashes,
         cases=cases,
         summary=build_summary(cases),
+        limitations=list(_SANDBOX_LIMITATIONS),
         environment={"python": platform.python_version(), "os": platform.system()},
     )
 
@@ -362,10 +387,8 @@ def verify(
     """
     orig_path = Path(original)
     trans_path = Path(translated)
-    if not orig_path.is_file():
-        raise ConfigurationError(f"Original source file not found: {orig_path}", code="SOURCE_NOT_FOUND")
-    if not trans_path.is_file():
-        raise ConfigurationError(f"Translated source file not found: {trans_path}", code="SOURCE_NOT_FOUND")
+    check_file_size(orig_path, max_bytes=MAX_SOURCE_BYTES, label="Original source")
+    check_file_size(trans_path, max_bytes=MAX_SOURCE_BYTES, label="Translated source")
 
     source_hashes = {
         f"original:{orig_path.name}": sha256_file(orig_path),
@@ -390,16 +413,17 @@ def verify(
         )
         return res.model_copy(update={"source_hashes": source_hashes})
 
-    if mode != "local":
+    if mode not in ("sandbox", "local"):
         raise UnsupportedProgramError(
-            f"Unsupported verify() mode {mode!r}. Supported: offline, local.",
+            f"Unsupported verify() mode {mode!r}. Supported: offline, sandbox (local aliases sandbox).",
             code="UNSUPPORTED_MODE",
         )
 
     if test_cases is None:
-        raise ConfigurationError("Local verify() requires test_cases.", code="FIXTURES_REQUIRED")
+        raise ConfigurationError("Sandbox verify() requires test_cases.", code="FIXTURES_REQUIRED")
     if isinstance(test_cases, (str, Path)):
         fx_path = Path(test_cases)
+        check_file_size(fx_path, max_bytes=MAX_DATA_BYTES, label="Fixtures")
         fx_data = load_json_or_text(fx_path, reject_floats=True)
         input_hashes = {f"fixtures:{fx_path.name}": sha256_file(fx_path)}
     else:
@@ -417,12 +441,11 @@ def verify(
 
     cb_paths = [Path(p) for p in (copybooks or [])]
     for cb in cb_paths:
-        if not cb.is_file():
-            raise ConfigurationError(f"Copybook file not found: {cb}", code="COPYBOOK_NOT_FOUND")
+        check_file_size(cb, max_bytes=MAX_SOURCE_BYTES, label="Copybook")
         source_hashes[f"copybook:{cb.name}"] = sha256_file(cb)
 
     try:
-        executed = execute_pair_locally(
+        executed = execute_pair_in_sandbox(
             original_language=original_language,
             original_source=orig_path,
             translated_language=translated_language,
@@ -437,7 +460,7 @@ def verify(
         return VerificationResult(
             name=run_name,
             engine_version=ENGINE_VERSION,
-            mode="local",
+            mode="sandbox",
             original_language=original_language,
             translated_language=translated_language,
             policy=pol,
@@ -445,6 +468,7 @@ def verify(
             input_hashes=input_hashes,
             cases=[err_case],
             summary=build_summary([err_case]),
+            limitations=list(_SANDBOX_LIMITATIONS),
             environment={"python": platform.python_version(), "os": platform.system()},
         )
     except ExecutionError as exc:
@@ -453,7 +477,7 @@ def verify(
         return VerificationResult(
             name=run_name,
             engine_version=ENGINE_VERSION,
-            mode="local",
+            mode="sandbox",
             original_language=original_language,
             translated_language=translated_language,
             policy=pol,
@@ -461,17 +485,15 @@ def verify(
             input_hashes=input_hashes,
             cases=[err_case],
             summary=build_summary([err_case]),
+            limitations=list(_SANDBOX_LIMITATIONS),
             environment={"python": platform.python_version(), "os": platform.system()},
         )
 
-    cases = [
-        compare_case(item["case_id"], item["expected"], item["actual"], policy=pol, duration_ms=item["duration_ms"])
-        for item in executed
-    ]
+    cases = _paired_items_to_case_results(executed, pol)
     return VerificationResult(
         name=run_name,
         engine_version=ENGINE_VERSION,
-        mode="local",
+        mode="sandbox",
         original_language=original_language,
         translated_language=translated_language,
         policy=pol,
@@ -479,5 +501,6 @@ def verify(
         input_hashes=input_hashes,
         cases=cases,
         summary=build_summary(cases),
+        limitations=list(_SANDBOX_LIMITATIONS),
         environment={"python": platform.python_version(), "os": platform.system()},
     )

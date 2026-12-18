@@ -155,7 +155,7 @@ class CodeVouchConfig(BaseModel):
 
     version: Literal[1] = 1
     name: str | None = None
-    mode: Literal["offline", "local"] = "offline"
+    mode: Literal["offline", "sandbox", "local"] = "offline"
     original: ProgramConfig
     translated: ProgramConfig
     fixtures: str | None = None

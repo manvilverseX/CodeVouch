@@ -9,7 +9,7 @@
        01 WS-RATE          PIC 9(1)V9(6) VALUE 0.
        01 WS-DAYS          PIC 9(5) VALUE 0.
        01 WS-INTEREST      PIC 9(9)V99 VALUE 0.
-       01 WS-OUT           PIC 9(9).99 VALUE 0.
+       01 WS-OUT           PIC Z(8)9.99 VALUE 0.
        PROCEDURE DIVISION.
            ACCEPT WS-LINE FROM SYSIN
            UNSTRING WS-LINE DELIMITED BY ALL SPACE

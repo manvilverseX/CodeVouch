@@ -32,8 +32,8 @@ Validates a declarative `codevouch.yaml` or JSON configuration file without exec
 ### `codevouch compare --expected <file> --actual <file> [--policy <name>] [--name <label>] [--format text|json|markdown|html] [--output <file>]`
 Mode A comparison of recorded expected vs actual JSON or plain-text files.
 
-### `codevouch verify --config <codevouch.yaml> [--mode offline|local] [--policy <name>] [--format text|json|markdown|html] [--output <file>]`
-Runs verification declaratively from `codevouch.yaml`.
+### `codevouch verify --config <codevouch.yaml> [--mode offline|sandbox|local] [--policy <name>] [--format text|json|markdown|html] [--output <file>]`
+Runs verification declaratively from `codevouch.yaml`. `offline` compares recorded outputs (`mode="offline"`). `sandbox` (`local` aliases `sandbox`) compiles and runs both programs inside isolated ephemeral Docker containers (`mode="sandbox"`, never on the host).
 
 ### `codevouch benchmark --replay [--runs-dir <dir>] [--format text|json|markdown] [--output <file>]`
 Recomputes historical benchmark tables strictly offline from JSONL files. Refuses live runs in the zero-cost CLI.

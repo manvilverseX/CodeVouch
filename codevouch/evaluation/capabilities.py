@@ -15,19 +15,12 @@ CAPABILITY_MATRIX: dict[str, Any] = {
             "requires_ai_key": False,
             "status": "supported",
         },
-        "mode_b_local": {
-            "name": "Local isolated batch execution",
-            "requires_docker": False,
-            "requires_compilers": True,
-            "requires_ai_key": False,
-            "status": "supported_when_compilers_installed",
-        },
         "mode_b_sandbox": {
-            "name": "Docker sandbox verification (VALENGN/INTCALC)",
+            "name": "Isolated Docker sandbox execution (custom COBOL/Java & VALENGN/INTCALC)",
             "requires_docker": True,
             "requires_compilers": False,
             "requires_ai_key": False,
-            "status": "supported_in_repository_compose",
+            "status": "supported_when_docker_images_present",
         },
         "mode_c_ai": {
             "name": "Optional AI-assisted rule extraction, translation, and repair",
