@@ -11,7 +11,7 @@ Core verification (`codevouch/`) requires **no AI provider**. Providers are opti
 | `openai` | `pip install -e ".[openai]"` | `openai` Responses API (lazy import) | **Adapter contract-tested with mocks only (unverified live)** |
 | `anthropic` | `pip install -e ".[anthropic]"` | `anthropic` Messages API (lazy import) | **Adapter contract-tested with mocks only (unverified live)** |
 
-## Safety & Transparency Guarantees
+## Safety & Transparency Safeguards
 
 - **Explicit data sharing:** Cloud adapters refuse to send source code unless `allow_data_sharing=True` is passed explicitly.
 - **No silent fallback:** `get_provider(name)` instantiates only the requested provider.
