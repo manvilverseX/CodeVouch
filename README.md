@@ -2,6 +2,8 @@
 
 **Behavioural verification framework for AI-generated legacy software modernisation (COBOL → Java).**
 
+**Live demo:** https://codevouch.vercel.app *(saved runs open without a key; a new live run needs your own Gemini API key; first load can take about 10 seconds while the server wakes up)*
+
 When an AI model translates COBOL to Java, the result often compiles cleanly while silently changing rounding, sign handling, decimal scale, or fixed-width padding. CodeVouch compares observable behaviour on identical inputs, reports structured field-level discrepancies, supports local and Docker-isolated execution, and keeps a tamper-evident human-review ledger.
 
 - **Status:** Alpha (`0.2.0`) · **License:** [MIT](LICENSE) · **Python:** `>=3.11` · **Modes:** Offline (zero cost), Local Runner, Docker Sandbox, Optional AI

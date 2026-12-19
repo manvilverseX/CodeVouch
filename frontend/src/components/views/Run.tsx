@@ -114,11 +114,11 @@ export default function Run({
     lines.push([10300, '› stage3 translate to Java, compile, compare']);
     if (repairs > 0) lines.push([11400, `${escalated ? '✕' : '›'} ${plural(repairs, 'repair attempt')} of 3 used`]);
     if (facts.repairCaseIds.length > 0)
-      lines.push([13600, `${repairScore.ok === repairScore.total ? '✓' : '!'} repair set ${repairScore.ok}/${repairScore.total}`]);
+      lines.push([13600, `${repairScore.total > 0 && repairScore.ok === repairScore.total ? '✓' : '!'} repair set ${repairScore.ok}/${repairScore.total}`]);
     lines.push([
       14600,
       heldout.total === 0
-        ? '! Java was not compared with COBOL'
+        ? '! No comparison results for the selected inputs'
         : `${heldout.ok === heldout.total ? '✓' : '!'} ${scored ? 'held-out' : 'all inputs'} ${heldout.ok}/${heldout.total} match`,
     ]);
     return lines.sort((a, b) => a[0] - b[0]);
@@ -340,21 +340,21 @@ export default function Run({
               {t >= 14600 &&
                 (heldout.total === 0 ? (
                   <p className="c-ash" style={{ marginTop: 22 }}>
-                    Java was not compared with COBOL in this run, so there is no parity to report.
+                    No comparison results are available for {scored ? 'the held-out inputs' : 'this run'}.
                   </p>
                 ) : (
                   <motion.div initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} style={{ marginTop: 22 }}>
                     <div className="t-tag">Observed parity · {scored ? 'held-out inputs' : 'all inputs'}</div>
                     <div className="t-huge" style={{ lineHeight: 0.85, marginTop: 6 }}>
                       <span className={heldout.ok === heldout.total ? 'c-ph' : 'c-so'}>
-                        <Count to={heldout.ok} />
+                        {heldout.ok}
                       </span>
                       <span className="outline">/{heldout.total}</span>
                     </div>
                     <div className="t-note" style={{ fontSize: 17, marginTop: 6 }}>
                       {facts.diffs.length > 0
                         ? `${plural(facts.diffs.length, 'difference')} across all inputs, ${facts.diffs.filter((d) => d.legacy_source).length} traced to a COBOL line.`
-                        : `No difference on any of the ${parityScore(facts.parity).total} inputs compared. A reviewer still decides.`}
+                        : `${parityScore(facts.parity).ok}/${parityScore(facts.parity).total} compared inputs matched overall. Inspect Trace for individual verdicts.`}
                     </div>
                   </motion.div>
                 ))}
@@ -685,15 +685,14 @@ function StartDialog({ c, onClose }: { c: CaseController; onClose: () => void })
           </label>
           <div style={{ paddingTop: 14 }}>
             <label className="t-tag" htmlFor="arm">
-              Arm label
+              Live pipeline
             </label>
             <br />
             <select
               id="arm"
               className="field"
               style={{ marginTop: 8 }}
-              value={options.baseline}
-              onChange={(e) => setOptions({ ...options, baseline: e.target.value as typeof options.baseline })}
+              disabled value="B2"
             >
               <option value="B2">B2 · CodeVouch (live pipeline)</option>
               <option value="B1" disabled>

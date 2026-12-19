@@ -111,7 +111,7 @@ export default function Intake({ c, onOpen }: { c: CaseController; onOpen: () =>
             transition={{ delay: 0.9 }}
           >
             CodeVouch reads legacy COBOL, locks in how it <em>actually</em> behaves, translates it, and shows a
-            reviewer every diverging record down to its 1-based source line, before anyone signs off.
+            reviewer where outputs differ, with COBOL source lines when available.
           </motion.p>
 
           <div>
@@ -183,7 +183,7 @@ export default function Intake({ c, onOpen }: { c: CaseController; onOpen: () =>
           { n: '3', l: 'Stages in the evidence chain', s: 'Understand · Lock in · Translate' },
           { n: '≤3', l: 'Repair attempts per issue', s: 'Repair set only · reverts on regression' },
           { n: 'B0·B1·B2', l: 'Fair baseline ladder', s: 'Same inputs, same retry budget' },
-          { n: '1:1', l: 'Line-level traceability', s: '1-based physical lines, static + runtime' },
+          { n: 'COBOL', l: 'Line-level references', s: 'Source links where available' },
         ].map((s, i) => (
           <motion.div key={s.l} initial={{ opacity: 0, y: 30 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 1.4 + i * 0.08 }}>
             <div className="n breathe">{s.n}</div>

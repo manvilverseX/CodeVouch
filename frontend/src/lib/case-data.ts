@@ -87,7 +87,7 @@ function missedPrediction(raw: unknown): MissedPrediction | null {
   };
 }
 
-/** Everything the screens show about a run, read only from what the backend returned. */
+/** De-duplicate run parity records across change units. A run-level snapshot takes precedence. */
 export function dedupeParity(changes: ChangeUnit[], fallback?: RunResponse['parity_results']): ParityResult[] {
   if (fallback && fallback.length > 0) return fallback;
   const seen = new Set<string>();
@@ -104,13 +104,14 @@ export function dedupeParity(changes: ChangeUnit[], fallback?: RunResponse['pari
   return out;
 }
 
+/** Everything the screens show about a run, read only from what the backend returned. */
 export function readCase(
   run: RunResponse | null,
   changes: ChangeUnit[],
   audit: AuditTrailResponse | null,
 ): CaseFacts {
   const events = audit?.events ?? [];
-  const event = (type: string) => events.find((e) => e.event_type === type);
+  const event = (type: string) => events.filter((e) => e.event_type === type).pop();
   const s2 = event('stage2_completed')?.payload;
   const s3 = event('stage3_completed')?.payload;
 
@@ -169,9 +170,18 @@ export function readCase(
 export function parityScore(parity: ParityResult[], only?: string[]): { ok: number; total: number } {
   const wanted = only ? new Set(only) : null;
   const byCase = new Map<string, boolean>();
+  const skipped = new Set<string>();
   for (const p of parity) {
-    if (p.verdict === 'skipped' || (wanted && !wanted.has(p.case_id))) continue;
-    byCase.set(p.case_id, (byCase.get(p.case_id) ?? true) && p.verdict === 'match');
+    if (wanted && !wanted.has(p.case_id)) continue;
+    if (p.verdict === 'skipped') {
+      // A partial channel comparison cannot establish a complete match.
+      skipped.add(p.case_id);
+      continue;
+    }
+    byCase.set(p.case_id, (byCase.get(p.case_id) ?? true) && p.verdict === 'match' && !p.diffs?.length);
+  }
+  for (const id of Array.from(skipped)) {
+    if (byCase.has(id)) byCase.set(id, false);
   }
   return { ok: Array.from(byCase.values()).filter(Boolean).length, total: byCase.size };
 }
