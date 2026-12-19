@@ -188,7 +188,9 @@ def test_vertex_ai_fails_closed_when_project_id_missing(monkeypatch: pytest.Monk
     assert exc_info.value.code == "VERTEX_PROJECT_MISSING"
 
 
-def test_served_model_and_attempts_are_recorded_when_the_provider_redirects() -> None:
+def test_served_model_and_attempts_are_recorded_when_the_provider_redirects(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GEMINI_MODEL_STAGE1", "gemini-2.5-flash")
+
     class Response:
         text = "ok"
         model_version = "gemini-3.5-flash-lite"
