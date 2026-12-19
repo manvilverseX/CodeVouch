@@ -1,0 +1,15 @@
+version: 1
+name: rounding-half-up-correct
+mode: offline
+original:
+  language: cobol
+  source: ./original.cbl
+  recorded_output: ./expected.json
+translated:
+  language: java
+  source: ./Correct.java
+  recorded_output: ./actual_correct.json
+fixtures: ./cases.json
+comparison: strict-v2
+report:
+  format: text

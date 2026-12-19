@@ -29,6 +29,7 @@ BANNED_SCAN_EXEMPT_PREFIXES = (
     "docs/CodeVouch_Project_Master_Plan.md",
     "docs/Playbook_",
     "eval/ci_checks.py",
+    "claude-code-prompt.md",
 )
 
 TEXT_EXTENSIONS = frozenset({

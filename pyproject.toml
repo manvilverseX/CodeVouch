@@ -1,0 +1,101 @@
+[build-system]
+requires = ["setuptools>=69.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "codevouch"
+version = "0.2.0"
+description = "Behavioural verification framework for AI-generated legacy software modernisation (COBOL to Java)."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.11"
+authors = [
+  { name = "Manvil G. Shetty" },
+]
+keywords = ["cobol", "java", "modernisation", "verification", "legacy", "testing", "llm"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Software Development :: Testing",
+  "Topic :: Software Development :: Quality Assurance",
+]
+dependencies = [
+  "pydantic>=2.0",
+  "pyyaml>=6.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/manvilverseX/CodeVouch"
+Repository = "https://github.com/manvilverseX/CodeVouch"
+Issues = "https://github.com/manvilverseX/CodeVouch/issues"
+Documentation = "https://github.com/manvilverseX/CodeVouch/tree/main/docs"
+
+[project.scripts]
+codevouch = "codevouch.cli:main"
+
+[project.optional-dependencies]
+test = [
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+]
+dev = [
+  "build>=1.2",
+  "mypy>=1.11",
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+  "ruff>=0.6",
+]
+web = [
+  "alembic==1.20.1",
+  "fastapi==0.165.2",
+  "httpx==0.29.0",
+  "psycopg[binary]==3.3.10",
+  "sqlalchemy==2.1.10",
+  "uvicorn[standard]==0.56.0",
+]
+gemini = [
+  "google-genai>=1.0",
+]
+openai = [
+  "openai>=1.50",
+]
+anthropic = [
+  "anthropic>=0.40",
+]
+reporting = []
+all = [
+  "codevouch[dev,web,gemini,openai,anthropic]",
+]
+
+[tool.setuptools.packages.find]
+include = ["codevouch*"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests", "backend/audit/tests", "eval/tests", "tests"]
+markers = [
+  "offline: zero-cost tests requiring no Docker, compilers, or AI keys",
+  "integration: multi-component tests using local configs, CLI, or FastAPI TestClient",
+  "provider: AI provider adapter contract tests using mocks",
+  "docker: tests requiring running Docker sandbox services",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 120
+include = ["codevouch/**/*.py", "tests/**/*.py", "eval/check_links.py"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.12"
+files = ["codevouch"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+check_untyped_defs = true

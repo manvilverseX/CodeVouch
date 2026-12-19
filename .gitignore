@@ -12,6 +12,11 @@ __pycache__/
 venv/
 .pytest_cache/
 .mypy_cache/
+.ruff_cache/
+build/
+dist/
+*.egg-info/
+.coverage
 
 # Node / Next.js
 node_modules/

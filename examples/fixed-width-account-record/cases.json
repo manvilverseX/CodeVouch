@@ -1,0 +1,4 @@
+[
+  {"case_id": "REC-001", "acct_id": "ACCT1", "branch": "42", "status": "ACTIVE"},
+  {"case_id": "REC-002", "acct_id": "SAV99", "branch": "7", "status": "CLOSED"}
+]

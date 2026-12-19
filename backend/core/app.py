@@ -454,6 +454,16 @@ def create_app(
     )
     def create_run(payload: CreateRunRequest) -> RunResponse:
         module_name = payload.module.strip().upper()
+        if payload.baseline != "B2":
+            raise APIError(
+                status_code=422,
+                code="UNSUPPORTED_BASELINE_ARM",
+                message=(
+                    f"Live web runs execute the B2 CodeVouch pipeline only; arm '{payload.baseline}' "
+                    "cannot be run as a label on B2. Use `python -m eval.run_benchmark --live --arms B0 B1 B2` "
+                    "for genuine multi-arm baseline runs."
+                ),
+            )
         if not _MODULE_NAME_RE.match(module_name):
             raise APIError(
                 status_code=422,

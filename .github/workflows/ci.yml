@@ -25,6 +25,10 @@ jobs:
       - name: Check wording, pinned samples and secrets
         run: python eval/ci_checks.py
 
+      - name: Check documentation relative links
+        if: ${{ !cancelled() }}
+        run: python eval/check_links.py
+
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
 
@@ -46,6 +50,19 @@ jobs:
         if: ${{ !cancelled() }}
         run: python -m pytest -q
 
+      - name: Verify offline CLI examples
+        if: ${{ !cancelled() }}
+        run: |
+          python -m codevouch.cli doctor --format json > /dev/null
+          python -m codevouch.cli capabilities --format json > /dev/null
+          python -m codevouch.cli verify --config examples/rounding-half-up-vs-bankers/codevouch.yaml
+          set +e
+          python -m codevouch.cli verify --config examples/rounding-half-up-vs-bankers/codevouch-buggy.yaml --format json > /tmp/round_bug.json
+          RC=$?
+          set -e
+          test "$RC" = "1"
+          python -m codevouch.cli report --input /tmp/round_bug.json --format html --output /tmp/round_bug.html
+
       - name: Replay the recorded benchmark offline
         if: ${{ !cancelled() }}
         run: |
@@ -55,6 +72,62 @@ jobs:
       - name: Validate docker-compose.yml
         if: ${{ !cancelled() }}
         run: docker compose config --quiet
+
+  package-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build wheel and sdist
+        run: |
+          python -m pip install --upgrade pip build
+          python -m build
+
+      - name: Test clean install outside repository
+        run: |
+          python -m venv /tmp/cv_clean
+          /tmp/cv_clean/bin/pip install dist/codevouch-*.whl
+          cd /tmp
+          /tmp/cv_clean/bin/codevouch --version
+          /tmp/cv_clean/bin/codevouch doctor --format json
+          /tmp/cv_clean/bin/codevouch verify --config "${GITHUB_WORKSPACE}/examples/rounding-half-up-vs-bankers/codevouch.yaml"
+
+  sandbox-integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Build isolated sandbox images
+        run: docker compose build sandbox-cobol sandbox-java
+
+      - name: Install codevouch package
+        run: pip install .
+
+      - name: Verify non-root Linux Docker sandbox execution (COBOL and Java)
+        run: |
+          codevouch doctor --format json
+          codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch.yaml --mode sandbox
+          set +e
+          codevouch verify --config examples/rounding-half-up-vs-bankers/codevouch-buggy.yaml --mode sandbox
+          RC_R=$?
+          set -e
+          test "$RC_R" = "1"
+          codevouch verify --config examples/interest-calculation/codevouch.yaml --mode sandbox
+          set +e
+          codevouch verify --config examples/interest-calculation/codevouch-buggy.yaml --mode sandbox
+          RC_I=$?
+          set -e
+          test "$RC_I" = "1"
 
   frontend:
     runs-on: ubuntu-latest

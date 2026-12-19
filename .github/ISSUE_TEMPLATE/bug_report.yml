@@ -1,0 +1,24 @@
+name: Bug report
+description: Report a comparison discrepancy, CLI error, or web application bug
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the unexpected behaviour or discrepancy.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Include exact CLI command, policy (`strict-v2`/`decimal-normalized`/`legacy-v1`), and minimal inputs.
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: Environment
+      placeholder: "e.g., Windows 11, Python 3.12, codevouch 0.2.0"
