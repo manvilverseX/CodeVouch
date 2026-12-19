@@ -129,6 +129,17 @@ def _compare_typed_scalar(
                 actual=_as_str(actual),
                 note="Boolean vs non-boolean JSON type mismatch under strict comparison.",
             )
+        exp_container = isinstance(expected, (Mapping, list))
+        act_container = isinstance(actual, (Mapping, list))
+        if exp_container != act_container:
+            return FieldDifference(
+                record=record,
+                field=field,
+                status=ComparisonStatus.FORMAT_MISMATCH,
+                expected=_as_str(expected),
+                actual=_as_str(actual),
+                note="JSON array/object vs scalar type mismatch under strict comparison.",
+            )
         exp_num = isinstance(expected, (int, float, Decimal)) and not isinstance(expected, bool)
         act_num = isinstance(actual, (int, float, Decimal)) and not isinstance(actual, bool)
         if exp_num != act_num:
@@ -433,6 +444,17 @@ def _compare_text(
     act_lines = _split_record_lines(act_norm)
 
     diffs: list[FieldDifference] = []
+    if policy.whitespace == WhitespacePolicy.PRESERVE and (exp_norm.endswith("\n") != act_norm.endswith("\n")):
+        diffs.append(
+            FieldDifference(
+                record=max(len(exp_lines), len(act_lines), 1),
+                field="terminal_newline",
+                status=ComparisonStatus.FORMAT_MISMATCH,
+                expected="\\n" if exp_norm.endswith("\n") else "(none)",
+                actual="\\n" if act_norm.endswith("\n") else "(none)",
+                note="Terminal newline presence differs under preserve whitespace policy.",
+            )
+        )
     if policy.record_width is not None:
         for idx, line in enumerate(act_lines, start=1):
             if len(line) != policy.record_width:

@@ -190,3 +190,27 @@ def test_fixed_width_record_with_single_trailing_newline_passes() -> None:
     bad = compare_case("NL-2", "ACCT1     0042ACTIVE\n\n", "ACCT1     0042ACTIVE\n\n", policy=pol)
     assert bad.status == ComparisonStatus.FORMAT_MISMATCH
     assert any(d.field == "line_2.width" for d in bad.differences)
+
+    # Terminal newline presence difference must fail under preserve whitespace policy.
+    nl_diff = compare_case("NL-3", "ACCT1     0042ACTIVE\n", "ACCT1     0042ACTIVE", policy=pol)
+    assert nl_diff.status == ComparisonStatus.FORMAT_MISMATCH
+    assert any(d.field == "terminal_newline" for d in nl_diff.differences)
+
+    # legacy-v1 trims trailing whitespace/newlines and remains unchanged.
+    assert compare_case("NL-4", "ACCT1\n", "ACCT1", policy="legacy-v1").status == ComparisonStatus.MATCH
+
+
+def test_strict_v2_rejects_json_array_or_object_matching_string_repr() -> None:
+    arr_res = compare_case("C-1", {"v": ["1", "2"]}, {"v": "['1', '2']"}, policy="strict-v2")
+    assert arr_res.status == ComparisonStatus.FORMAT_MISMATCH
+    assert "array/object" in arr_res.differences[0].note.lower()
+
+    obj_res = compare_case("C-2", {"v": {"a": 1}}, {"v": "{'a': 1}"}, policy="strict-v2")
+    assert obj_res.status == ComparisonStatus.FORMAT_MISMATCH
+    assert "array/object" in obj_res.differences[0].note.lower()
+
+    top_res = compare_case("C-3", ["1", "2"], "['1', '2']", policy="strict-v2")
+    assert top_res.status == ComparisonStatus.FORMAT_MISMATCH
+
+    # legacy-v1 compatibility unchanged.
+    assert compare_case("C-4", {"v": ["1", "2"]}, {"v": "['1', '2']"}, policy="legacy-v1").status == ComparisonStatus.MATCH
