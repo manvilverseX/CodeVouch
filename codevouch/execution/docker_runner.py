@@ -224,9 +224,15 @@ def _run_language_in_container(
 
     with tempfile.TemporaryDirectory(prefix=f"codevouch_sb_{language}_") as stage:
         stage_dir = Path(stage)
-        shutil.copy2(source_path, stage_dir / src_name)
+        # Nest payload_dir inside a private 0700 outer dir on POSIX so other host users cannot
+        # list/browse staged files, while Docker still mounts payload_dir readable by UID 999.
+        # Guard chmod to POSIX only: setting 0o444 on Windows triggers FILE_ATTRIBUTE_READONLY
+        # which can cause TemporaryDirectory cleanup PermissionError ([WinError 5]).
+        payload_dir = stage_dir / "payload"
+        payload_dir.mkdir()
+        shutil.copy2(source_path, payload_dir / src_name)
         for cb, cb_name in zip(copybooks, cb_names, strict=True):
-            shutil.copy2(cb, stage_dir / cb_name)
+            shutil.copy2(cb, payload_dir / cb_name)
         job_payload = {
             "language": language,
             "source_name": src_name,
@@ -240,21 +246,21 @@ def _run_language_in_container(
                 for i, c in enumerate(cases, start=1)
             ],
         }
-        (stage_dir / "job.json").write_text(json.dumps(job_payload), encoding="utf-8")
-        (stage_dir / "driver.py").write_text(_CONTAINER_DRIVER, encoding="utf-8")
-        # Ensure non-root UID 999 inside the container can traverse /in and read mounted files on Linux.
-        # Keep owner write bit (0o755) on stage_dir so TemporaryDirectory cleanup can unlink entries cleanly.
-        try:
-            os.chmod(stage_dir, 0o755)
-        except OSError:
-            pass
-        for item in stage_dir.iterdir():
+        (payload_dir / "job.json").write_text(json.dumps(job_payload), encoding="utf-8")
+        (payload_dir / "driver.py").write_text(_CONTAINER_DRIVER, encoding="utf-8")
+        if os.name == "posix":
             try:
-                os.chmod(item, 0o444)
+                os.chmod(stage_dir, 0o700)
+                os.chmod(payload_dir, 0o755)
             except OSError:
                 pass
+            for item in payload_dir.iterdir():
+                try:
+                    os.chmod(item, 0o444)
+                except OSError:
+                    pass
 
-        mount_spec = f"{stage_dir.resolve()}:/in:ro"
+        mount_spec = f"{payload_dir.resolve()}:/in:ro"
         argv = [
             docker_bin,
             "run",

@@ -156,8 +156,46 @@ def test_docker_runner_sets_linux_nonroot_staging_dir_mode() -> None:
 
     src = Path(__file__).resolve().parents[1] / "codevouch" / "execution" / "docker_runner.py"
     text = src.read_text(encoding="utf-8")
-    assert "os.chmod(stage_dir, 0o755)" in text
+    assert 'if os.name == "posix":' in text
+    assert "os.chmod(stage_dir, 0o700)" in text
+    assert "os.chmod(payload_dir, 0o755)" in text
     assert "os.chmod(item, 0o444)" in text
+
+
+def test_duplicate_json_keys_and_duplicate_case_ids_rejected(tmp_path: Path) -> None:
+    from codevouch.execution.offline import load_json_or_text, normalize_case_outputs
+
+    dup_json = tmp_path / "dup.json"
+    dup_json.write_text('{"C1": "bad", "C1": "good"}', encoding="utf-8")
+    with pytest.raises(ConfigurationError) as exc_key:
+        load_json_or_text(dup_json)
+    assert exc_key.value.code == "DUPLICATE_JSON_KEY"
+
+    with pytest.raises(ConfigurationError) as exc_cid:
+        normalize_case_outputs(
+            [{"case_id": "C1", "output": "0.00"}, {"case_id": "C1", "output": "0.01"}],
+            label="actual",
+        )
+    assert exc_cid.value.code == "DUPLICATE_CASE_ID"
+
+
+def test_json_decimal_precision_preserved_and_floats_rejected(tmp_path: Path) -> None:
+    from codevouch.execution.offline import load_json_or_text
+
+    exp = tmp_path / "exp.json"
+    act = tmp_path / "act.json"
+    exp.write_text('{"C1": {"amt": 12345678901234567890.01}}', encoding="utf-8")
+    act.write_text('{"C1": {"amt": 12345678901234567890.02}}', encoding="utf-8")
+
+    # Under reject_floats=False, exact Decimal digits are preserved (no binary float collapse).
+    res = compare_outputs(exp, act, policy="strict-v2")
+    assert res.passed is False
+    assert res.cases[0].status == ComparisonStatus.VALUE_MISMATCH
+
+    # Under reject_floats=True, raw JSON float values are rejected.
+    with pytest.raises(ConfigurationError) as exc:
+        load_json_or_text(exp, reject_floats=True)
+    assert exc.value.code == "FLOAT_NOT_ALLOWED"
 
 
 def test_config_rejects_missing_and_malformed_files(tmp_path: Path) -> None:

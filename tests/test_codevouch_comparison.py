@@ -145,3 +145,48 @@ def test_legacy_c3_adapter_delegates_cleanly() -> None:
         actual="RESULT=Y\nERROR_CODE=\n",
     )
     assert res.status == ComparisonStatus.MATCH
+
+
+def test_strict_v2_distinguishes_null_empty_string_and_numeric_vs_string() -> None:
+    null_vs_empty = compare_case("T-1", {"x": None}, {"x": ""}, policy="strict-v2")
+    assert null_vs_empty.status == ComparisonStatus.VALUE_MISMATCH
+    assert "Null" in null_vs_empty.differences[0].note
+
+    num_vs_str = compare_case("T-2", {"x": 10}, {"x": "10"}, policy="strict-v2")
+    assert num_vs_str.status == ComparisonStatus.FORMAT_MISMATCH
+    assert "type mismatch" in num_vs_str.differences[0].note.lower()
+
+    bool_vs_str = compare_case("T-3", {"x": True}, {"x": "true"}, policy="strict-v2")
+    assert bool_vs_str.status == ComparisonStatus.FORMAT_MISMATCH
+
+    # Legacy compatibility preserves string-coerced matching.
+    assert compare_case("T-4", {"x": 10}, {"x": "10"}, policy="legacy-v1").status == ComparisonStatus.MATCH
+
+
+def test_decimal_normalized_rejects_percent_symbol_when_scale_also_differs() -> None:
+    res = compare_case("P-1", {"rate": "5.0%"}, {"rate": "5.00"}, policy="decimal-normalized")
+    assert res.status == ComparisonStatus.FORMAT_MISMATCH
+    assert "%" in res.differences[0].note
+
+    # Historical legacy-v1 still ignores '%' after numeric rates.
+    legacy = compare_case("P-1", {"rate": "5.0%"}, {"rate": "5.00"}, policy="legacy-v1")
+    assert legacy.status == ComparisonStatus.MATCH
+
+
+def test_fixed_width_record_with_single_trailing_newline_passes() -> None:
+    pol = ComparisonPolicy(
+        name="fixed-nl",
+        version="2.0",
+        numeric_mode=NumericPolicy.EXACT,
+        whitespace=WhitespacePolicy.PRESERVE,
+        percent_symbol=PercentSymbolPolicy.STRICT,
+        record_width=20,
+    )
+    ok = compare_case("NL-1", "ACCT1     0042ACTIVE\n", "ACCT1     0042ACTIVE\n", policy=pol)
+    assert ok.status == ComparisonStatus.MATCH
+    assert ok.differences == []
+
+    # Double trailing newline represents a real extra blank record line and is still caught.
+    bad = compare_case("NL-2", "ACCT1     0042ACTIVE\n\n", "ACCT1     0042ACTIVE\n\n", policy=pol)
+    assert bad.status == ComparisonStatus.FORMAT_MISMATCH
+    assert any(d.field == "line_2.width" for d in bad.differences)

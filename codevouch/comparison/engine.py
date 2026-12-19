@@ -99,6 +99,50 @@ def _as_str(value: Any) -> str:
     return str(value)
 
 
+def _compare_typed_scalar(
+    expected: Any,
+    actual: Any,
+    *,
+    field: str,
+    record: int,
+    policy: ComparisonPolicy,
+) -> FieldDifference | None:
+    """Enforce null/type distinction in exact mode before string-based comparison."""
+    if policy.numeric_mode == NumericPolicy.EXACT:
+        if (expected is None) != (actual is None):
+            return FieldDifference(
+                record=record,
+                field=field,
+                status=ComparisonStatus.VALUE_MISMATCH,
+                expected="null" if expected is None else _as_str(expected),
+                actual="null" if actual is None else _as_str(actual),
+                note="Null vs non-null mismatch under strict comparison.",
+            )
+        if expected is None and actual is None:
+            return None
+        if isinstance(expected, bool) != isinstance(actual, bool):
+            return FieldDifference(
+                record=record,
+                field=field,
+                status=ComparisonStatus.FORMAT_MISMATCH,
+                expected=_as_str(expected),
+                actual=_as_str(actual),
+                note="Boolean vs non-boolean JSON type mismatch under strict comparison.",
+            )
+        exp_num = isinstance(expected, (int, float, Decimal)) and not isinstance(expected, bool)
+        act_num = isinstance(actual, (int, float, Decimal)) and not isinstance(actual, bool)
+        if exp_num != act_num:
+            return FieldDifference(
+                record=record,
+                field=field,
+                status=ComparisonStatus.FORMAT_MISMATCH,
+                expected=_as_str(expected),
+                actual=_as_str(actual),
+                note="Numeric vs string JSON type mismatch under strict comparison.",
+            )
+    return _compare_scalar(_as_str(expected), _as_str(actual), field=field, record=record, policy=policy)
+
+
 def _compare_scalar(
     expected_raw: str,
     actual_raw: str,
@@ -117,7 +161,18 @@ def _compare_scalar(
     if exp_cmp == act_cmp:
         return None
 
-    # Handle explicit percent-symbol policy: strict-v2 reports FORMAT_MISMATCH, never silently ignores.
+    # Enforce strict percent-symbol policy BEFORE any numeric parsing strips '%'.
+    if policy.percent_symbol == PercentSymbolPolicy.STRICT and (("%" in exp_cmp) != ("%" in act_cmp)):
+        return FieldDifference(
+            record=record,
+            field=field,
+            status=ComparisonStatus.FORMAT_MISMATCH,
+            expected=expected_raw,
+            actual=actual_raw,
+            note="Percent symbol (%) differs and strict percent policy is active.",
+        )
+
+    # Handle ignore percent-symbol compatibility mode (legacy-v1).
     exp_no_pct = _RATE_PERCENT_RE.sub("", exp_cmp)
     act_no_pct = _RATE_PERCENT_RE.sub("", act_cmp)
     if exp_no_pct == act_no_pct and (exp_cmp != exp_no_pct or act_cmp != act_no_pct):
@@ -304,7 +359,7 @@ def _compare_mapping(
         elif isinstance(ev, list) and isinstance(av, list):
             diffs.extend(_compare_sequence(ev, av, policy=policy, prefix=field_name))
         else:
-            diff = _compare_scalar(_as_str(ev), _as_str(av), field=field_name, record=record, policy=policy)
+            diff = _compare_typed_scalar(ev, av, field=field_name, record=record, policy=policy)
             if diff is not None:
                 diffs.append(diff)
     return diffs
@@ -351,10 +406,19 @@ def _compare_sequence(
         if isinstance(ev, Mapping) and isinstance(av, Mapping):
             diffs.extend(_compare_mapping(ev, av, record=rec_num, policy=policy, prefix=prefix))
         else:
-            diff = _compare_scalar(_as_str(ev), _as_str(av), field=label, record=rec_num, policy=policy)
+            diff = _compare_typed_scalar(ev, av, field=label, record=rec_num, policy=policy)
             if diff is not None:
                 diffs.append(diff)
     return diffs
+
+
+def _split_record_lines(text: str) -> list[str]:
+    """Split text into record lines, ignoring a single terminating newline without hiding extra blank lines."""
+    if text == "":
+        return []
+    if text.endswith("\n"):
+        return text[:-1].split("\n")
+    return text.split("\n")
 
 
 def _compare_text(
@@ -365,8 +429,8 @@ def _compare_text(
 ) -> list[FieldDifference]:
     exp_norm = _apply_whitespace(expected, policy.whitespace)
     act_norm = _apply_whitespace(actual, policy.whitespace)
-    exp_lines = exp_norm.split("\n") if exp_norm != "" else []
-    act_lines = act_norm.split("\n") if act_norm != "" else []
+    exp_lines = _split_record_lines(exp_norm)
+    act_lines = _split_record_lines(act_norm)
 
     diffs: list[FieldDifference] = []
     if policy.record_width is not None:
@@ -458,7 +522,7 @@ def compare_case(
     elif isinstance(expected, str) and isinstance(actual, str):
         diffs = _compare_text(expected, actual, policy=pol)
     else:
-        diff = _compare_scalar(_as_str(expected), _as_str(actual), field="value", record=1, policy=pol)
+        diff = _compare_typed_scalar(expected, actual, field="value", record=1, policy=pol)
         diffs = [diff] if diff is not None else []
 
     status = _aggregate_case_status(diffs)
